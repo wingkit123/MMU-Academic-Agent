@@ -1,0 +1,497 @@
+"""Deterministic parser for academic weeks, quizzes/exams, blended weeks, and class changes in Moodle announcements."""
+import json
+import re
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from .ego_runtime import runtime_dir
+
+MYT = timezone(timedelta(hours=8))
+
+_MONTHS = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+_MONTH_PAT = "|".join(sorted(_MONTHS.keys(), key=len, reverse=True))
+_DATE_NAMED_RE = re.compile(
+    rf"\b(?P<day>\d{{1,2}})(?:st|nd|rd|th)?\s+(?P<month>{_MONTH_PAT})\b(?:\s*,?\s*(?P<year>20\d{{2}}))?",
+    re.IGNORECASE,
+)
+_DATE_MDY_NAMED_RE = re.compile(
+    rf"\b(?P<month>{_MONTH_PAT})\s+(?P<day>\d{{1,2}})(?:st|nd|rd|th)?(?:\s*,\s*(?P<year>20\d{{2}})|\s+(?P<year2>20\d{{2}}))?",
+    re.IGNORECASE,
+)
+_DATE_DMY_NUM_RE = re.compile(
+    r"(?<!\d)(?P<day>\d{1,2})[/.](?P<month>\d{1,2})(?:[/.](?P<year>20\d{2}))?(?!\d)"
+)
+_DATE_ISO_RE = re.compile(r"\b(?P<year>20\d{2})-(?P<month>\d{2})-(?P<day>\d{2})\b")
+
+_TIME_RANGE_RE = re.compile(
+    r"\b(?P<sh>\d{1,2})(?:[:.](?P<sm>\d{2}))?\s*(?P<sap>am|pm)?\s*[-–—to]+\s*"
+    r"(?P<eh>\d{1,2})(?:[:.](?P<em2>\d{2}))?\s*(?P<eap>am|pm)\b",
+    re.IGNORECASE,
+)
+_TIME_SINGLE_RE = re.compile(
+    r"\b(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?\s*(?P<ap>am|pm)\b",
+    re.IGNORECASE,
+)
+
+_WEEK_NUM_RE = re.compile(r"\bweeks?\s*(?P<w>\d{1,2})\b", re.IGNORECASE)
+_WEEK_LIST_RE = re.compile(
+    r"\bweeks?\s+(?P<nums>\d{1,2}(?:\s*(?:,|and|&)\s*(?:week\s*)?\d{1,2})*)\b",
+    re.IGNORECASE,
+)
+
+_POST_HEADER_RE = re.compile(
+    r"^by\s+\[[^\]]+\]\([^)]+\)\s*-\s*[A-Za-z]+,\s*\d{1,2}\s+[A-Za-z]+\s+20\d{2},\s*\d{1,2}:\d{2}\s*(?:AM|PM)\s*$",
+    re.IGNORECASE,
+)
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
+_URL_RE = re.compile(r"https?://\S+")
+
+_ASSESSMENT_RE = re.compile(
+    r"\b(final\s+exam(?:ination)?|mid[-\s]?term(?:\s+(?:exam|test))?|practical\s+test|"
+    r"lab\s+(?:exercise|test|assessment)|quiz(?:\s*\d+)?|test(?:\s*\d+)?|exam(?:ination)?|"
+    r"viva|presentation|demo)\b",
+    re.IGNORECASE,
+)
+_BLENDED_RE = re.compile(r"\bblended\s+learning\b", re.IGNORECASE)
+_CLASS_CHANGE_RE = re.compile(
+    r"\b(replacement(?:\s+for|\s+(?:class(?:es)?|lecture|tutorial|lab|session))|"
+    r"online\s+(?:class(?:es)?|teaching|learning|lecture|tutorial)|"
+    r"reschedul(?:e|ed|ing)|cancel(?:led|ed)?)\b",
+    re.IGNORECASE,
+)
+_NOISE_LINE_RE = re.compile(
+    r"\b(no\s+replacement\s+for|medical\s+certificate|within\s+\d+\s+days|barring\s+policy|"
+    r"will\s+start\s+on\s+week\s+1|commence\s+from\s+week\s+2|consultation\s+hours|"
+    r"all\s+classes\s+are\s+by\s+default)\b",
+    re.IGNORECASE,
+)
+_MAJOR_ASSESSMENT_RE = re.compile(
+    r"\b(final\s+exam|mid[-\s]?term|test|exam|project|capstone|viva)\b",
+    re.IGNORECASE,
+)
+
+
+def _calendar_config_path():
+    return runtime_dir() / "academic-calendar.json"
+
+
+def load_calendar_config():
+    """Load optional user-configured academic week anchor (e.g., week1_monday)."""
+    path = _calendar_config_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_calendar_config(config):
+    path = _calendar_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def clean_announcement_body(body_markdown, title=""):
+    """Strip Moodle author/posted-date header, permalink/reply footer, and unwrap markdown links."""
+    if not body_markdown:
+        return ""
+    text = body_markdown.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
+    # Remove trailing Moodle [Permalink](...) / [Reply](...) blocks
+    text = re.sub(r"\n\[\s*(?:Permalink|Reply|Edit|Delete|Split)\s*\]\([^)]+\)", "", text, flags=re.IGNORECASE)
+    lines = []
+    for raw_line in text.splitlines():
+        s = raw_line.strip()
+        if not s:
+            lines.append("")
+            continue
+        if _POST_HEADER_RE.match(s):
+            continue
+        if not lines and title and s.lower() == title.strip().lower():
+            continue
+        # Unwrap markdown links so "[Lab](url) exercise" becomes "Lab exercise"
+        s = _MD_LINK_RE.sub(lambda m: m.group(1), s)
+        lines.append(s)
+
+    # Rejoin broken single-bullet lines ("-\nWeek: Week 4" -> "- Week: Week 4")
+    merged = []
+    i = 0
+    while i < len(lines):
+        cur = lines[i]
+        if cur in ("-", "*", "•") and i + 1 < len(lines) and lines[i + 1]:
+            merged.append(f"- {lines[i + 1]}")
+            i += 2
+            continue
+        merged.append(cur)
+        i += 1
+    return "\n".join(merged).strip()
+
+
+def _safe_date(year, month, day):
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _resolve_year(month, day, ref_date):
+    """Resolve missing year relative to the announcement post date."""
+    if ref_date is None:
+        return date.today().year
+    candidate = _safe_date(ref_date.year, month, day)
+    if candidate is None:
+        return ref_date.year
+    # If a Nov/Dec announcement refers to Jan/Feb/Mar without a year, roll into next year.
+    if (ref_date - candidate).days > 180:
+        return ref_date.year + 1
+    return ref_date.year
+
+
+def extract_dates(text, ref_date=None):
+    """Return list of (start_pos, end_pos, date_obj, has_explicit_year) from text."""
+    # Mask URLs so query params/IDs don't look like dates
+    scrubbed = _URL_RE.sub(lambda m: " " * len(m.group(0)), text)
+    found = []
+    occupied = []
+
+    def _overlaps(a, b):
+        return any(not (b <= s or a >= e) for s, e in occupied)
+
+    for regex in (_DATE_ISO_RE, _DATE_NAMED_RE, _DATE_MDY_NAMED_RE, _DATE_DMY_NUM_RE):
+        for m in regex.finditer(scrubbed):
+            if _overlaps(m.start(), m.end()):
+                continue
+            gd = m.groupdict()
+            day = int(gd["day"])
+            month_raw = gd["month"]
+            month = int(month_raw) if month_raw.isdigit() else _MONTHS[month_raw.lower()]
+            year_raw = gd.get("year") or gd.get("year2")
+            has_year = bool(year_raw)
+            year = int(year_raw) if has_year else _resolve_year(month, day, ref_date)
+            dt = _safe_date(year, month, day)
+            if dt is None:
+                continue
+            # Reject likely fractional scores like "1/2" or "2/3" unless month >= 1 and realistic
+            if regex is _DATE_DMY_NUM_RE and not has_year and day <= 5 and month <= 5:
+                # Require nearby weekday or date context if ambiguous small numbers
+                ctx = scrubbed[max(0, m.start() - 24):min(len(scrubbed), m.end() + 24)].lower()
+                if not re.search(r"\b(mon|tue|wed|thu|fri|sat|sun|week|by|on|date|deadline|due)\b", ctx):
+                    continue
+            found.append((m.start(), m.end(), dt, has_year))
+            occupied.append((m.start(), m.end()))
+
+    found.sort(key=lambda x: x[0])
+    return found
+
+
+def _to_24h(hour, minute, ampm):
+    h = int(hour)
+    m = int(minute or 0)
+    if not (0 <= h <= 23 and 0 <= m <= 59):
+        return None
+    if ampm:
+        ap = ampm.lower()
+        if h == 12:
+            h = 0 if ap == "am" else 12
+        elif ap == "pm" and h < 12:
+            h += 12
+    return (h, m)
+
+
+def extract_time_span(text, default_duration_minutes=90):
+    """Extract (start_hm, end_hm) tuple of (hour, minute) or None."""
+    m = _TIME_RANGE_RE.search(text)
+    if m:
+        eap = m.group("eap").lower()
+        sap = (m.group("sap") or "").lower()
+        sh_raw = int(m.group("sh"))
+        eh_raw = int(m.group("eh"))
+        if not sap:
+            # Heuristic: "10:00 - 2:00pm" -> 10am-2pm; "6 - 8pm" -> 6pm-8pm
+            sap = "am" if (eap == "pm" and sh_raw > eh_raw and sh_raw != 12) else eap
+        start_hm = _to_24h(sh_raw, m.group("sm"), sap)
+        end_hm = _to_24h(eh_raw, m.group("em2"), eap)
+        if start_hm and end_hm:
+            if (end_hm[0] * 60 + end_hm[1]) > (start_hm[0] * 60 + start_hm[1]):
+                return start_hm, end_hm
+
+    m2 = _TIME_SINGLE_RE.search(text)
+    if m2:
+        start_hm = _to_24h(m2.group("h"), m2.group("m"), m2.group("ap"))
+        if start_hm:
+            total = start_hm[0] * 60 + start_hm[1] + default_duration_minutes
+            end_hm = (min(23, total // 60), total % 60 if total < 24 * 60 else 59)
+            return start_hm, end_hm
+    return None
+
+
+def _monday_of(d):
+    return d - timedelta(days=d.weekday())
+
+
+def infer_week1_monday(discussions, *, config=None):
+    """Determine Week 1 Monday from config override or majority vote of (Week N, Date) pairs in announcements."""
+    cfg = load_calendar_config() if config is None else (config or {})
+    if isinstance(cfg.get("week1_monday"), str):
+        try:
+            d = date.fromisoformat(cfg["week1_monday"].strip())
+            return _monday_of(d)
+        except ValueError:
+            pass
+
+    votes = Counter()
+    for disc in discussions or []:
+        ts = disc.get("created_at") or disc.get("modified_at") or 0
+        ref_date = datetime.fromtimestamp(ts, tz=MYT).date() if ts else None
+        title = disc.get("title") or ""
+        body = clean_announcement_body(disc.get("body_markdown") or "", title=title)
+        full = f"{title}\n{body}"
+
+        # Check line-by-line (Week N + Date on the same line)
+        for line in full.splitlines():
+            w_matches = list(_WEEK_NUM_RE.finditer(line))
+            d_matches = extract_dates(line, ref_date=ref_date)
+            if len(w_matches) == 1 and d_matches:
+                w = int(w_matches[0].group("w"))
+                if 1 <= w <= 16:
+                    # Pick the closest date to the Week N token
+                    w_pos = w_matches[0].start()
+                    _, _, dt, has_year = min(d_matches, key=lambda x: abs(x[0] - w_pos))
+                    wk1 = _monday_of(dt) - timedelta(days=(w - 1) * 7)
+                    votes[wk1] += 2 if has_year else 1
+
+        # Also check title "Week N ..." paired with first line date (e.g. "Week 1 Teaching Calendar" + "9 November - 13 November 2026")
+        tw = list(_WEEK_NUM_RE.finditer(title))
+        if len(tw) == 1:
+            w = int(tw[0].group("w"))
+            if 1 <= w <= 16:
+                first_dates = extract_dates("\n".join(body.splitlines()[:6]), ref_date=ref_date)
+                if first_dates:
+                    _, _, dt, has_year = first_dates[0]
+                    wk1 = _monday_of(dt) - timedelta(days=(w - 1) * 7)
+                    votes[wk1] += 2 if has_year else 1
+
+    if not votes:
+        return None
+    best, _ = votes.most_common(1)[0]
+    return best
+
+
+def week_monday(week1_monday, week_num, *, config=None):
+    """Map academic week number (1-based) to its Monday date, honoring optional break config."""
+    if week1_monday is None or not (1 <= week_num <= 20):
+        return None
+    cfg = load_calendar_config() if config is None else (config or {})
+    break_after = cfg.get("midterm_break_after_week")
+    break_weeks = int(cfg.get("midterm_break_weeks") or 0)
+    offset_weeks = week_num - 1
+    if isinstance(break_after, int) and break_weeks > 0 and week_num > break_after:
+        offset_weeks += break_weeks
+    return week1_monday + timedelta(days=offset_weeks * 7)
+
+
+def _slug(text):
+    cleaned = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return cleaned[:32] or "notice"
+
+
+def _extract_label_from_line(line, fallback_title):
+    s = line.strip(" -*•\t")
+    # Cut before " on <date>" or " at <time>" to keep event summary short & clean
+    cut = re.split(r"\s+\bon\s+\d{1,2}(?:st|nd|rd|th)?\s+|\s+\bon\s+(?:mon|tue|wed|thu|fri|sat|sun)", s, maxsplit=1, flags=re.IGNORECASE)[0].strip(" :,-")
+    if 3 <= len(cut) <= 72 and _ASSESSMENT_RE.search(cut):
+        return cut
+    return fallback_title.strip()[:72]
+
+
+def extract_announcement_notices(discussions, *, week1_monday=None, config=None):
+    """Extract structured calendar-worthy notices (assessments, blended weeks, class changes) from discussions."""
+    wk1 = week1_monday if week1_monday is not None else infer_week1_monday(discussions, config=config)
+    notices = []
+    seen = set()
+
+    for disc in discussions or []:
+        disc_id = disc.get("discussion_id")
+        course_id = disc.get("course_id")
+        course_name = disc.get("course_name") or f"Course {course_id}"
+        forum_name = disc.get("forum_name") or "Announcements"
+        title = (disc.get("title") or "").strip()
+        source_url = disc.get("source_url") or ""
+        ts = disc.get("created_at") or disc.get("modified_at") or 0
+        ref_date = datetime.fromtimestamp(ts, tz=MYT).date() if ts else None
+        body = clean_announcement_body(disc.get("body_markdown") or "", title=title)
+        full_text = f"{title}\n{body}"
+
+        def _add(notice):
+            dedup_key = (notice["discussion_id"], notice["category"], notice["event_date"], notice["slug"])
+            if dedup_key in seen:
+                return
+            seen.add(dedup_key)
+            notices.append(notice)
+
+        # 1. Blended learning weeks (e.g., "blended learning weeks ... are week 5, week 7 and week 11")
+        if _BLENDED_RE.search(full_text) and wk1 is not None:
+            weeks_found = []
+            for m in _WEEK_LIST_RE.finditer(full_text):
+                for num in re.findall(r"\d{1,2}", m.group("nums")):
+                    w = int(num)
+                    if 1 <= w <= 16 and w not in weeks_found:
+                        weeks_found.append(w)
+            for w in weeks_found:
+                mon = week_monday(wk1, w, config=config)
+                if mon is None:
+                    continue
+                fri = mon + timedelta(days=4)
+                start_dt = datetime(mon.year, mon.month, mon.day, 8, 30, tzinfo=MYT)
+                end_dt = datetime(mon.year, mon.month, mon.day, 9, 0, tzinfo=MYT)
+                _add({
+                    "discussion_id": disc_id,
+                    "course_id": course_id,
+                    "course_name": course_name,
+                    "forum_name": forum_name,
+                    "category": "blended_week",
+                    "slug": f"blended-w{w}",
+                    "title": f"Blended Learning Week {w} ({mon.strftime('%m/%d')}–{fri.strftime('%m/%d')})",
+                    "event_date": mon.isoformat(),
+                    "start_epoch": int(start_dt.timestamp()),
+                    "end_epoch": int(end_dt.timestamp()),
+                    "week_num": w,
+                    "reminder_days": [1],
+                    "excerpt": body[:450],
+                    "source_url": source_url,
+                    "source_title": title,
+                    "confidence": "high",
+                })
+
+        # 2. Explicit-date assessments (Quiz / Test / Midterm / Exam / Lab exercise / Viva / Presentation)
+        explicit_assessment_found = False
+        for line in body.splitlines():
+            s = line.strip()
+            if not s or _NOISE_LINE_RE.search(s):
+                continue
+            dates_on_line = extract_dates(s, ref_date=ref_date)
+            if not dates_on_line:
+                continue
+            has_assessment = bool(_ASSESSMENT_RE.search(s)) or (bool(_ASSESSMENT_RE.search(title)) and re.search(r"\b(date|on|time)\b", s, re.IGNORECASE))
+            if not has_assessment:
+                continue
+            _, _, ev_date, _ = dates_on_line[0]
+            label = _extract_label_from_line(s, title)
+            default_dur = 120 if _MAJOR_ASSESSMENT_RE.search(label) else 60
+            span = extract_time_span(s, default_duration_minutes=default_dur)
+            if span:
+                (sh, sm), (eh, em) = span
+                start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
+                end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
+            else:
+                start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 9, 0, tzinfo=MYT)
+                end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 10, 0, tzinfo=MYT)
+            is_major = bool(_MAJOR_ASSESSMENT_RE.search(label)) or bool(re.search(r"\b([3-9]\d|100)\s*%", label))
+            _add({
+                "discussion_id": disc_id,
+                "course_id": course_id,
+                "course_name": course_name,
+                "forum_name": forum_name,
+                "category": "assessment",
+                "slug": _slug(label),
+                "title": label,
+                "event_date": ev_date.isoformat(),
+                "start_epoch": int(start_dt.timestamp()),
+                "end_epoch": int(end_dt.timestamp()),
+                "week_num": None,
+                "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
+                "excerpt": s[:350],
+                "source_url": source_url,
+                "source_title": title,
+                "confidence": "high",
+            })
+            explicit_assessment_found = True
+
+        # 3. Week-only assessments (e.g., "Quiz 1" -> "Week: Week 4" with no specific day)
+        if not explicit_assessment_found and _ASSESSMENT_RE.search(title) and wk1 is not None:
+            week_match = re.search(r"(?:week\s*[:\-]\s*week\s*|in\s+week\s+|during\s+week\s+|on\s+week\s+)(\d{1,2})\b", body, re.IGNORECASE)
+            if not week_match:
+                week_match = re.search(r"\bweek\s+(\d{1,2})\b", body, re.IGNORECASE)
+            if week_match:
+                w = int(week_match.group(1))
+                mon = week_monday(wk1, w, config=config)
+                if mon is not None:
+                    fri = mon + timedelta(days=4)
+                    start_dt = datetime(mon.year, mon.month, mon.day, 8, 30, tzinfo=MYT)
+                    end_dt = datetime(mon.year, mon.month, mon.day, 9, 0, tzinfo=MYT)
+                    is_major = bool(_MAJOR_ASSESSMENT_RE.search(title))
+                    _add({
+                        "discussion_id": disc_id,
+                        "course_id": course_id,
+                        "course_name": course_name,
+                        "forum_name": forum_name,
+                        "category": "assessment_week",
+                        "slug": f"{_slug(title)}-w{w}",
+                        "title": f"{title} (Week {w}, {mon.strftime('%m/%d')}–{fri.strftime('%m/%d')})",
+                        "event_date": mon.isoformat(),
+                        "start_epoch": int(start_dt.timestamp()),
+                        "end_epoch": int(end_dt.timestamp()),
+                        "week_num": w,
+                        "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
+                        "excerpt": body[:450],
+                        "source_url": source_url,
+                        "source_title": title,
+                        "confidence": "medium",
+                    })
+
+        # 4. Replacement / Online / Rescheduled class with explicit date
+        if not explicit_assessment_found and _CLASS_CHANGE_RE.search(title):
+            date_m = re.search(r"date\s*[:\-]\s*(.+)", body, re.IGNORECASE)
+            time_m = re.search(r"time\s*[:\-]\s*(.+)", body, re.IGNORECASE)
+            target_text = date_m.group(1) if date_m else f"{title}\n{body}"
+            dates_found = extract_dates(target_text, ref_date=ref_date)
+            if dates_found:
+                _, _, ev_date, _ = dates_found[0]
+                time_src = time_m.group(1) if time_m else target_text
+                span = extract_time_span(time_src, default_duration_minutes=120)
+                if span:
+                    (sh, sm), (eh, em) = span
+                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
+                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
+                else:
+                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
+                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 9, 0, tzinfo=MYT)
+                _add({
+                    "discussion_id": disc_id,
+                    "course_id": course_id,
+                    "course_name": course_name,
+                    "forum_name": forum_name,
+                    "category": "class_change",
+                    "slug": _slug(title),
+                    "title": title[:72],
+                    "event_date": ev_date.isoformat(),
+                    "start_epoch": int(start_dt.timestamp()),
+                    "end_epoch": int(end_dt.timestamp()),
+                    "week_num": None,
+                    "reminder_days": [1],
+                    "excerpt": body[:400],
+                    "source_url": source_url,
+                    "source_title": title,
+                    "confidence": "medium",
+                })
+
+    notices.sort(key=lambda n: (n["start_epoch"], n["discussion_id"] or 0, n["slug"]))
+    return {"week1_monday": wk1.isoformat() if wk1 else None, "notices": notices}

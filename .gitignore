@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.env
+.env.*
+
+# Local working notes & private operational scratchpads (excluded from public repo)
+GOAL.md
+GOAL_HISTORY.md
+HANDOFF.md
+PLAN.md
+TASKS.md
+MOODLE_API_DISCOVERY.md
+TUNNEL_PREPARATION.md
+config.tunnel.mock.example.yaml

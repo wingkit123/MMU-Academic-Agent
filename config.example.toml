@@ -1,0 +1,17 @@
+# Illustrative MCP configuration (Codex TOML format).
+# Replace C:\path\to\MMU-Academic-Agent with your local checkout path.
+
+# 1) Safe synthetic mock mode (zero network, zero real data)
+[mcp_servers.mmu_academic_mock]
+command = 'C:\path\to\MMU-Academic-Agent\.venv\Scripts\python.exe'
+args = ['-I', '-m', 'mmu_agent.server']
+
+[mcp_servers.mmu_academic_mock.env]
+MMU_BACKEND = 'mock'
+MMU_ALLOW_REAL_DATA = 'no'
+MMU_ALLOW_MCP_LIVE_OUTPUT = 'no'
+
+# 2) Local read-only DPAPI-encrypted snapshot mode (stdio only)
+# [mcp_servers.mmu-ebwise]
+# command = 'C:\path\to\MMU-Academic-Agent\.venv\Scripts\python.exe'
+# args = ['-I', '-m', 'mmu_agent.local_snapshot_stdio']
