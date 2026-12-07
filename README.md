@@ -12,12 +12,6 @@
   <img src="docs/assets/hero-banner.png" alt="MMU Academic Agent — Local-First Read-Only MCP Bridge" width="100%" />
 </p>
 
-## Preview
-
-<p align="center">
-  <img src="docs/assets/demo-overview.png" alt="MMU Academic Agent CLI, Google Calendar Sync, and CLIC Attendance Overview" width="100%" />
-</p>
-
 ## Why This Exists
 
 MMU students juggle two separate academic portals every semester:
