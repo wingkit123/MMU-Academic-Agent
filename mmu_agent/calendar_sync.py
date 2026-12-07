@@ -8,12 +8,13 @@ import re
 import shutil
 import subprocess
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .account_identity import load_pin
-from .announcement_parser import extract_announcement_notices
+from .announcement_parser import extract_announcement_notices, load_calendar_config
 from .announcements_store import load_deep_cache
+from .clic_store import load_clic_cache
 from .client import ORIGIN, MoodleError
 from .ego_runtime import runtime_dir
 from .snapshot_backend import _require_local_opt_in
@@ -265,11 +266,13 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
             f"时间: {start_dt.strftime('%Y-%m-%d %H:%M')} - {end_dt.strftime('%H:%M')} (MYT)",
             f"eBwise 链接: {notice.get('source_url', '')}",
         ]
+        if notice.get("meeting_url"):
+            desc_lines.append(f"线上会议链接: {notice['meeting_url']}")
         if notice.get("excerpt"):
             desc_lines.extend(["", "公告摘录:", notice["excerpt"].strip()])
         desc_lines.extend(["", f"[MMU-SYNC-KEY: {main_key}]"])
 
-        planned.append({
+        ev_entry = {
             "sync_key": main_key,
             "kind": f"notice-{cat}",
             "summary": f"{prefix} {title_label} - {notice['title']}",
@@ -278,7 +281,10 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
             "color": color,
             "description": "\n".join(desc_lines),
             "source_url": notice.get("source_url", ""),
-        })
+        }
+        if notice.get("meeting_url"):
+            ev_entry["location"] = notice["meeting_url"]
+        planned.append(ev_entry)
 
         for days in notice.get("reminder_days") or []:
             rem_day = (start_dt - timedelta(days=days)).date()
@@ -321,10 +327,220 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
             })
 
     for ev in planned:
+        fp_fields = {k: ev[k] for k in ("summary", "start", "end", "color", "description")}
+        if ev.get("location"):
+            fp_fields["location"] = ev["location"]
         ev["fingerprint"] = hashlib.sha256(
-            json.dumps({k: ev[k] for k in ("summary", "start", "end", "color", "description")}, sort_keys=True, ensure_ascii=False).encode("utf-8")
+            json.dumps(fp_fields, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
     return planned
+
+
+_WEEKDAY_MAP = {
+    "monday": (0, "MO", "MON"),
+    "tuesday": (1, "TU", "TUE"),
+    "wednesday": (2, "WE", "WED"),
+    "thursday": (3, "TH", "THU"),
+    "friday": (4, "FR", "FRI"),
+    "saturday": (5, "SA", "SAT"),
+    "sunday": (6, "SU", "SUN"),
+}
+_CLIC_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*$", re.IGNORECASE)
+
+
+def _parse_clic_time(text):
+    m = _CLIC_TIME_RE.match(text or "")
+    if not m:
+        return None
+    h, mi, ap = int(m.group(1)), int(m.group(2)), m.group(3).upper()
+    if h == 12:
+        h = 0 if ap == "AM" else 12
+    elif ap == "PM" and h < 12:
+        h += 12
+    return (h, mi) if (0 <= h <= 23 and 0 <= mi <= 59) else None
+
+
+def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_end_date=None, duration_minutes=120, term_code=None):
+    """Build weekly recurring Google Calendar events from a cached CLIC class schedule."""
+    schedule = (clic_data or {}).get("class_schedule") or {}
+    records = schedule.get("records") or []
+    if not records:
+        return []
+    term_label = schedule.get("term") or ""
+    if not term_code:
+        att_term = ((clic_data or {}).get("attendance") or {}).get("term") or term_label
+        m_term = re.search(r"\b(\d{4})\b", att_term)
+        term_code = m_term.group(1) if m_term else "term"
+
+    anchor = start_date if isinstance(start_date, date) else datetime.now(MYT).date()
+    if term_end_date is None:
+        cfg = load_calendar_config()
+        if isinstance(cfg.get("teaching_end_date"), str):
+            try:
+                term_end_date = date.fromisoformat(cfg["teaching_end_date"].strip())
+            except ValueError:
+                term_end_date = None
+        if term_end_date is None and isinstance(cfg.get("week1_monday"), str):
+            try:
+                wk1 = date.fromisoformat(cfg["week1_monday"].strip())
+                term_end_date = wk1 + timedelta(days=14 * 7 - 1)
+            except ValueError:
+                term_end_date = None
+        if term_end_date is None:
+            term_end_date = anchor + timedelta(days=97)
+
+    until_utc = f"{term_end_date.strftime('%Y%m%d')}T155959Z"
+    rrule = f"RRULE:FREQ=WEEKLY;UNTIL={until_utc}"
+    planned = []
+    seen_keys = set()
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        if (rec.get("status") or "Enrolled").strip().lower() not in {"enrolled", ""}:
+            continue
+        wd_info = _WEEKDAY_MAP.get((rec.get("day") or "").strip().lower())
+        hm = _parse_clic_time(rec.get("start_time"))
+        code = (rec.get("course_code") or "").strip().upper()
+        comp = (rec.get("course_component") or "Class").strip()
+        if not wd_info or not hm or not code:
+            continue
+        py_wd, _, short_day = wd_info
+        delta = (py_wd - anchor.weekday()) % 7
+        first_day = anchor + timedelta(days=delta)
+        if first_day > term_end_date:
+            continue
+        start_dt = datetime(first_day.year, first_day.month, first_day.day, hm[0], hm[1], tzinfo=MYT)
+        end_dt = start_dt + timedelta(minutes=duration_minutes)
+        hhmm = f"{hm[0]:02d}:{hm[1]:02d}"
+        sync_key = f"class:{term_code}:{short_day}:{code}:{comp}:{hhmm}"
+        if sync_key in seen_keys:
+            continue
+        seen_keys.add(sync_key)
+        full_title = (courses_map or {}).get(code)
+        summary = f"[MMU 课表] {code} {full_title} ({comp})" if full_title else f"[MMU 课表] {code} ({comp})"
+        room = (rec.get("room") or "").strip()
+        color = "9" if comp.lower() == "lecture" else "1"
+        desc = "\n".join([
+            f"学期: {term_label or term_code}",
+            f"课程: {code}" + (f" - {full_title}" if full_title else ""),
+            f"类型: {comp}",
+            f"地点: {room or 'TBA'}",
+            f"重复至: {term_end_date.isoformat()}",
+            "",
+            f"[MMU-SYNC-KEY: {sync_key}]",
+        ])
+        ev = {
+            "sync_key": sync_key,
+            "kind": "class-recurring",
+            "summary": summary,
+            "start": _rfc3339(start_dt),
+            "end": _rfc3339(end_dt),
+            "rrule": rrule,
+            "location": room,
+            "color": color,
+            "description": desc,
+        }
+        ev["fingerprint"] = hashlib.sha256(
+            json.dumps({k: ev[k] for k in ("summary", "start", "end", "rrule", "location", "color", "description")}, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        planned.append(ev)
+    return planned
+
+
+def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, duration_minutes=120, term_end_date=None, now=None):
+    """Idempotently sync enrolled weekly CLIC classes to Google Calendar as recurring events."""
+    _require_local_opt_in()
+    now = int(time.time()) if now is None else now
+    pin = load_pin()
+    try:
+        clic = load_clic_cache(pin, now=now)
+    except (FileNotFoundError, ValueError):
+        raise MoodleError("clic_cache_unavailable", "Local CLIC cache is unavailable; run clic-sync first.") from None
+    snapshot = _read_snapshot(pin)
+    courses_map = {}
+    for c in snapshot.get("courses", []):
+        c_code = course_code(c.get("name", "")).upper()
+        if c_code:
+            courses_map[c_code] = course_title(c.get("name", ""))
+    start_dt = datetime.fromtimestamp(now, tz=MYT).date()
+    plan = build_timetable_plan(
+        clic,
+        courses_map=courses_map,
+        start_date=start_dt,
+        term_end_date=term_end_date,
+        duration_minutes=duration_minutes,
+    )
+    if dry_run:
+        return {
+            "status": "dry_run",
+            "calendar_id": calendar_id,
+            "planned_classes": len(plan),
+            "events": [{k: ev[k] for k in ("sync_key", "summary", "start", "end", "rrule", "location", "color")} for ev in plan],
+        }
+
+    existing = _fetch_existing_mmu_events(calendar_id)
+    state = _load_state()
+    created, updated, skipped = [], [], []
+    for ev in plan:
+        key = ev["sync_key"]
+        remote = existing.get(key)
+        local = state.get(key)
+        if remote is not None:
+            remote_id = remote["id"]
+            if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
+                skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
+                continue
+            update_args = [
+                "mutate", "update", remote_id,
+                "--cal", calendar_id,
+                "--summary", ev["summary"],
+                "--description", ev["description"],
+                "--color", ev["color"],
+                "--send-updates", "none",
+            ]
+            if ev.get("location"):
+                update_args.extend(["--location", ev["location"]])
+            _run_gcal(update_args)
+            state[key] = {"event_id": remote_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
+            updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
+        else:
+            out = _run_gcal([
+                "mutate", "recurring",
+                "--cal", calendar_id,
+                "--summary", ev["summary"],
+                "--start", ev["start"],
+                "--end", ev["end"],
+                "--rrule", ev["rrule"],
+                "--description", ev["description"],
+                "--send-updates", "none",
+                "--json",
+            ])
+            event_id = None
+            try:
+                event_id = json.loads(out).get("id")
+            except (json.JSONDecodeError, AttributeError):
+                for line in out.splitlines():
+                    if "ID:" in line:
+                        event_id = line.split("ID:", 1)[1].strip().rstrip(")")
+            if event_id:
+                patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
+                if ev.get("location"):
+                    patch_args.extend(["--location", ev["location"]])
+                _run_gcal(patch_args)
+            state[key] = {"event_id": event_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
+            created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"]})
+    _save_state(state)
+    return {
+        "status": "ok",
+        "calendar_id": calendar_id,
+        "created_count": len(created),
+        "updated_count": len(updated),
+        "skipped_count": len(skipped),
+        "created": created,
+        "updated": updated,
+        "skipped": skipped,
+    }
 
 
 def _find_gcalendar():
@@ -433,7 +649,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
                 skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
                 continue
-            _run_gcal([
+            update_args = [
                 "mutate", "update", remote_id,
                 "--cal", calendar_id,
                 "--summary", ev["summary"],
@@ -442,7 +658,10 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                 "--description", ev["description"],
                 "--color", ev["color"],
                 "--send-updates", "none",
-            ])
+            ]
+            if ev.get("location"):
+                update_args.extend(["--location", ev["location"]])
+            _run_gcal(update_args)
             state[key] = {
                 "event_id": remote_id,
                 "fingerprint": ev["fingerprint"],
@@ -454,7 +673,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             }
             updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"], "link": remote.get("htmlLink")})
         else:
-            out = _run_gcal([
+            create_args = [
                 "mutate", "create",
                 "--cal", calendar_id,
                 "--summary", ev["summary"],
@@ -464,7 +683,10 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                 "--color", ev["color"],
                 "--send-updates", "none",
                 "--json",
-            ])
+            ]
+            if ev.get("location"):
+                create_args.extend(["--location", ev["location"]])
+            out = _run_gcal(create_args)
             event_id = None
             link = None
             try:
@@ -585,14 +807,24 @@ def weekly_digest(*, days=14, now=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("sync", "digest"))
+    parser.add_argument("action", choices=("sync", "digest", "timetable"))
     parser.add_argument("--calendar-id", default="primary")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--days", type=int, default=14)
+    parser.add_argument("--duration-minutes", type=int, default=120)
+    parser.add_argument("--term-end-date", default=None)
     args = parser.parse_args()
     try:
         if args.action == "sync":
             res = sync_to_google_calendar(calendar_id=args.calendar_id, dry_run=args.dry_run)
+        elif args.action == "timetable":
+            end_d = date.fromisoformat(args.term_end_date) if args.term_end_date else None
+            res = sync_timetable_to_google_calendar(
+                calendar_id=args.calendar_id,
+                dry_run=args.dry_run,
+                duration_minutes=args.duration_minutes,
+                term_end_date=end_d,
+            )
         else:
             res = weekly_digest(days=args.days)
         print(json.dumps(res, ensure_ascii=False))

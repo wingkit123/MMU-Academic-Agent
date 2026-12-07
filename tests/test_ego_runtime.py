@@ -53,3 +53,19 @@ def test_unexpected_process_death_leaves_recovery_gate(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def pinned_profile_for_mocked_tests(monkeypatch):
     monkeypatch.setattr("mmu_agent.backends.dedicated_profile_id", lambda: "dedicated")
+
+
+def test_validate_designated_binding_allows_shared_suffix_but_rejects_foreign(monkeypatch):
+    from mmu_agent.ego_runtime import validate_designated_binding
+    monkeypatch.delenv("MMU_EGO_SPACE_NAME", raising=False)
+    shared = {"id": 2, "profileId": "Profile 1", "name": "MMU Academic shared-abc123"}
+    assert validate_designated_binding(shared) == shared
+    for bad in (
+        {"id": 3, "profileId": "Profile 1", "name": "MMU Academic"},
+        {"id": 2, "profileId": "Profile 2", "name": "MMU Academic"},
+        {"id": 2, "profileId": "Profile 1", "name": "Personal Space"},
+        {"id": 2, "profileId": "Profile 1", "name": "MMU Academic", "extra": True},
+    ):
+        with pytest.raises(MoodleError) as exc:
+            validate_designated_binding(bad)
+        assert exc.value.code == "space_mismatch"

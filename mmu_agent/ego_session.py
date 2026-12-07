@@ -34,7 +34,7 @@ def session_action(action, user_finished=False):
         script = tempfile.NamedTemporaryFile(mode="w", suffix=".mjs", dir=runtime_dir(), encoding="utf-8", delete=False)
         try:
             with script:
-                script.write("const INPUT = " + json.dumps({"action": action, **binding, "approvedUserSpace": DESIGNATED_BINDING}) + ";\n" + template)
+                script.write("const INPUT = " + json.dumps({"action": action, **binding, "approvedUserSpace": binding}) + ";\n" + template)
             cmd = ["ego-browser", "nodejs", "-e", "await import(" + json.dumps(Path(script.name).as_uri()) + ")"]
             if not read_only:
                 mark_operation()

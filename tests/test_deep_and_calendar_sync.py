@@ -326,3 +326,74 @@ def test_announcement_notice_dedups_existing_moodle_deadline():
     }]
     plan = calendar_sync.build_calendar_plan(items, notices=notices, now=now)
     assert all(not ev["sync_key"].startswith("notice:") for ev in plan)
+
+
+def test_section_filtering_and_multi_section_teams_extraction():
+    discussions = [
+        {
+            "discussion_id": 96800,
+            "course_id": 16520,
+            "course_name": "CDS6224-STATISTICAL DATA ANALYSIS",
+            "forum_name": "Announcements",
+            "title": "Week 5 Teaching Calendar & Announcement",
+            "created_at": int(datetime(2026, 12, 7, 9, 30, tzinfo=MYT).timestamp()),
+            "body_markdown": (
+                "All tutorial classes this week will be conducted ONLINE:\n"
+                "Monday, 7 December — Lab 4\n"
+                "- TT1L: 8:00–10:00 AM (you may join TT3L or TT2L for replacement)\n"
+                "- TT3L: 12:00–2:00 PM ([TT3L Lab 4](https://teams.microsoft.com/meet/111?p=aaa))\n"
+                "Tuesday, 8 December — Lab 4\n"
+                "- TT2L: 2:00–4:00 PM ([TT2L Lab 4](https://teams.microsoft.com/meet/222?p=bbb))\n"
+                "Wednesday, 9 December — Replacement Lecture 5\n"
+                "- TC1L: 8:00 PM ([TC1L Replacement](https://teams.microsoft.com/meet/333?p=ccc))\n"
+            ),
+            "source_url": "https://ebwise.mmu.edu.my/mod/forum/discuss.php?d=96800",
+        },
+        {
+            "discussion_id": 96801,
+            "course_id": 16133,
+            "course_name": "LMPU342K-CHESS",
+            "forum_name": "Announcements",
+            "title": "CY2 THU Replacement Class",
+            "created_at": int(datetime(2026, 12, 7, 10, 0, tzinfo=MYT).timestamp()),
+            "body_markdown": "Date: 10 December 2026\nTime: 5:00pm - 7:00pm\nMode: Online",
+            "source_url": "https://ebwise.mmu.edu.my/mod/forum/discuss.php?d=96801",
+        },
+    ]
+    sections = {"CDS6224": {"TC1L", "TT2L"}, "LMPU342K": {"CY1"}}
+    res = announcement_parser.extract_announcement_notices(discussions, sections=sections)
+    notices = res["notices"]
+    assert len(notices) == 2
+    assert {n["event_date"] for n in notices} == {"2026-12-08", "2026-12-09"}
+    urls = {n["event_date"]: n.get("meeting_url") for n in notices}
+    assert urls["2026-12-08"] == "https://teams.microsoft.com/meet/222?p=bbb"
+    assert urls["2026-12-09"] == "https://teams.microsoft.com/meet/333?p=ccc"
+
+
+def test_build_timetable_plan_recurring_events():
+    from datetime import date
+    clic = {
+        "class_schedule": {
+            "term": "Trimester Oct/Nov 2026",
+            "records": [
+                {"day": "Tuesday", "start_time": "10:00AM", "course_code": "CDS6214", "course_component": "Tutorial", "room": "AR2006", "status": "Enrolled"},
+                {"day": "Friday", "start_time": "3:00PM", "course_code": "CDS6214", "course_component": "Lecture", "room": "AR1006", "status": "Enrolled"},
+                {"day": "Monday", "start_time": "8:00AM", "course_code": "DROP101", "course_component": "Lecture", "room": "X", "status": "Dropped"},
+            ],
+        },
+        "attendance": {"term": "2630 - Trimester Oct/Nov 2026"},
+    }
+    plan = calendar_sync.build_timetable_plan(
+        clic,
+        courses_map={"CDS6214": "Data Science Fundamentals"},
+        start_date=date(2026, 12, 8),
+        term_end_date=date(2027, 2, 14),
+        duration_minutes=120,
+    )
+    assert len(plan) == 2
+    by_key = {e["sync_key"]: e for e in plan}
+    assert "class:2630:TUE:CDS6214:Tutorial:10:00" in by_key
+    assert "class:2630:FRI:CDS6214:Lecture:15:00" in by_key
+    assert by_key["class:2630:TUE:CDS6214:Tutorial:10:00"]["color"] == "1"
+    assert by_key["class:2630:FRI:CDS6214:Lecture:15:00"]["color"] == "9"
+    assert by_key["class:2630:FRI:CDS6214:Lecture:15:00"]["rrule"] == "RRULE:FREQ=WEEKLY;UNTIL=20270214T155959Z"

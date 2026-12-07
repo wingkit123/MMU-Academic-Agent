@@ -89,7 +89,18 @@ def dedicated_profile_id():
 
 
 def validate_designated_binding(item):
-    if not isinstance(item, dict) or item != DESIGNATED_BINDING or type(item["id"]) is not int:
+    if not isinstance(item, dict) or set(item) != {"id", "profileId", "name"}:
+        raise MoodleError("space_mismatch", "The exact designated Ego Space binding could not be verified.")
+    if type(item["id"]) is not int or item["id"] != DESIGNATED_SPACE_ID:
+        raise MoodleError("space_mismatch", "The exact designated Ego Space binding could not be verified.")
+    if item["profileId"] != DESIGNATED_PROFILE_ID or not isinstance(item["name"], str) or not item["name"].strip():
+        raise MoodleError("space_mismatch", "The exact designated Ego Space binding could not be verified.")
+    explicit_name = os.environ.get("MMU_EGO_SPACE_NAME")
+    if explicit_name:
+        valid_name = item["name"] == explicit_name
+    else:
+        valid_name = item["name"] == DESIGNATED_SPACE or item["name"].startswith(f"{DESIGNATED_SPACE} ")
+    if not valid_name:
         raise MoodleError("space_mismatch", "The exact designated Ego Space binding could not be verified.")
     return item
 

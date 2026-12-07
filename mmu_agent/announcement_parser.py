@@ -84,6 +84,87 @@ _MAJOR_ASSESSMENT_RE = re.compile(
     r"\b(final\s+exam|mid[-\s]?term|test|exam|project|capstone|viva)\b",
     re.IGNORECASE,
 )
+_SECTION_TOKEN_RE = re.compile(r"\b(?:TC|TT|TL|TM)\d+[A-Z]?\b|\bCY\d+\b", re.IGNORECASE)
+_ALL_SECTIONS_RE = re.compile(r"\b(?:all\s+sections?|across\s+all\s+sections?|all\s+students?)\b", re.IGNORECASE)
+_MEETING_URL_RE = re.compile(
+    r"https?://(?:teams\.microsoft\.com/\S+|meet\.google\.com/\S+|[a-z0-9.-]*zoom\.us/\S+|ebwise\.mmu\.edu\.my/mod/page/view\.php\?id=\d+)",
+    re.IGNORECASE,
+)
+
+
+def _course_code_upper(course_name):
+    if not isinstance(course_name, str) or not course_name.strip():
+        return ""
+    return course_name.strip().split("-", 1)[0].strip().upper()
+
+
+def load_section_profile():
+    """Load optional local section whitelist from %LOCALAPPDATA%\\MMU-Academic-Agent\\runtime\\sections-*.json."""
+    try:
+        base = runtime_dir(create=False)
+    except Exception:
+        return {}
+    if not base.is_dir():
+        return {}
+    candidates = sorted(base.glob("sections-*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    plain = base / "sections.json"
+    if plain.is_file():
+        candidates.append(plain)
+    for path in candidates:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        courses = data.get("courses") if isinstance(data, dict) else None
+        if not isinstance(courses, dict):
+            continue
+        out = {}
+        for code, entry in courses.items():
+            if not isinstance(code, str) or not isinstance(entry, dict):
+                continue
+            tokens = set()
+            for key in ("lecture", "tutorial"):
+                val = entry.get(key)
+                if isinstance(val, str) and val.strip():
+                    tokens.add(val.strip().upper())
+            for val in entry.get("sections") or []:
+                if isinstance(val, str) and val.strip():
+                    tokens.add(val.strip().upper())
+            if tokens:
+                out[code.strip().upper()] = tokens
+        if out:
+            return out
+    return {}
+
+
+_LEADING_SECTION_RE = re.compile(r"^\s*[-*•]?\s*((?:(?:TC|TT|TL|TM)\d+[A-Z]?|CY\d+)(?:\s*(?:,|/|and|&)\s*(?:(?:TC|TT|TL|TM)\d+[A-Z]?|CY\d+))*)\s*[:\-]", re.IGNORECASE)
+
+
+def matches_section(text, course_name, sections_map):
+    """Return True if text applies to the user's enrolled section(s) or to all sections."""
+    if not sections_map:
+        return True
+    allowed = sections_map.get(_course_code_upper(course_name))
+    if not allowed:
+        return True
+    if not text or _ALL_SECTIONS_RE.search(text):
+        return True
+    lead = _LEADING_SECTION_RE.match(text)
+    scope = lead.group(1) if lead else text
+    tokens = {m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(scope)}
+    if not tokens:
+        return True
+    return bool(tokens & allowed)
+
+
+def extract_meeting_url(raw_text):
+    """Extract the first Teams/Meet/Zoom/eBwise online-class URL from raw markdown or text."""
+    if not raw_text:
+        return None
+    m = _MEETING_URL_RE.search(raw_text)
+    if not m:
+        return None
+    return m.group(0).rstrip(")>.,;\"'")
 
 
 def _calendar_config_path():
@@ -322,9 +403,10 @@ def _extract_label_from_line(line, fallback_title):
     return fallback_title.strip()[:72]
 
 
-def extract_announcement_notices(discussions, *, week1_monday=None, config=None):
+def extract_announcement_notices(discussions, *, week1_monday=None, config=None, sections=None):
     """Extract structured calendar-worthy notices (assessments, blended weeks, class changes) from discussions."""
     wk1 = week1_monday if week1_monday is not None else infer_week1_monday(discussions, config=config)
+    sections_map = load_section_profile() if sections is None else (sections or {})
     notices = []
     seen = set()
 
@@ -337,7 +419,12 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None)
         source_url = disc.get("source_url") or ""
         ts = disc.get("created_at") or disc.get("modified_at") or 0
         ref_date = datetime.fromtimestamp(ts, tz=MYT).date() if ts else None
-        body = clean_announcement_body(disc.get("body_markdown") or "", title=title)
+        raw_markdown = disc.get("body_markdown") or ""
+        if not matches_section(forum_name, course_name, sections_map):
+            continue
+        if not matches_section(title, course_name, sections_map):
+            continue
+        body = clean_announcement_body(raw_markdown, title=title)
         full_text = f"{title}\n{body}"
 
         def _add(notice):
@@ -474,7 +561,8 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None)
                 else:
                     start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
                     end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 9, 0, tzinfo=MYT)
-                _add({
+                meeting_url = extract_meeting_url(raw_markdown)
+                notice = {
                     "discussion_id": disc_id,
                     "course_id": course_id,
                     "course_name": course_name,
@@ -491,7 +579,72 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None)
                     "source_url": source_url,
                     "source_title": title,
                     "confidence": "medium",
-                })
+                }
+                if meeting_url:
+                    notice["meeting_url"] = meeting_url
+                _add(notice)
+
+        # 5. Multi-section weekly schedule / online-or-replacement bullet items (e.g., "Week 5 Teaching Calendar")
+        if not explicit_assessment_found and not _CLASS_CHANGE_RE.search(title):
+            body_has_online = bool(re.search(r"\b(online|replacement|teams\.microsoft\.com)\b", raw_markdown, re.IGNORECASE))
+            if body_has_online:
+                cur_date = None
+                cur_heading = ""
+                for raw_line in raw_markdown.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").splitlines():
+                    s_raw = raw_line.strip()
+                    if not s_raw or _POST_HEADER_RE.match(s_raw):
+                        continue
+                    s_clean = _MD_LINK_RE.sub(lambda m: m.group(1), s_raw).strip(" -*•\t")
+                    if not s_clean or _NOISE_LINE_RE.search(s_clean):
+                        continue
+                    line_dates = extract_dates(s_clean, ref_date=ref_date)
+                    line_span = extract_time_span(s_clean, default_duration_minutes=120)
+                    line_url = extract_meeting_url(s_raw)
+                    if line_dates and not line_span:
+                        cur_date = line_dates[0][2]
+                        cur_heading = s_clean
+                        continue
+                    ev_date = line_dates[0][2] if line_dates else cur_date
+                    if ev_date is None or not line_span:
+                        continue
+                    is_online_or_rep = bool(
+                        line_url
+                        or re.search(r"\b(online|replacement)\b", s_clean, re.IGNORECASE)
+                        or re.search(r"\b(online|replacement)\b", cur_heading, re.IGNORECASE)
+                    )
+                    if not is_online_or_rep:
+                        continue
+                    if not matches_section(s_clean, course_name, sections_map):
+                        continue
+                    (sh, sm), (eh, em) = line_span
+                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
+                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
+                    sec_tokens = [m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(s_clean)]
+                    sec_prefix = " ".join(dict.fromkeys(sec_tokens))
+                    heading_tail = cur_heading.split("—", 1)[-1].split("-", 1)[-1].strip() if cur_heading else title
+                    item_title = f"{sec_prefix} {heading_tail}".strip() if sec_prefix else heading_tail
+                    item_title = item_title[:72] or title[:72]
+                    notice = {
+                        "discussion_id": disc_id,
+                        "course_id": course_id,
+                        "course_name": course_name,
+                        "forum_name": forum_name,
+                        "category": "class_change",
+                        "slug": _slug(f"{sec_prefix}-{heading_tail}") if sec_prefix else _slug(item_title),
+                        "title": item_title,
+                        "event_date": ev_date.isoformat(),
+                        "start_epoch": int(start_dt.timestamp()),
+                        "end_epoch": int(end_dt.timestamp()),
+                        "week_num": None,
+                        "reminder_days": [1],
+                        "excerpt": s_clean[:350],
+                        "source_url": source_url,
+                        "source_title": title,
+                        "confidence": "high" if line_url else "medium",
+                    }
+                    if line_url:
+                        notice["meeting_url"] = line_url
+                    _add(notice)
 
     notices.sort(key=lambda n: (n["start_epoch"], n["discussion_id"] or 0, n["slug"]))
     return {"week1_monday": wk1.isoformat() if wk1 else None, "notices": notices}
