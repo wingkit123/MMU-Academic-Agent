@@ -1,4 +1,5 @@
 function out(result) { console.log("MMU_METADATA:" + JSON.stringify(result)); }
+let cdpSession = null;
 try {
   let enrolledUserId = null;
   if (INPUT.mode !== "synthetic") {
@@ -7,11 +8,17 @@ try {
     enrolledUserId = readAccountPin(spawnSync, INPUT.pythonPath);
   }
   if (INPUT.mode !== "shared_session") {
-    const p = (await profiles()).filter(x => x.name === "MMU Academic" && x.id === INPUT.profileId);
-    if (p.length !== 1) throw Error("profile_mismatch");
+    if (INPUT.browserBackend !== "cdp") {
+      const p = (await profiles()).filter(x => x.name === "MMU Academic" && x.id === INPUT.profileId);
+      if (p.length !== 1) throw Error("profile_mismatch");
+    }
   }
   let pinnedId = null, task = null, selectedPage = null, selectedTargetId = null;
   async function verify() {
+    if (cdpSession) {
+      await cdpSession.verifyControl();
+      return null;
+    }
     const spaces = (await ego.listTaskSpaces()).taskSpaces, entries = spaces.filter(s => s.name === INPUT.space);
     if (entries.length !== 1 || entries[0].profileId !== INPUT.profileId) throw Error("space_unavailable");
     if (!Number.isSafeInteger(entries[0].id) || entries[0].id < 1 || (pinnedId !== null && entries[0].id !== pinnedId)) throw Error("space_unavailable");
@@ -39,14 +46,28 @@ try {
     }
     return entries[0];
   }
-  const entry = await verify(); task = await taskSpace(entry.id);
-  if (task.spaceId !== entry.id) throw Error("space_unavailable");
-  if (task.ownership !== "agent") throw Error("user_control");
-  const candidates = [];
-  for (const page of await task.pages()) { const u = new URL(await page.url()); if (u.origin === INPUT.origin && u.protocol === new URL(INPUT.origin).protocol && !u.username && !u.password) candidates.push(page); }
-  if (candidates.length !== 1) throw Error("page_unavailable");
-  if (!Number.isInteger(INPUT.maxCourses) || INPUT.maxCourses < 1 || INPUT.maxCourses > 5) throw Error("invalid_arguments");
-  const page = candidates[0]; selectedPage = page; selectedTargetId = page.targetId;
+  let page;
+  if (INPUT.browserBackend === "cdp") {
+    const {acquireCdpPage} = await import(INPUT.cdpAdapterUri);
+    cdpSession = await acquireCdpPage({
+      cdpUrl: INPUT.cdpUrl,
+      origin: INPUT.origin,
+      allowBlank: INPUT.mode === "synthetic",
+      notFoundError: "page_unavailable",
+    });
+    if (!Number.isInteger(INPUT.maxCourses) || INPUT.maxCourses < 1 || INPUT.maxCourses > 5) throw Error("invalid_arguments");
+    page = cdpSession.page;
+    selectedPage = page;
+  } else {
+    const entry = await verify(); task = await taskSpace(entry.id);
+    if (task.spaceId !== entry.id) throw Error("space_unavailable");
+    if (task.ownership !== "agent") throw Error("user_control");
+    const candidates = [];
+    for (const candidate of await task.pages()) { const u = new URL(await candidate.url()); if (u.origin === INPUT.origin && u.protocol === new URL(INPUT.origin).protocol && !u.username && !u.password) candidates.push(candidate); }
+    if (candidates.length !== 1) throw Error("page_unavailable");
+    if (!Number.isInteger(INPUT.maxCourses) || INPUT.maxCourses < 1 || INPUT.maxCourses > 5) throw Error("invalid_arguments");
+    page = candidates[0]; selectedPage = page; selectedTargetId = page.targetId;
+  }
   let runUserId = enrolledUserId;
   async function read(kind, courseId) {
     await verify();
@@ -125,6 +146,9 @@ try {
     out(error ? {error} : {status:"ok",courses_sampled:courses.ids.length,assignments,resources,coverage:"visible_module_metadata_only"});
   }
 } catch (e) {
-  const allowed = new Set(["account_unavailable","profile_mismatch","space_unavailable","user_control","page_unavailable","invalid_arguments"]);
-  out({error:e?.error_code === "EGO_TASK_SPACE_USER_IN_CONTROL" ? "user_control" : allowed.has(e.message) ? e.message : "ego_unavailable"});
+  const allowed = new Set(["account_unavailable","profile_mismatch","space_unavailable","user_control","page_unavailable","invalid_arguments","ambiguous_page","session_changed","cdp_unavailable","invalid_cdp_url","browser_dependency_missing"]);
+  const fallback = (cdpSession || INPUT.browserBackend === "cdp") ? "cdp_unavailable" : "ego_unavailable";
+  out({error:e?.error_code === "EGO_TASK_SPACE_USER_IN_CONTROL" ? "user_control" : allowed.has(e.message) ? e.message : fallback});
+} finally {
+  if (cdpSession) await cdpSession.close();
 }

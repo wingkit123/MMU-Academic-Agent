@@ -18,7 +18,7 @@ ERRORS = {
     "login_required", "account_mismatch", "account_unverified", "user_control",
     "session_changed", "origin_mismatch", "space_mismatch", "rate_limited",
     "moodle_error", "invalid_response", "request_failed", "recovery_required",
-    "browser_busy", "ego_unavailable",
+    "browser_busy", "ego_unavailable", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing",
     "account_not_pinned", "credential_store", "snapshot_paused", "sync_failed",
 }
 COVERAGE_FIELDS = {"courses", "events", "assignments", "materials", "announcements", "documents"}

@@ -1,9 +1,13 @@
 param(
   [Parameter(Mandatory=$true)]
-  [ValidateSet('start-mock','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','calendar-sync','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
+  [ValidateSet('start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','calendar-sync','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
   [string]$Action,
   [ValidateRange(1024,65535)]
   [int]$Port = 8765,
+  [ValidateSet('cdp','ego')]
+  [string]$Browser,
+  [ValidateRange(1024,65535)]
+  [int]$CdpPort = 9224,
   [ValidateRange(15,1440)]
   [int]$IntervalMinutes = 30,
   [ValidateRange(0,1455)]
@@ -39,6 +43,26 @@ param(
   [switch]$Preview
 )
 $ErrorActionPreference = 'Stop'
+if ($Action -in 'start-browser','browser-status') {
+  $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
+  $launchArgs = @('-Port', $CdpPort)
+  if ($Action -eq 'browser-status') { $launchArgs += '-Status' }
+  & pwsh -NoProfile -File $launcher @launchArgs
+  exit $LASTEXITCODE
+}
+$effectiveBrowser = if ($PSBoundParameters.ContainsKey('Browser')) {
+  $Browser
+} elseif ($env:MMU_BROWSER_BACKEND -in 'cdp','ego') {
+  $env:MMU_BROWSER_BACKEND
+} else {
+  'cdp'
+}
+if ($Action -in 'ego-status','ego-handoff','ego-resume','ego-claim','ego-recover') {
+  if ($PSBoundParameters.ContainsKey('Browser') -and $Browser -eq 'cdp') {
+    throw 'Ego Space actions require -Browser ego; Chrome/Edge CDP uses direct login in the isolated browser profile.'
+  }
+  $effectiveBrowser = 'ego'
+}
 $python = Join-Path (Split-Path $PSScriptRoot -Parent) '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Project virtual environment not found. See README.md.' }
 if (($Action -in 'ego-resume','ego-claim') -ne [bool]$UserFinished) {
@@ -166,10 +190,19 @@ switch ($Action) {
 $previous = @{}
 try {
   if ($backend) {
+    $resolvedBackend = if ($backend -eq 'ego' -and $effectiveBrowser -eq 'cdp') { 'browser' } else { $backend }
     $localSettings = @{
-      MMU_BACKEND = $backend; MMU_ALLOW_REAL_DATA = 'yes';
+      MMU_BACKEND = $resolvedBackend; MMU_ALLOW_REAL_DATA = 'yes';
       MMU_ALLOW_MCP_LIVE_OUTPUT = 'no'; MMU_ALLOW_LOCAL_SNAPSHOT_MCP = 'no';
-      MMU_EGO_TARGET = 'dedicated'
+      MMU_EGO_TARGET = 'dedicated';
+      MMU_BROWSER_BACKEND = $effectiveBrowser
+    }
+    if ($effectiveBrowser -eq 'cdp') {
+      $localSettings['MMU_CDP_URL'] = if ($PSBoundParameters.ContainsKey('CdpPort') -or -not $env:MMU_CDP_URL) {
+        "http://127.0.0.1:$CdpPort"
+      } else {
+        $env:MMU_CDP_URL
+      }
     }
     foreach ($name in $localSettings.Keys) {
       $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')

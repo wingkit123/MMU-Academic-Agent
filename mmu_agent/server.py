@@ -33,26 +33,26 @@ def execute(function: str, params: dict | None = None, *, refresh: bool = False)
         if authorization == "yes":
             return {"error": {"code": "invalid_configuration", "message": "Explicitly select a backend when real data is authorized."}}
         backend = "mock"
-    if backend not in {"mock", "rest", "ego", "snapshot"}:
-        return {"error": {"code": "invalid_backend", "message": "Select mock, rest, ego, or snapshot."}}
+    if backend not in {"mock", "rest", "ego", "browser", "snapshot"}:
+        return {"error": {"code": "invalid_backend", "message": "Select mock, rest, browser, ego, or snapshot."}}
     if backend == "mock" and authorization == "yes":
         return {"error": {"code": "invalid_configuration", "message": "Mock backend cannot authorize real data."}}
-    if backend in {"rest", "ego", "snapshot"} and authorization != "yes":
+    if backend in {"rest", "ego", "browser", "snapshot"} and authorization != "yes":
         return {"error": {"code": "real_data_disabled", "message": "Real Moodle access is disabled. Obtain approval before enabling it."}}
     output_authorization = os.getenv("MMU_ALLOW_MCP_LIVE_OUTPUT", "no")
     if output_authorization not in {"yes", "no"}:
         return {"error": {"code": "invalid_configuration", "message": "MMU_ALLOW_MCP_LIVE_OUTPUT must be yes or no."}}
     if backend == "mock" and output_authorization == "yes":
         return {"error": {"code": "invalid_configuration", "message": "Mock backend cannot enable live output."}}
-    if backend in {"rest", "ego", "snapshot"} and output_authorization != "yes":
+    if backend in {"rest", "ego", "browser", "snapshot"} and output_authorization != "yes":
         return {"error": {"code": "live_output_not_authorized", "message": "Real Moodle content is disabled for MCP clients until separately approved."}}
     local_snapshot_authorization = os.getenv("MMU_ALLOW_LOCAL_SNAPSHOT_MCP", "no")
     if local_snapshot_authorization not in {"yes", "no"}:
         return {"error": {"code": "invalid_configuration", "message": "MMU_ALLOW_LOCAL_SNAPSHOT_MCP must be yes or no."}}
     if backend == "mock" and local_snapshot_authorization == "yes":
         return {"error": {"code": "invalid_configuration", "message": "Mock backend cannot enable local snapshot MCP output."}}
-    if backend == "ego":
-        return {"error": {"code": "account_guard_unverified", "message": "Ego MCP output is unavailable until account identity checks are implemented and verified."}}
+    if backend in {"ego", "browser"}:
+        return {"error": {"code": "account_guard_unverified", "message": "Direct browser MCP output is unavailable; use the local DPAPI snapshot stdio server."}}
     if backend == "snapshot" and local_snapshot_authorization != "yes":
         return {"error": {"code": "snapshot_output_not_authorized", "message": "Snapshot MCP output is unavailable until separately approved and verified."}}
     if function in ACADEMIC_PROJECTIONS:

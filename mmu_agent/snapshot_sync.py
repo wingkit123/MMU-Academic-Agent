@@ -16,16 +16,16 @@ COURSE_PAGE_SIZE = 100
 EVENT_PAGE_SIZE = 50
 MAX_COURSES_PER_SYNC = 50
 EVENT_WINDOW_SECONDS = 365 * 86400
-TRANSIENT_ERRORS = {"request_failed", "rate_limited", "browser_busy", "ego_unavailable", "sync_busy"}
+TRANSIENT_ERRORS = {"request_failed", "rate_limited", "browser_busy", "ego_unavailable", "cdp_unavailable", "sync_busy"}
 CONTROL_CHECK_SECONDS = 15
 _SECURITY_STATES = {"login_required": "auth_required", "user_control": "handoff_required", "session_changed": "handoff_required"}
 _WAIT_FOR_USER = {"auth_required", "handoff_required", "recovery_required", "account_mismatch", "account_unverified"}
 
 
 def _require_sync_opt_in():
-    if (os.getenv("MMU_BACKEND") != "ego" or os.getenv("MMU_ALLOW_REAL_DATA") != "yes"
+    if (os.getenv("MMU_BACKEND") not in {"browser", "ego"} or os.getenv("MMU_ALLOW_REAL_DATA") != "yes"
             or os.getenv("MMU_EGO_TARGET", "dedicated") != "dedicated"):
-        raise MoodleError("real_data_disabled", "Snapshot refresh requires explicit Ego authorization and the dedicated Agent Space.")
+        raise MoodleError("real_data_disabled", "Snapshot refresh requires explicit browser authorization and the dedicated local profile.")
 
 
 def _call(backend, function, params=None):
