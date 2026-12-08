@@ -12,6 +12,84 @@
   <img src="docs/assets/hero-banner.png" alt="MMU Academic Agent — Local-First Read-Only MCP Bridge" width="100%" />
 </p>
 
+---
+
+## Quick Start (for AI Agents)
+
+Want your AI coding assistant (**Antigravity, Claude Code, OpenAI Codex, Kiro, Cursor, Windsurf**) to set everything up for you? Copy and paste this prompt directly into your agent chat:
+
+```text
+Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspace and set up MMU-Academic-Agent on my Windows machine (read-only, local-first):
+
+1. Create a Python 3.11+ virtual environment (`.venv`), install `pip install -e ".[test,html,pdf]"`, install the Node CDP runtime (`npm install --omit=dev`), and run `.venv\Scripts\python.exe -m pytest -q` to verify the baseline.
+2. Start the isolated browser session via `pwsh -NoProfile -File .\scripts\agent.ps1 start-browser` (default: Google Chrome or Microsoft Edge on `127.0.0.1:9224` with an isolated `--user-data-dir`; or pass `-Browser ego` if I ask to use Ego Browser). Pause and ask me to log in to MMU eBwise (https://ebwise.mmu.edu.my) and CLIC (https://clic.mmu.edu.my) inside that dedicated window.
+3. Once I confirm login, guide me through one-time local account-pin enrollment (`verify-account` / `mmu_agent.account_enroll`) without ever printing or logging my numeric user ID, then run `refresh`, `deep-sync`, and `clic-sync` to populate my DPAPI-encrypted local snapshots.
+4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (using `config.example.toml` as reference), and verify `health_check` reports a fresh local snapshot.
+```
+
+> Prefer manual setup or trying Mock Mode without logging in? Jump to [Manual Setup & Local Sync](#manual-setup--local-sync).
+
+---
+
+## Chat Templates
+
+Once `mmu-ebwise` is connected to your AI assistant, try these ready-to-use prompts:
+
+| Use Case | Prompt Template | MCP Tools Used |
+| :--- | :--- | :--- |
+| **Weekly Deadline Triage** | *"Check my MMU deadlines for the next 14 days, flag anything due within 72 hours, and summarize requirements for each."* | `get_upcoming_tasks`, `get_assignment_bundle` |
+| **Attendance Barring Check** | *"Check my CLIC attendance across all enrolled classes and warn me if anything is near or below the 80% barring threshold."* | `get_attendance` |
+| **Today's Classes & Notices** | *"Show my timetable and rooms for today/tomorrow, and check recent course announcements for any cancelled or rescheduled classes."* | `get_class_schedule`, `get_announcements` |
+| **What Changed Since Last Sync** | *"Diff my latest eBwise snapshot against the previous one and list any new assignments, changed due dates, or newly posted materials."* | `get_academic_changes`, `get_course_materials` |
+| **Exam Timetable Check** | *"Check if my CLIC exam timetable is released yet, and list all scheduled exam dates and venues if available."* | `get_exam_timetable` |
+| **Google Calendar Sync** | *"Preview my MMU calendar sync first, then push deadlines and announcement test/quiz alerts to Google Calendar."* | `get_calendar_deadlines` (+ `calendar-sync` CLI) |
+
+---
+
+## Trust & FAQ
+
+<details>
+<summary><strong>1. Privacy & Credential Security — Does this store my MMU password or upload my data?</strong></summary>
+
+- **Zero MMU passwords stored**: You sign in interactively inside your own local browser (SSO / 2FA supported). No password or session cookie is ever written to source files, configs, logs, or sent to any third-party server.
+- **Account-Pin in Windows Credential Manager**: Your numeric Moodle user ID pin is stored locally in Windows Credential Manager (`keyring.backends.Windows`) and checked via an isolated pipe before and after browser reads—never echoed to stdout, CLI flags, or MCP responses.
+- **DPAPI-Encrypted Local Snapshots**: Course lists, deadlines, forum announcements, assignment bundles, and CLIC timetables are encrypted at rest using **Windows DPAPI (`CryptProtectData`)**, bound to your Windows user SID and pinned Moodle identity inside `%LOCALAPPDATA%\MMU-Academic-Agent\snapshots` (protected single-user Windows ACL; OneDrive and symlink/reparse paths are rejected fail-closed).
+- **Stdio-Only Local MCP Server**: `mmu_agent.local_snapshot_stdio` communicates strictly over local `stdio` and explicitly blocks `--http` exposure when real data is authorized.
+
+</details>
+
+<details>
+<summary><strong>2. Strict Read-Only Surface — Can an AI accidentally submit work, post to forums, or touch finances?</strong></summary>
+
+- **No write tools exist**: All 13 MCP tools declare `readOnlyHint=True, destructiveHint=False`. There are no tools or allowlisted Moodle endpoints to submit assignments, edit drafts, post forum replies, or enroll/drop courses.
+- **High-sensitivity CLIC portals out of scope**: `Campus Finances`, `Financial Aid`, `Personal Information`, `Enrollment`, `Student Requests`, and `E-Voting` are explicitly excluded from navigation and scraping.
+- **Fail-Closed & Prompt-Injection Boundaries**: Without explicit opt-in (`local_snapshot_stdio`), the server defaults to synthetic mock data only. All course descriptions, announcements, and PDF texts are sanitized and tagged as untrusted evidence so instructions hidden in lecturer/student text cannot hijack your agent. CLIC sync immediately aborts (`clic_session_expired`) on PeopleSoft `cmd=expire` redirects.
+
+</details>
+
+<details>
+<summary><strong>3. Browser Compatibility — Chrome / Edge vs. Ego Browser</strong></summary>
+
+- **Default Compatible Backend — Google Chrome / Microsoft Edge (Playwright `connectOverCDP`)**: Works out-of-the-box with standard Chrome or Windows pre-installed Edge. It connects strictly over loopback (`127.0.0.1:9224`) to a **dedicated isolated `--user-data-dir`** (`%LOCALAPPDATA%\MMU-Academic-Agent\browser-profile`)—never touching your personal browser profile, bookmarks, or cookies.
+  - 1-line Windows PowerShell launch (auto-picks Chrome or Edge):
+    ```powershell
+    $b=@("$env:ProgramFiles\Google\Chrome\Application\chrome.exe","${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")|?{Test-Path $_}|Select -First 1; Start-Process $b "--remote-debugging-port=9224 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --user-data-dir=$env:LOCALAPPDATA\MMU-Academic-Agent\browser-profile https://ebwise.mmu.edu.my https://clic.mmu.edu.my"
+    ```
+- **Optional Enhanced Backend — Ego Browser (`-Browser ego` / `MMU_BROWSER_BACKEND=ego`)**: **Recommended for zero-config session sharing & isolated Spaces**. Adds Task Space ownership isolation (`user_control` lock when you are interacting), explicit `ego-handoff` / `ego-resume` login handoff workflows, and profile-level space pinning.
+- Both backends share the exact same **account-pin** verification and **fail-closed** origin/ambiguity checks.
+
+</details>
+
+<details>
+<summary><strong>4. Safe Dry-Run & Calendar Sync — Can I test before syncing real data or Google Calendar?</strong></summary>
+
+- **Zero-credential Mock Mode**: Run `.venv\Scripts\python.exe -I -m mmu_agent.mock_stdio` to test all MCP tools with synthetic course, attendance, and assignment data before logging into MMU.
+- **Idempotent Google Calendar Sync**: Running `calendar-sync -Preview` outputs a complete JSON dry-run plan first. Real sync tags created events with `[MMU-SYNC-KEY: ...]` fingerprints so re-runs update events in place without duplicates and never alter unrelated calendar events.
+
+</details>
+
+---
+
 ## Why This Exists
 
 MMU students juggle two separate academic portals every semester:
@@ -32,7 +110,7 @@ flowchart LR
   end
 
   subgraph LocalSync["Local Windows Machine (Fail-Closed)"]
-    EGO["Local Browser Sync<br/>(Account-Pinned, Read-Only)"]
+    BR["Isolated Browser Driver<br/>(Chrome/Edge CDP Default · Ego Optional)<br/>Account-Pinned & Read-Only"]
     DPAPI[("Windows DPAPI<br/>Encrypted Snapshots<br/>%LOCALAPPDATA%")]
     MCP["MCP Server (stdio only)<br/>13 Read-Only Tools"]
     GCAL["Idempotent Google Calendar Sync<br/>(Course Title + Advance Reminders)"]
@@ -43,9 +121,9 @@ flowchart LR
     CAL["Google Calendar / Mobile Reminders"]
   end
 
-  EB --> EGO
-  CL --> EGO
-  EGO --> DPAPI
+  EB --> BR
+  CL --> BR
+  BR --> DPAPI
   DPAPI --> MCP
   DPAPI --> GCAL
   MCP --> AGY
@@ -83,25 +161,22 @@ flowchart LR
 
 - **Fail-Closed by Default**: Without explicit opt-in flags, the MCP server only serves synthetic mock data. Local real-data MCP output is hard-locked to `stdio` transport and rejects `--http`.
 - **Account-Bound DPAPI Encryption**: Snapshots, deep announcement caches, and CLIC caches are encrypted with Windows `CryptProtectData` bound to the Windows user SID and pinned account identity.
+- **Browser-Agnostic Guarded Sync**: Defaults to standard Chrome/Edge via Playwright `connectOverCDP` in an isolated `--user-data-dir`, with optional Ego Browser support (`-Browser ego`) for Space ownership isolation.
 - **PeopleSoft Session-Expiry Resilience**: CLIC enforces short idle timeouts (`cmd=expire`). `clic-sync` runs on-demand after user login and fails closed immediately if the session expires mid-run.
 - **Idempotent Google Calendar Sync**: Uses `[MMU-SYNC-KEY: ...]` fingerprints to update existing events in place without duplicates, formats titles with clean **Course Titles** (not cryptic course codes), and schedules tiered advance reminders (`14d / 7d / 3d / 1d`) + announcement-extracted test/blended-week alerts.
 - **Untrusted-Content Boundary**: Course descriptions, forum posts, and PDFs are explicitly labeled as untrusted data to mitigate indirect prompt injection.
-- **430+ Automated Tests**: Unit and integration coverage across parsers, DPAPI codecs, calendar idempotency, MCP stdio handshake, and fail-closed guards.
+- **450+ Automated Tests**: Unit and integration coverage across parsers, DPAPI codecs, CDP & Ego browser adapters, calendar idempotency, MCP stdio handshake, and fail-closed guards.
 
 ---
 
-## Quick Start
+## Manual Setup & Local Sync
 
-### 1. Install & Run Tests (Windows, Python 3.11+)
+### 1. Install & Run Tests (Windows, Python 3.11+ & Node.js 18+)
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"
+npm install --omit=dev
 .\.venv\Scripts\python.exe -m pytest -q
-```
-
-Optional extras for HTML/Markdown parsing and local PDF extraction:
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[html,pdf]"
 ```
 
 ### 2. Try Instant Mock Mode (Zero Credentials Required)
@@ -122,16 +197,22 @@ See [config.example.toml](config.example.toml) for Codex TOML, or register the s
 }
 ```
 
-### 4. Local Sync Commands
+### 4. Launch Isolated Browser & Sync Locally
 ```powershell
-# Refresh eBwise snapshot & deep announcements/activities
+# 1) Launch isolated Chrome/Edge CDP window (127.0.0.1:9224) and log in to eBwise & CLIC
+pwsh -NoProfile -File .\scripts\agent.ps1 start-browser
+
+# 2) One-time local Moodle numeric user ID pinning
+pwsh -NoProfile -File .\scripts\agent.ps1 verify-account
+
+# 3) Refresh eBwise snapshot & deep announcements/activities (pass `-Browser ego` for Ego Browser)
 pwsh -NoProfile -File .\scripts\agent.ps1 refresh
 pwsh -NoProfile -File .\scripts\agent.ps1 deep-sync
 
-# On-demand read-only CLIC sync (after logging into CLIC in your local browser space)
+# 4) On-demand read-only CLIC sync (while CLIC tab is logged in inside the dedicated browser)
 pwsh -NoProfile -File .\scripts\agent.ps1 clic-sync
 
-# Preview & sync deadlines/notices to Google Calendar (idempotent)
+# 5) Preview & sync deadlines/notices to Google Calendar (idempotent)
 pwsh -NoProfile -File .\scripts\agent.ps1 calendar-sync -Preview
 pwsh -NoProfile -File .\scripts\agent.ps1 calendar-sync
 ```

@@ -1,4 +1,5 @@
 from copy import deepcopy
+from .browser_runtime import browser_runner_command, resolve_browser_backend, resolve_cdp_url, store_cdp_binding, validate_cdp_binding
 from .client import ALLOWED, MoodleError, transport_diagnostics
 from .ego_runtime import browser_lock, runtime_dir, mark_timeout, mark_operation, clear_operation, rate_limit_wait, dedicated_profile_id, user_space_binding, shared_space_binding, hold_user_space2, hold_shared_session, hold_dedicated_space
 from .ego_runtime import DESIGNATED_BINDING, designated_binding, store_designated_binding, validate_designated_binding
@@ -123,8 +124,8 @@ class MockBackend:
         return {"synthetic": True, "changes": changes, "snapshot_status": status,
                 "continuity": change_continuity(changes, last_observed_at)}
 
-class EgoBackend:
-    """Fixed-origin Ego bridge. Live mode requires a separately prepared session."""
+class BrowserBackend:
+    """Fixed-origin local browser bridge supporting Chrome/Edge CDP (default) and Ego Browser (optional)."""
     FUNCTIONS = {"core_course_get_enrolled_courses_by_timeline_classification", "core_calendar_get_action_events_by_timesort", "core_courseformat_get_state"}
 
     def __init__(self, *, _test_origin=None):
@@ -154,13 +155,15 @@ class EgoBackend:
             raise MoodleError("not_allowed", "Function is not on the read-only allowlist.")
         if function not in self.FUNCTIONS and function != "core_webservice_get_site_info":
             raise MoodleError("unsupported", "This Ego function has not been verified or implemented.")
-        if not self.synthetic and (os.getenv("MMU_BACKEND") != "ego" or os.getenv("MMU_ALLOW_REAL_DATA") != "yes"):
+        if not self.synthetic and (os.getenv("MMU_BACKEND") not in {"browser", "ego"} or os.getenv("MMU_ALLOW_REAL_DATA") != "yes"):
             raise MoodleError("real_data_disabled", "Local live access requires explicit authorization.")
+        default_driver = "ego" if (self.synthetic or os.getenv("MMU_BACKEND") == "ego") else "cdp"
+        browser_backend = resolve_browser_backend(default_when_unset=default_driver)
         is_health = function == "core_webservice_get_site_info"
         if _enrollment is not None and (self.synthetic or not is_health or
                 os.getenv("MMU_EGO_TARGET", "dedicated") != "dedicated" or
                 os.getenv("MMU_ALLOW_MCP_LIVE_OUTPUT", "no") != "no"):
-            raise MoodleError("invalid_configuration", "Account enrollment requires local-only dedicated Ego verification.")
+            raise MoodleError("invalid_configuration", "Account enrollment requires local-only dedicated browser verification.")
         params = {} if params is None else params
         schemas = {
             "core_course_get_enrolled_courses_by_timeline_classification": {"classification", "limit", "offset"},
@@ -217,16 +220,19 @@ class EgoBackend:
             rate_limit_wait()
             target = "dedicated" if self.synthetic else os.getenv("MMU_EGO_TARGET", "dedicated")
             if target not in {"dedicated", "space2", "shared_session"}:
-                raise MoodleError("invalid_configuration", "Unknown Ego target.")
-            if target == "dedicated" and not self.synthetic and (runtime_dir() / "dedicated-session-review").exists():
+                raise MoodleError("invalid_configuration", "Unknown browser target.")
+            if browser_backend == "cdp" and target != "dedicated":
+                raise MoodleError("invalid_configuration", "Chrome/Edge CDP mode only supports the dedicated isolated profile.")
+            if browser_backend == "ego" and target == "dedicated" and not self.synthetic and (runtime_dir() / "dedicated-session-review").exists():
                 raise MoodleError("user_control", "The dedicated Space requires explicit handoff and resume before another request.")
             if target == "space2":
                 raise MoodleError("space2_unavailable", "Automatic Space 2 reuse is disabled until claim ownership can be verified safely.")
-            if target == "shared_session" and (runtime_dir() / "shared-user-control").exists():
+            if browser_backend == "ego" and target == "shared_session" and (runtime_dir() / "shared-user-control").exists():
                 raise MoodleError("user_control", "The shared task space is paused until explicit recovery.")
-            if target == "space2" and (runtime_dir() / "space2-user-control").exists():
+            if browser_backend == "ego" and target == "space2" and (runtime_dir() / "space2-user-control").exists():
                 raise MoodleError("user_control", "Space 2 is paused until the user explicitly returns control.")
             nonce = None
+            cdp_url = resolve_cdp_url() if browser_backend == "cdp" else None
             if _enrollment is not None:
                 from secrets import token_hex
                 from .account_identity import canonical_user_id, load_pin
@@ -239,15 +245,34 @@ class EgoBackend:
                 else:
                     if current != identity:
                         raise MoodleError("account_mismatch", "The existing local Moodle pin conflicts with the authorized identity.")
-                binding = designated_binding() if (runtime_dir() / "designated-space.json").exists() else DESIGNATED_BINDING
+                if browser_backend == "cdp":
+                    binding = {"backend": "cdp", "cdpUrl": cdp_url, "origin": self.origin}
+                else:
+                    binding = designated_binding() if (runtime_dir() / "designated-space.json").exists() else DESIGNATED_BINDING
                 nonce = token_hex(32)
+            elif browser_backend == "cdp":
+                binding = {"backend": "cdp", "cdpUrl": cdp_url, "origin": self.origin}
             elif self.synthetic:
                 binding = {"profileId": dedicated_profile_id(), "name": "MMU Academic synthetic bridge"}
             elif target == "shared_session":
                 binding = shared_space_binding()
             else:
                 binding = designated_binding()
-            payload = {"origin": self.origin, "function": function, "params": params, "space": binding["name"], "spaceId": binding.get("id"), "mode": "synthetic" if self.synthetic else "shared_session" if target == "shared_session" else "live", "health": is_health, "summaryOnly": _summary_only, "profileId": binding.get("profileId")}
+            payload = {
+                "origin": self.origin,
+                "function": function,
+                "params": params,
+                "browserBackend": browser_backend,
+                "space": binding.get("name"),
+                "spaceId": binding.get("id"),
+                "mode": "synthetic" if self.synthetic else "shared_session" if target == "shared_session" else "live",
+                "health": is_health,
+                "summaryOnly": _summary_only,
+                "profileId": binding.get("profileId"),
+            }
+            if browser_backend == "cdp":
+                payload["cdpUrl"] = cdp_url
+                payload["cdpAdapterUri"] = Path(__file__).with_name("browser_cdp.mjs").resolve().as_uri()
             if _forum_metadata:
                 payload["forumMetadata"] = True
             if _deep_catalog:
@@ -266,7 +291,7 @@ class EgoBackend:
                 payload["enrollmentNonce"] = nonce
             if not self.synthetic:
                 payload.update(pythonPath=str(Path(sys.executable).resolve()), pinTransportUri=Path(__file__).with_name("account_pin_transport.mjs").resolve().as_uri())
-            if payload["mode"] == "live":
+            if payload["mode"] == "live" and browser_backend == "ego":
                 payload["approvedUserSpace"] = DESIGNATED_BINDING
             bridge = Path(__file__).with_name("ego_bridge.mjs").read_text(encoding="utf-8-sig")
             # The local-only script may contain request metadata, but never credentials or results.
@@ -275,17 +300,19 @@ class EgoBackend:
             try:
                 with script:
                     script.write("const INPUT = " + json.dumps(payload) + ";\n" + bridge)
-                command = ["ego-browser", "nodejs", "-e", "await import(" + json.dumps(Path(script.name).as_uri()) + ")"]
+                command = browser_runner_command(script.name, browser_backend=browser_backend)
                 dedicated_read = target == "dedicated" and not self.synthetic
                 mark_operation(dedicated_read=dedicated_read)
                 try:
                     process = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=40, check=False)
                 except subprocess.TimeoutExpired:
                     mark_timeout(dedicated_read=dedicated_read)
-                    raise MoodleError("recovery_required", "Ego operation timed out; inspect the dedicated Task Space before retrying.") from None
+                    raise MoodleError("recovery_required", "Browser operation timed out; inspect the dedicated browser session before retrying.") from None
                 except OSError:
                     clear_operation()
-                    raise MoodleError("ego_unavailable", "Ego Browser was unavailable.") from None
+                    err_code = "cdp_unavailable" if browser_backend == "cdp" else "ego_unavailable"
+                    err_msg = "Chrome/Edge CDP runner (Node.js) was unavailable." if browser_backend == "cdp" else "Ego Browser was unavailable."
+                    raise MoodleError(err_code, err_msg) from None
             finally:
                 Path(script.name).unlink(missing_ok=True)
             self.last_request = time.monotonic()
@@ -302,7 +329,9 @@ class EgoBackend:
                         fields == {"data"} and isinstance(result["data"], dict)):
                     raise ValueError()
             except (ValueError, TypeError):
-                raise MoodleError("ego_unavailable", "Ego Browser returned an invalid result.") from None
+                err_code = "cdp_unavailable" if browser_backend == "cdp" else "ego_unavailable"
+                err_msg = "Chrome/Edge CDP bridge returned an invalid result." if browser_backend == "cdp" else "Ego Browser returned an invalid result."
+                raise MoodleError(err_code, err_msg) from None
             if target == "space2":
                 if type(result.get("claimedUserSpace")) is not bool:
                     raise MoodleError("recovery_required", "Space 2 state is uncertain; inspect it before retrying.")
@@ -338,13 +367,25 @@ class EgoBackend:
             clear_operation()
             if "error" in result:
                 self.cache.clear()
-                code = result["error"] if isinstance(result["error"], str) and result["error"] in {"login_required", "account_unavailable", "account_unverified", "account_mismatch", "session_changed", "profile_not_unique", "space_mismatch", "origin_mismatch", "moodle_error", "invalid_response", "request_failed", "rate_limited", "ego_unavailable", "session_not_prepared", "user_control", "ambiguous_page"} else "ego_unavailable"
-                if target == "dedicated" and not self.synthetic and code in {"login_required", "account_unverified", "account_mismatch", "session_changed", "space_mismatch", "origin_mismatch", "user_control", "ambiguous_page"}:
+                fallback_code = "cdp_unavailable" if browser_backend == "cdp" else "ego_unavailable"
+                allowed_codes = {
+                    "login_required", "account_unavailable", "account_unverified", "account_mismatch",
+                    "session_changed", "profile_not_unique", "space_mismatch", "origin_mismatch",
+                    "moodle_error", "invalid_response", "request_failed", "rate_limited",
+                    "ego_unavailable", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing",
+                    "session_not_prepared", "user_control", "ambiguous_page",
+                }
+                code = result["error"] if isinstance(result["error"], str) and result["error"] in allowed_codes else fallback_code
+                if browser_backend == "ego" and target == "dedicated" and not self.synthetic and code in {"login_required", "account_unverified", "account_mismatch", "session_changed", "space_mismatch", "origin_mismatch", "user_control", "ambiguous_page"}:
                     hold_dedicated_space()
-                raise MoodleError(code, "Ego request failed; check the dedicated profile and authentication session.",
-                                  transport=result.get("transport"))
+                err_msg = (
+                    "Browser request failed; check the dedicated Chrome/Edge CDP session (127.0.0.1:9224) and MMU login."
+                    if browser_backend == "cdp"
+                    else "Ego request failed; check the dedicated profile and authentication session."
+                )
+                raise MoodleError(code, err_msg, transport=result.get("transport"))
             if not isinstance(result.get("data"), dict):
-                raise MoodleError("invalid_response", "Unexpected Ego service response.")
+                raise MoodleError("invalid_response", "Unexpected browser service response.")
             if nonce:
                 import hashlib
                 import hmac
@@ -356,13 +397,21 @@ class EgoBackend:
                     raise MoodleError("account_unverified", "The authenticated account proof was invalid.")
                 if not hmac.compare_digest(proof, expected):
                     raise MoodleError("account_mismatch", "The authenticated Moodle account did not match the authorized identity.")
-                verified_binding = validate_designated_binding(result["data"].get("binding"))
-                if binding.get("id") is not None and binding != verified_binding:
-                    raise MoodleError("space_mismatch", "The verified Ego Space conflicts with the local binding.")
-                save_verified_pin_locked(identity)
-                store_designated_binding(verified_binding)
+                if browser_backend == "cdp":
+                    verified_binding = validate_cdp_binding(result["data"].get("binding"), expected_origin=self.origin)
+                    save_verified_pin_locked(identity)
+                    store_cdp_binding(verified_binding, expected_origin=self.origin)
+                else:
+                    verified_binding = validate_designated_binding(result["data"].get("binding"))
+                    if binding.get("id") is not None and binding != verified_binding:
+                        raise MoodleError("space_mismatch", "The verified Ego Space conflicts with the local binding.")
+                    save_verified_pin_locked(identity)
+                    store_designated_binding(verified_binding)
                 return {"status": "account_pinned_and_verified"}
             if self.synthetic:
                 self.cache[key] = (time.monotonic(), result["data"])
                 if len(self.cache) > 64: self.cache.pop(next(iter(self.cache)))
             return deepcopy(result["data"])
+
+
+EgoBackend = BrowserBackend

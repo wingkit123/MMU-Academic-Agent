@@ -7,8 +7,8 @@ from .client import MoodleError
 
 
 def main():
-    if os.getenv("MMU_BACKEND") != "ego" or os.getenv("MMU_ALLOW_REAL_DATA") != "yes":
-        raise SystemExit("Set MMU_BACKEND=ego and MMU_ALLOW_REAL_DATA=yes only after explicit live-access approval.")
+    if os.getenv("MMU_BACKEND") not in {"browser", "ego"} or os.getenv("MMU_ALLOW_REAL_DATA") != "yes":
+        raise SystemExit("Set MMU_BACKEND=browser (or ego) and MMU_ALLOW_REAL_DATA=yes only after explicit live-access approval.")
     backend = EgoBackend()
     now = int(time.time())
     try:

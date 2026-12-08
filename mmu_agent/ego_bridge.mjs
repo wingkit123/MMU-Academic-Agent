@@ -5,6 +5,7 @@ function liveCreator(entry) {
     entry.id === INPUT.approvedUserSpace?.id && entry.profileId === INPUT.approvedUserSpace.profileId);
 }
 let claimedUserSpace = false;
+let cdpSession = null;
 try {
   if (!allowed.has(INPUT.function) && !(INPUT.health && INPUT.function === "core_webservice_get_site_info")) throw new Error("not_allowed");
   let expectedUserId = null;
@@ -14,7 +15,16 @@ try {
     expectedUserId = readAccountPin(spawnSync, INPUT.pythonPath);
   }
   let task, page, liveProfileId;
-  if (INPUT.mode === "user_space") {
+  if (INPUT.browserBackend === "cdp") {
+    const {acquireCdpPage} = await import(INPUT.cdpAdapterUri);
+    cdpSession = await acquireCdpPage({
+      cdpUrl: INPUT.cdpUrl,
+      origin: INPUT.origin,
+      allowBlank: INPUT.mode === "synthetic",
+      notFoundError: "login_required",
+    });
+    page = cdpSession.page;
+  } else if (INPUT.mode === "user_space") {
     const entries = (await ego.listTaskSpaces()).taskSpaces.filter(s => s.id === 2);
     if (entries.length !== 1 || entries[0].createdBy !== "user" || entries[0].profileId !== INPUT.profileId) throw new Error("space_mismatch");
     if (entries[0].ownership !== "user") throw new Error("user_control");
@@ -70,8 +80,12 @@ try {
     if (candidates.length !== 1) throw new Error(candidates.length ? "ambiguous_page" : "login_required");
     page = candidates[0];
   }
-  const selectedTargetId = page.targetId;
+  const selectedTargetId = cdpSession ? null : page.targetId;
   async function verifySharedControl() {
+    if (cdpSession) {
+      await cdpSession.verifyControl();
+      return;
+    }
     if (INPUT.mode === "live") {
       const spaces = (await ego.listTaskSpaces()).taskSpaces;
       const ids = spaces.filter(s => s.id === task.spaceId), names = spaces.filter(s => s.name === INPUT.space);
@@ -187,7 +201,10 @@ try {
   }
   if (INPUT.enrollmentNonce) {
     const result = await requireIdentity("enroll");
-    output({data:{proof:result.proof, binding:{id:task.spaceId, profileId:liveProfileId, name:INPUT.space}}});
+    const binding = cdpSession
+      ? {backend:"cdp", cdpUrl:cdpSession.cdpUrl, origin:INPUT.origin}
+      : {id:task.spaceId, profileId:liveProfileId, name:INPUT.space};
+    output({data:{proof:result.proof, binding}});
   } else {
     await verifySharedControl();
     if (!synthetic) {
@@ -498,8 +515,11 @@ try {
     }
   }
 } catch (e) {
-  const safe = new Set(["not_allowed", "account_unavailable", "account_unverified", "account_mismatch", "session_changed", "origin_mismatch", "moodle_error", "invalid_response", "request_failed", "rate_limited", "profile_not_unique", "space_mismatch", "login_required", "session_not_prepared", "user_control", "ambiguous_page"]);
-  const failure = {error:e?.error_code === "EGO_TASK_SPACE_USER_IN_CONTROL" ? "user_control" : safe.has(e.message) ? e.message : "ego_unavailable"};
+  const safe = new Set(["not_allowed", "account_unavailable", "account_unverified", "account_mismatch", "session_changed", "origin_mismatch", "moodle_error", "invalid_response", "request_failed", "rate_limited", "profile_not_unique", "space_mismatch", "login_required", "session_not_prepared", "user_control", "ambiguous_page", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing"]);
+  const fallback = (cdpSession || INPUT.browserBackend === "cdp") ? "cdp_unavailable" : "ego_unavailable";
+  const failure = {error:e?.error_code === "EGO_TASK_SPACE_USER_IN_CONTROL" ? "user_control" : safe.has(e.message) ? e.message : fallback};
   if (e?.transport) failure.transport = e.transport;
   output(INPUT.mode === "user_space" ? {...failure, claimedUserSpace} : failure);
+} finally {
+  if (cdpSession) await cdpSession.close();
 }

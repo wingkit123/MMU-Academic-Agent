@@ -1,10 +1,12 @@
 function out(result) { console.log("MMU_METADATA:" + JSON.stringify(result)); }
+let cdpSession = null;
 try {
-  if (INPUT.mode !== "shared_session") {
-    const profilesMatched = (await profiles()).filter(p => p.name === "MMU Academic" && p.id === INPUT.profileId);
-    if (profilesMatched.length !== 1) throw new Error("profile_mismatch");
-  }
+  let targetPage;
   async function verify() {
+    if (cdpSession) {
+      await cdpSession.verifyControl();
+      return null;
+    }
     const spaces = (await ego.listTaskSpaces()).taskSpaces;
     const entries = spaces.filter(s => s.name === INPUT.space);
     if (entries.length !== 1 || entries[0].profileId !== INPUT.profileId) throw new Error("space_unavailable");
@@ -15,16 +17,32 @@ try {
     if (entries[0].ownership !== "agent") throw new Error("user_control");
     return entries[0];
   }
-  const entries = [await verify()];
-  const task = await taskSpace(entries[0].id);
-  if (task.spaceId !== entries[0].id || task.ownership !== "agent") throw new Error("space_unavailable");
-  const candidates = [];
-  for (const page of await task.pages()) {
-    if (new URL(await page.url()).origin === INPUT.origin) candidates.push(page);
+  if (INPUT.browserBackend === "cdp") {
+    const {acquireCdpPage} = await import(INPUT.cdpAdapterUri);
+    cdpSession = await acquireCdpPage({
+      cdpUrl: INPUT.cdpUrl,
+      origin: INPUT.origin,
+      allowBlank: INPUT.mode === "synthetic",
+      notFoundError: "page_unavailable",
+    });
+    targetPage = cdpSession.page;
+  } else {
+    if (INPUT.mode !== "shared_session") {
+      const profilesMatched = (await profiles()).filter(p => p.name === "MMU Academic" && p.id === INPUT.profileId);
+      if (profilesMatched.length !== 1) throw new Error("profile_mismatch");
+    }
+    const entries = [await verify()];
+    const task = await taskSpace(entries[0].id);
+    if (task.spaceId !== entries[0].id || task.ownership !== "agent") throw new Error("space_unavailable");
+    const candidates = [];
+    for (const page of await task.pages()) {
+      if (new URL(await page.url()).origin === INPUT.origin) candidates.push(page);
+    }
+    if (candidates.length !== 1) throw new Error("page_unavailable");
+    targetPage = candidates[0];
   }
-  if (candidates.length !== 1) throw new Error("page_unavailable");
   await verify();
-  const summary = await candidates[0].evaluate(async ({origin, maxCourses}) => {
+  const summary = await targetPage.evaluate(async ({origin, maxCourses}) => {
     if (location.origin !== origin) return {error:"origin_mismatch"};
     if (globalThis.document?.body?.classList?.contains("notloggedin")) return {error:"login_required"};
     const key = globalThis.M?.cfg?.sesskey;
@@ -76,6 +94,9 @@ try {
   await verify();
   out(summary);
 } catch (e) {
-  const allowed = new Set(["profile_mismatch", "space_unavailable", "user_control", "page_unavailable"]);
-  out({error:e?.error_code === "EGO_TASK_SPACE_USER_IN_CONTROL" ? "user_control" : allowed.has(e.message) ? e.message : "ego_unavailable"});
+  const allowed = new Set(["profile_mismatch", "space_unavailable", "user_control", "page_unavailable", "ambiguous_page", "session_changed", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing"]);
+  const fallback = (cdpSession || INPUT.browserBackend === "cdp") ? "cdp_unavailable" : "ego_unavailable";
+  out({error:e?.error_code === "EGO_TASK_SPACE_USER_IN_CONTROL" ? "user_control" : allowed.has(e.message) ? e.message : fallback});
+} finally {
+  if (cdpSession) await cdpSession.close();
 }

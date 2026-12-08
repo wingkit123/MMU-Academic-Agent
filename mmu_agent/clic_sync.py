@@ -1,4 +1,4 @@
-"""On-demand read-only MMU CLIC sync (Class Schedule, Attendance, Exam Timetable) via ego-browser."""
+"""On-demand read-only MMU CLIC sync (Class Schedule, Attendance, Exam Timetable) via Chrome/Edge CDP or Ego Browser."""
 import argparse
 import json
 import os
@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from .account_identity import load_pin
+from .browser_runtime import node_executable, resolve_browser_backend, resolve_cdp_url, validate_cdp_url
 from .clic_parser import (
     CLIC_HOME_URL,
     CLIC_URLS,
@@ -40,26 +41,44 @@ def _extract_json_line(stdout):
     raise MoodleError("clic_sync_invalid_output", "CLIC sync script did not return a valid JSON payload.")
 
 
-def _run_ego_clic(*, space_id=None, space_name=None, timeout=90):
-    exe = shutil.which("ego-browser")
-    if not exe:
-        raise MoodleError("ego_unavailable", "ego-browser CLI was not found on PATH.")
-    cfg = {
-        "spaceId": space_id,
-        "spaceName": space_name,
-        "homeUrl": CLIC_HOME_URL,
-        "urls": CLIC_URLS,
-    }
+def _run_ego_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=None, timeout=90):
+    selected_backend = browser_backend or resolve_browser_backend(default_when_unset="cdp")
+    if selected_backend not in {"cdp", "ego"}:
+        raise MoodleError("invalid_configuration", "Browser backend must be 'cdp' or 'ego'.")
+    if selected_backend == "cdp":
+        endpoint = validate_cdp_url(cdp_url) if cdp_url is not None else resolve_cdp_url()
+        exe = node_executable()
+        cfg = {
+            "browserBackend": "cdp",
+            "cdpUrl": endpoint,
+            "cdpAdapterUri": Path(__file__).with_name("browser_cdp.mjs").resolve().as_uri(),
+            "homeUrl": CLIC_HOME_URL,
+            "urls": CLIC_URLS,
+        }
+    else:
+        exe = shutil.which("ego-browser")
+        if not exe:
+            raise MoodleError("ego_unavailable", "ego-browser CLI was not found on PATH.")
+        cfg = {
+            "browserBackend": "ego",
+            "spaceId": space_id,
+            "spaceName": space_name,
+            "homeUrl": CLIC_HOME_URL,
+            "urls": CLIC_URLS,
+        }
     script_url = _SCRIPT.resolve().as_uri()
     wrapper_src = f"globalThis.__MMU_CLIC_CFG__ = {json.dumps(cfg)};\nawait import({json.dumps(script_url)});\n"
     with tempfile.NamedTemporaryFile("w", suffix=".mjs", encoding="utf-8", delete=False) as tf:
         tf.write(wrapper_src)
         wrapper_path = tf.name
     try:
-        wrapper_url = Path(wrapper_path).resolve().as_uri()
-        entry = f"await import('{wrapper_url}')"
+        if selected_backend == "cdp":
+            cmd = [exe, wrapper_path]
+        else:
+            wrapper_url = Path(wrapper_path).resolve().as_uri()
+            cmd = [exe, "nodejs", "-e", f"await import('{wrapper_url}')"]
         proc = subprocess.run(
-            [exe, "nodejs", "-e", entry],
+            cmd,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -73,25 +92,36 @@ def _run_ego_clic(*, space_id=None, space_name=None, timeout=90):
         except OSError:
             pass
     if proc.returncode != 0:
-        raise MoodleError("clic_sync_failed", (proc.stderr or proc.stdout or "ego-browser failed").strip()[:400])
+        raise MoodleError("clic_sync_failed", (proc.stderr or proc.stdout or f"{selected_backend} browser runner failed").strip()[:400])
     combined = "\n".join(part for part in (proc.stdout, proc.stderr) if part)
     return _extract_json_line(combined)
 
 
-def sync_clic(*, space_id=None, space_name=None, dry_run=False, now=None):
+def sync_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=None, dry_run=False, now=None):
     _require_local_opt_in()
     pin = load_pin()
     now = int(time.time()) if now is None else now
-    if space_id is None and not space_name:
+    selected_backend = browser_backend or resolve_browser_backend(default_when_unset="cdp")
+    if selected_backend == "ego" and space_id is None and not space_name:
         env_id = os.getenv("MMU_EGO_SPACE_ID")
         space_id = int(env_id) if env_id and env_id.isdigit() else None
         space_name = os.getenv("MMU_EGO_SPACE_NAME") or "MMU Academic"
 
-    raw = _run_ego_clic(space_id=space_id, space_name=space_name)
+    run_kwargs = {"space_id": space_id, "space_name": space_name}
+    if browser_backend is not None or cdp_url is not None:
+        run_kwargs["browser_backend"] = selected_backend
+        if cdp_url is not None:
+            run_kwargs["cdp_url"] = cdp_url
+    raw = _run_ego_clic(**run_kwargs)
     if raw.get("status") == "session_expired":
-        raise MoodleError("clic_session_expired", "CLIC session has expired (cmd=expire). Please log in again in ego-browser and retry.")
+        raise MoodleError("clic_session_expired", "CLIC session has expired (cmd=expire). Please log in again in your dedicated browser and retry.")
     if raw.get("status") != "ok":
-        raise MoodleError(raw.get("status", "clic_sync_failed"), "CLIC tab or space was not ready in ego-browser.")
+        err_code = raw.get("status", "clic_sync_failed")
+        if err_code == "browser_dependency_missing":
+            raise MoodleError(err_code, "playwright-core is not installed. Run 'npm install --omit=dev' in the repo root.")
+        if err_code == "cdp_unavailable":
+            raise MoodleError(err_code, "Could not connect to Chrome/Edge CDP. Start the dedicated browser via scripts/agent.ps1 start-browser.")
+        raise MoodleError(err_code, "CLIC tab or browser session was not ready.")
 
     att_raw = raw.get("attendance") or {}
     sch_raw = raw.get("class_schedule") or {}
@@ -142,11 +172,19 @@ def main():
     parser.add_argument("action", choices=("sync",))
     parser.add_argument("--space-id", type=int, default=None)
     parser.add_argument("--space-name", default=None)
+    parser.add_argument("--browser", choices=("cdp", "ego"), default=None)
+    parser.add_argument("--cdp-url", default=None)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--local-content", action="store_true")
     args = parser.parse_args()
     try:
-        res = sync_clic(space_id=args.space_id, space_name=args.space_name, dry_run=args.dry_run)
+        res = sync_clic(
+            space_id=args.space_id,
+            space_name=args.space_name,
+            browser_backend=args.browser,
+            cdp_url=args.cdp_url,
+            dry_run=args.dry_run,
+        )
         if not args.local_content:
             res = {k: v for k, v in res.items() if k != "payload"}
         print(json.dumps(res, ensure_ascii=False))
