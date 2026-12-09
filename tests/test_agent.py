@@ -128,7 +128,7 @@ def test_mcp_stdio_handshake():
                 initialized = await session.initialize()
                 assert "untrusted data" in initialized.instructions
                 tools = await session.list_tools()
-                assert {tool.name for tool in tools.tools} == {"health_check", "get_courses", "get_deadlines", "get_assignments", "get_announcements", "get_course_materials", "get_upcoming_tasks", "get_academic_changes", "get_calendar_deadlines", "get_assignment_bundle", "get_class_schedule", "get_attendance", "get_exam_timetable"}
+                assert {tool.name for tool in tools.tools} == {"health_check", "get_courses", "get_deadlines", "get_assignments", "get_announcements", "get_course_materials", "get_upcoming_tasks", "get_academic_changes", "get_calendar_deadlines", "get_assignment_bundle", "get_class_schedule", "get_attendance", "get_exam_timetable", "get_outlook_messages"}
                 response = await session.call_tool("health_check", {})
                 assert "real_data_disabled" in str(response)
                 response = await session.call_tool("get_academic_changes", {"last_observed_at": 1799989999})

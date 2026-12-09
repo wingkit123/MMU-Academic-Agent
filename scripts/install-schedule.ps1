@@ -15,7 +15,11 @@ if ($Uninstall) {
   exit 0
 }
 
-$pwshPath = (Get-Command pwsh -ErrorAction Stop).Source
+$psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+if (-not $psCmd) {
+  $psCmd = Get-Command powershell.exe -ErrorAction Stop
+}
+$pwshPath = $psCmd.Source
 $syncScript = Join-Path $PSScriptRoot 'scheduled-sync.ps1'
 if (-not (Test-Path -LiteralPath $syncScript -PathType Leaf)) {
   throw "Missing script: $syncScript"
@@ -53,6 +57,7 @@ Write-Output (@{
   task_name = $TaskName
   schedule = 'Wed/Fri/Sun 21:00 MYT (StartWhenAvailable)'
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
+  shell = $pwshPath
   pwsh = $pwshPath
   script = $syncScript
 } | ConvertTo-Json -Compress)

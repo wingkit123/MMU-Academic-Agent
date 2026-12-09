@@ -4,6 +4,7 @@ param(
   [ValidateRange(1024,65535)]
   [int]$Port = 9224,
   [string]$ProfileDir = (Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'),
+  [switch]$IncludeOutlook,
   [switch]$Status
 )
 
@@ -77,10 +78,13 @@ $argList = @(
   '--remote-debugging-address=127.0.0.1',
   '--no-first-run',
   '--no-default-browser-check',
-  "--user-data-dir=$ProfileDir",
+  "--user-data-dir=`"$ProfileDir`"",
   'https://ebwise.mmu.edu.my',
   'https://clic.mmu.edu.my'
 )
+if ($IncludeOutlook) {
+  $argList += 'https://outlook.office.com/mail/'
+}
 
 Start-Process -FilePath $exe -ArgumentList $argList | Out-Null
 

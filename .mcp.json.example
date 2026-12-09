@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mmu-ebwise": {
+      "command": ".venv\\Scripts\\python.exe",
+      "args": ["-I", "-m", "mmu_agent.local_snapshot_stdio"]
+    }
+  }
+}
