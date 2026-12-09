@@ -38,7 +38,11 @@ def main(argv=None):
         print("interactive_terminal_required", file=sys.stderr)
         return 1
     try:
-        print("Confirm your signed-in account in Moodle first. Enter its Moodle numeric user ID, not your student number.", file=sys.stderr)
+        print(
+            "Confirm your signed-in account in Moodle first. Enter its Moodle numeric user ID, not your student number.\n"
+            "How to find it: open eBwise -> Profile -> Forum posts, then read the digits after 'id=' in the page URL.",
+            file=sys.stderr,
+        )
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             first = getpass.getpass("Moodle numeric user ID (hidden): ")

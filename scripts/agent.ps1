@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory=$true)]
-  [ValidateSet('start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','calendar-sync','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
+  [ValidateSet('start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
   [string]$Action,
   [ValidateRange(1024,65535)]
   [int]$Port = 8765,
@@ -40,14 +40,21 @@ param(
   [long]$LastObservedAt,
   [switch]$FirstVisibleAnnouncement,
   [switch]$AnnouncementCandidates,
-  [switch]$Preview
+  [switch]$Preview,
+  [ValidateSet('all','deadlines','timetable')]
+  [string]$Scope = 'all',
+  [string]$OutputPath,
+  [switch]$IncludeOutlook
 )
 $ErrorActionPreference = 'Stop'
 if ($Action -in 'start-browser','browser-status') {
   $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
   $launchArgs = @('-Port', $CdpPort)
   if ($Action -eq 'browser-status') { $launchArgs += '-Status' }
-  & pwsh -NoProfile -File $launcher @launchArgs
+  if ($IncludeOutlook -and $Action -eq 'start-browser') { $launchArgs += '-IncludeOutlook' }
+  $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+  $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
+  & $psExe -NoProfile -ExecutionPolicy Bypass -File $launcher @launchArgs
   exit $LASTEXITCODE
 }
 $effectiveBrowser = if ($PSBoundParameters.ContainsKey('Browser')) {
@@ -69,8 +76,10 @@ if (($Action -in 'ego-resume','ego-claim') -ne [bool]$UserFinished) {
   throw 'Use -UserFinished only with ego-resume or ego-claim, after explicit handoff.'
 }
 if (($WaitForSyncMinutes -or $Fast) -and $Action -ne 'verify-local') { throw 'Verification options apply only to verify-local.' }
-if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync') { throw 'Preview applies only to verify-local, calendar-sync, or clic-sync.' }
-if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync') { throw 'This action does not support -LocalContent.' }
+if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','export-ics') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, or export-ics.' }
+if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
+if ($IncludeOutlook -and $Action -ne 'start-browser') { throw 'Use -IncludeOutlook only with start-browser.' }
+if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
 if ($AssignmentId -and $Action -notin 'probe-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle') { throw 'Use -AssignmentId only with assignment content commands.' }
 if ($Action -in 'capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle' -and -not $AssignmentId) { throw 'Content commands require -AssignmentId.' }
@@ -173,7 +182,9 @@ switch ($Action) {
   'refresh' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'refresh') }
   'deep-sync' { $backend = 'ego'; $command = @('-m', 'mmu_agent.deep_sync'); if ($CourseId) { $command += '--course-id', $CourseId } }
   'clic-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.clic_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
+  'outlook-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.outlook_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'calendar-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'sync'); if ($Preview) { $command += '--dry-run' } }
+  'export-ics' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.ics_export', '--scope', $Scope); if ($OutputPath) { $command += '--output', $OutputPath }; if ($Preview) { $command += '--dry-run' } }
   'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest') }
   'sync-loop' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'loop', '--interval-minutes', $IntervalMinutes, '--append-status-log'); if ($TrackContent) { $command += '--track-content' }; if ($TrackOpenContent) { $command += '--track-open-content' } }
   'refresh-tracked' { $backend = 'ego'; $command = @('-m', 'mmu_agent.tracked_content') }

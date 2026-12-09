@@ -120,6 +120,32 @@ class MockBackend:
                 "records": [],
                 "source_url": "https://example.invalid/clic/exams",
             }
+        if kind == "outlook_messages":
+            return {
+                "synthetic": True,
+                "source_system": "mmu_outlook",
+                "status": "available",
+                "mailbox_origin": "https://outlook.office.com",
+                "synced_at": current["synced_at"],
+                "freshness": "synthetic",
+                "untrusted_data": True,
+                "messages": [
+                    {
+                        "message_id": "synthetic-owa-1",
+                        "subject": "CDS1014 Assignment 1 Reminder",
+                        "sender_name": "Synthetic Lecturer",
+                        "sender_email": "lecturer@mmu.edu.my",
+                        "received_at": "2026-12-08T09:00:00+08:00",
+                        "is_read": False,
+                        "folder": "Inbox",
+                        "preview": "Synthetic academic email notice for local testing.",
+                        "web_link": "https://outlook.office.com/mail/",
+                        "is_academic": True,
+                        "academic_signals": ["mmu_domain", "course:CDS1014", "kw:assignment"],
+                        "untrusted_data": True,
+                    }
+                ],
+            }
         changes = change_records(compare(previous, current))
         return {"synthetic": True, "changes": changes, "snapshot_status": status,
                 "continuity": change_continuity(changes, last_observed_at)}

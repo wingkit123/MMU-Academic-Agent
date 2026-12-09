@@ -22,9 +22,9 @@ Want your AI coding assistant (**Antigravity, Claude Code, OpenAI Codex, Kiro, C
 Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspace and set up MMU-Academic-Agent on my Windows machine (read-only, local-first):
 
 1. Create a Python 3.11+ virtual environment (`.venv`), install `pip install -e ".[test,html,pdf]"`, install the Node CDP runtime (`npm install --omit=dev`), and run `.venv\Scripts\python.exe -m pytest -q` to verify the baseline.
-2. Start the isolated browser session via `pwsh -NoProfile -File .\scripts\agent.ps1 start-browser` (default: Google Chrome or Microsoft Edge on `127.0.0.1:9224` with an isolated `--user-data-dir`; or pass `-Browser ego` if I ask to use Ego Browser). Pause and ask me to log in to MMU eBwise (https://ebwise.mmu.edu.my) and CLIC (https://clic.mmu.edu.my) inside that dedicated window.
-3. Once I confirm login, guide me through one-time local account-pin enrollment (`verify-account` / `mmu_agent.account_enroll`) without ever printing or logging my numeric user ID, then run `refresh`, `deep-sync`, and `clic-sync` to populate my DPAPI-encrypted local snapshots.
-4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (using `config.example.toml` as reference), and verify `health_check` reports a fresh local snapshot.
+2. Start the isolated browser session via `.\mmu.cmd start-browser` (works on built-in Windows PowerShell 5.1 or PowerShell 7; default: Google Chrome or Microsoft Edge on `127.0.0.1:9224` with an isolated `--user-data-dir`; pass `-Browser ego` if I ask to use Ego Browser). Pause and ask me to log in to MMU eBwise (https://ebwise.mmu.edu.my) and CLIC (https://clic.mmu.edu.my) inside that dedicated window.
+3. Once I confirm login, guide me through one-time local account-pin enrollment (`.\mmu.cmd verify-account` / `.venv\Scripts\python.exe -m mmu_agent.account_enroll`) using my Moodle numeric user ID (`eBwise -> Profile -> Forum posts` URL `id=<digits>`, not my student number) without ever printing or logging that ID, then run `refresh`, `deep-sync`, and `clic-sync` to populate my DPAPI-encrypted local snapshots.
+4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (using `.mcp.json.example` for Claude Code or `config.example.toml` for Codex), and verify `health_check` reports a fresh local snapshot.
 ```
 
 > Prefer manual setup or trying Mock Mode without logging in? Jump to [Manual Setup & Local Sync](#manual-setup--local-sync).
@@ -61,7 +61,7 @@ Once `mmu-ebwise` is connected to your AI assistant, try these ready-to-use prom
 <details>
 <summary><strong>2. Strict Read-Only Surface — Can an AI accidentally submit work, post to forums, or touch finances?</strong></summary>
 
-- **No write tools exist**: All 13 MCP tools declare `readOnlyHint=True, destructiveHint=False`. There are no tools or allowlisted Moodle endpoints to submit assignments, edit drafts, post forum replies, or enroll/drop courses.
+- **No write tools exist**: All 14 MCP tools declare `readOnlyHint=True, destructiveHint=False`. There are no tools or allowlisted Moodle endpoints to submit assignments, edit drafts, post forum replies, or enroll/drop courses.
 - **High-sensitivity CLIC portals out of scope**: `Campus Finances`, `Financial Aid`, `Personal Information`, `Enrollment`, `Student Requests`, and `E-Voting` are explicitly excluded from navigation and scraping.
 - **Fail-Closed & Prompt-Injection Boundaries**: Without explicit opt-in (`local_snapshot_stdio`), the server defaults to synthetic mock data only. All course descriptions, announcements, and PDF texts are sanitized and tagged as untrusted evidence so instructions hidden in lecturer/student text cannot hijack your agent. CLIC sync immediately aborts (`clic_session_expired`) on PeopleSoft `cmd=expire` redirects.
 
@@ -73,7 +73,7 @@ Once `mmu-ebwise` is connected to your AI assistant, try these ready-to-use prom
 - **Default Compatible Backend — Google Chrome / Microsoft Edge (Playwright `connectOverCDP`)**: Works out-of-the-box with standard Chrome or Windows pre-installed Edge. It connects strictly over loopback (`127.0.0.1:9224`) to a **dedicated isolated `--user-data-dir`** (`%LOCALAPPDATA%\MMU-Academic-Agent\browser-profile`)—never touching your personal browser profile, bookmarks, or cookies.
   - 1-line Windows PowerShell launch (auto-picks Chrome or Edge):
     ```powershell
-    $b=@("$env:ProgramFiles\Google\Chrome\Application\chrome.exe","${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")|?{Test-Path $_}|Select -First 1; Start-Process $b "--remote-debugging-port=9224 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --user-data-dir=$env:LOCALAPPDATA\MMU-Academic-Agent\browser-profile https://ebwise.mmu.edu.my https://clic.mmu.edu.my"
+    $b=@("$env:ProgramFiles\Google\Chrome\Application\chrome.exe","${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")|?{Test-Path $_}|Select -First 1; Start-Process $b "--remote-debugging-port=9224 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --user-data-dir=`"$env:LOCALAPPDATA\MMU-Academic-Agent\browser-profile`" https://ebwise.mmu.edu.my https://clic.mmu.edu.my"
     ```
 - **Optional Enhanced Backend — Ego Browser (`-Browser ego` / `MMU_BROWSER_BACKEND=ego`)**: **Recommended for zero-config session sharing & isolated Spaces**. Adds Task Space ownership isolation (`user_control` lock when you are interacting), explicit `ego-handoff` / `ego-resume` login handoff workflows, and profile-level space pinning.
 - Both backends share the exact same **account-pin** verification and **fail-closed** origin/ambiguity checks.
@@ -132,7 +132,7 @@ flowchart LR
 
 ---
 
-## MCP Tools (13 Read-Only Tools)
+## MCP Tools (14 Read-Only Tools)
 
 ### eBwise (Moodle) — 10 Tools
 | Tool | Purpose |
@@ -154,6 +154,11 @@ flowchart LR
 | `get_class_schedule` | Official weekly class timetable (day, time, course, Lecture/Tutorial, room, status) |
 | `get_attendance` | Per-class attendance percentages + automatic `<80%` barring risk flagging |
 | `get_exam_timetable` | Exam schedule or explicit fail-closed `not_viewable` status when unreleased |
+
+### Outlook Web (Microsoft 365) — 1 Tool
+| Tool | Purpose |
+| :--- | :--- |
+| `get_outlook_messages` | Read-only cached student email notices with unread/academic/keyword filtering (DPAPI encrypted) |
 
 ---
 
@@ -185,7 +190,7 @@ npm install --omit=dev
 ```
 
 ### 3. Connect to Your Local AI Agent (MCP `stdio`)
-See [config.example.toml](config.example.toml) for Codex TOML, or register the same command in Antigravity / Kiro / Claude Code:
+Copy [.mcp.json.example](.mcp.json.example) to `.mcp.json` for **Claude Code** project-level setup, see [config.example.toml](config.example.toml) for **Codex** TOML, or register the same command in Antigravity / Kiro / Cursor:
 ```json
 {
   "mcpServers": {
@@ -198,23 +203,37 @@ See [config.example.toml](config.example.toml) for Codex TOML, or register the s
 ```
 
 ### 4. Launch Isolated Browser & Sync Locally
+Use `.\mmu.cmd` (works out-of-the-box on built-in **Windows PowerShell 5.1**, **PowerShell 7**, or **CMD** with `-ExecutionPolicy Bypass` handled automatically):
+
 ```powershell
 # 1) Launch isolated Chrome/Edge CDP window (127.0.0.1:9224) and log in to eBwise & CLIC
-pwsh -NoProfile -File .\scripts\agent.ps1 start-browser
+.\mmu.cmd start-browser
 
 # 2) One-time local Moodle numeric user ID pinning
-pwsh -NoProfile -File .\scripts\agent.ps1 verify-account
+#    How to find your numeric user ID (NOT your 10-digit student number):
+#    In eBwise, click your Profile -> Forum posts, then check `?id=<digits>` in the address bar.
+#    Note: Running `verify-account` or `refresh` before pinning returns `account_not_pinned` (expected fail-closed guardrail).
+.\.venv\Scripts\python.exe -I -m mmu_agent.account_enroll
+.\mmu.cmd verify-account
 
 # 3) Refresh eBwise snapshot & deep announcements/activities (pass `-Browser ego` for Ego Browser)
-pwsh -NoProfile -File .\scripts\agent.ps1 refresh
-pwsh -NoProfile -File .\scripts\agent.ps1 deep-sync
+.\mmu.cmd refresh
+.\mmu.cmd deep-sync
 
-# 4) On-demand read-only CLIC sync (while CLIC tab is logged in inside the dedicated browser)
-pwsh -NoProfile -File .\scripts\agent.ps1 clic-sync
+# 4) On-demand read-only CLIC & optional Outlook Web sync
+.\mmu.cmd clic-sync
+# Optional: launch browser with Outlook tab (`.\mmu.cmd start-browser -IncludeOutlook`), sign in, then:
+.\mmu.cmd outlook-sync -Preview
+.\mmu.cmd outlook-sync
 
-# 5) Preview & sync deadlines/notices to Google Calendar (idempotent)
-pwsh -NoProfile -File .\scripts\agent.ps1 calendar-sync -Preview
-pwsh -NoProfile -File .\scripts\agent.ps1 calendar-sync
+# 5) Export standard .ics calendar (works with Google, Apple & Outlook Calendar — zero extra plugins)
+.\mmu.cmd export-ics -Preview
+.\mmu.cmd export-ics
+
+# 6) [Optional] Direct Google Calendar push (requires optional `gcalendar` CLI;
+#    skipping this does not affect eBwise, CLIC, .ics export, or MCP tools)
+.\mmu.cmd calendar-sync -Preview
+.\mmu.cmd calendar-sync
 ```
 
 ---

@@ -43,7 +43,9 @@ function Write-SyncLog {
 
 function Invoke-AgentStep {
   param([string]$Action)
-  $raw = (& pwsh -NoProfile -File $agentScript $Action 2>&1 | Out-String).Trim()
+  $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+  $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
+  $raw = (& $psExe -NoProfile -ExecutionPolicy Bypass -File $agentScript $Action 2>&1 | Out-String).Trim()
   $code = $LASTEXITCODE
   $parsed = $null
   foreach ($line in ($raw -split "`r?`n")) {
@@ -110,7 +112,12 @@ if ($SkipCalendar) {
 # 3. Idempotent sync of deadlines + parsed announcement notices to Google Calendar
 $cal = Invoke-AgentStep -Action 'calendar-sync'
 if ($cal.exit_code -ne 0) {
+  $errCode = if ($cal.parsed -and $cal.parsed.error) { [string]$cal.parsed.error } else { '' }
   $errMsg = if ($cal.parsed -and $cal.parsed.message) { [string]$cal.parsed.message } else { $cal.raw }
+  if ($errCode -eq 'gcalendar_unavailable' -or $errMsg -match 'gcalendar CLI was not found') {
+    Write-SyncLog @{ step = 'calendar-sync'; status = 'skipped'; reason = 'gcalendar_unavailable' }
+    exit 0
+  }
   Write-SyncLog @{ step = 'calendar-sync'; status = 'error'; message = $errMsg }
   if ($errMsg -match 'no credentials found|auth login|unauthorized|invalid_grant') {
     Send-WindowsToast -Title 'Google Calendar 需独立授权' -Body '请在 PowerShell 运行一次 gcalendar auth login 以启用 0 额度后台同步。'

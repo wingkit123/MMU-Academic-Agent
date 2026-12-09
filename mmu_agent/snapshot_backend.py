@@ -6,6 +6,7 @@ from .account_identity import load_pin
 from .announcements_store import cache_freshness, load_deep_cache
 from .clic_store import clic_freshness, load_clic_cache
 from .client import MoodleError
+from .outlook_store import load_outlook_cache, outlook_freshness
 from .snapshot_codec import snapshot_status
 from .snapshot_store import _read_snapshot, _set_paused
 
@@ -189,6 +190,22 @@ class SnapshotBackend:
                 "synced_at": clic["synced_at"],
                 "freshness": clic_freshness(clic["synced_at"]),
                 "source_system": "mmu_clic",
+            }
+        if kind == "outlook_messages":
+            try:
+                outlook = load_outlook_cache(pin)
+            except FileNotFoundError:
+                raise MoodleError("outlook_snapshot_unavailable", "No local Outlook snapshot is available. Run outlook-sync after logging into Outlook Web.") from None
+            except ValueError:
+                raise MoodleError("outlook_snapshot_invalid", "The local Outlook snapshot could not be validated.") from None
+            return {
+                "status": "available",
+                "source_system": "mmu_outlook",
+                "mailbox_origin": outlook["mailbox_origin"],
+                "synced_at": outlook["synced_at"],
+                "freshness": outlook_freshness(outlook["synced_at"]),
+                "messages": outlook["messages"],
+                "untrusted_data": True,
             }
         raise MoodleError("unsupported", "This snapshot does not support the requested projection.")
 
