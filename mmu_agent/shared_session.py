@@ -8,6 +8,7 @@ import tempfile
 import uuid
 from .client import MoodleError
 from .ego_runtime import browser_lock, clear_operation, mark_operation, runtime_dir, user_space_binding, shared_space_binding, hold_shared_session
+from .local_fs import atomic_replace
 
 
 def create():
@@ -52,7 +53,7 @@ def create():
                 stream.flush()
                 os.fsync(stream.fileno())
             if path.exists(): raise ValueError()
-            os.replace(staged, path)
+            atomic_replace(staged, path)
         except (OSError, ValueError, TypeError, AttributeError):
             raise MoodleError("recovery_required", "Task-space creation is uncertain; inspect the task space before retrying.") from None
         pending.unlink(missing_ok=True)
@@ -159,7 +160,7 @@ def recover_archive(archive_id, *, confirmed=False):
                 with tempfile.NamedTemporaryFile(mode="w",dir=directory,encoding="utf-8",delete=False) as stream:
                     staged=Path(stream.name); json.dump(binding,stream); stream.flush(); os.fsync(stream.fileno())
                 if active.exists(): raise ValueError()
-                os.replace(staged,active)
+                atomic_replace(staged, active)
             intent.unlink()
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise MoodleError("recovery_required", "Archival recovery could not be verified; state remains paused.") from None
@@ -193,7 +194,7 @@ def restore_binding(archive_id, *, confirmed=False):
                 json.dump(binding, stream); stream.flush(); os.fsync(stream.fileno())
             if active.exists() or latch.exists(): raise ValueError()
             hold_shared_session()
-            os.replace(staged, active)
+            atomic_replace(staged, active)
             intent.unlink()
         except (OSError, ValueError, TypeError):
             raise MoodleError("recovery_required", "Binding restore is incomplete; inspect local runtime state.") from None

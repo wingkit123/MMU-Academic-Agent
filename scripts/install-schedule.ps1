@@ -1,18 +1,76 @@
 param(
   [string]$TaskName = 'MMU-eBwise-Academic-Sync',
-  [switch]$Uninstall
+  [switch]$Uninstall,
+  [switch]$IncludeOutlook,
+  [switch]$SkipCalendar,
+  # Start the registered task now, wait for it to finish, and report each step from its log.
+  [switch]$RunNow,
+  [ValidateRange(1,30)]
+  [int]$TimeoutMinutes = 12
 )
 
 $ErrorActionPreference = 'Stop'
 
+function Write-Json($Value) { Write-Output ($Value | ConvertTo-Json -Compress -Depth 6) }
+
 if ($Uninstall) {
   if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    Write-Output (@{ status = 'uninstalled'; task_name = $TaskName } | ConvertTo-Json -Compress)
+    Write-Json @{ status = 'uninstalled'; task_name = $TaskName }
   } else {
-    Write-Output (@{ status = 'not_found'; task_name = $TaskName } | ConvertTo-Json -Compress)
+    Write-Json @{ status = 'not_found'; task_name = $TaskName }
   }
   exit 0
+}
+
+if ($RunNow) {
+  $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if (-not $task) {
+    Write-Json @{ status = 'not_found'; task_name = $TaskName; hint = 'Install it first: .\scripts\install-schedule.ps1' }
+    exit 1
+  }
+  $logPath = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime\scheduled-sync.log'
+  $before = if (Test-Path -LiteralPath $logPath) { @(Get-Content -LiteralPath $logPath -Encoding UTF8).Count } else { 0 }
+  Start-ScheduledTask -TaskName $TaskName
+  $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+  Start-Sleep -Seconds 3
+  while ((Get-ScheduledTask -TaskName $TaskName).State -eq 'Running' -and (Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 5
+  }
+  $state = [string](Get-ScheduledTask -TaskName $TaskName).State
+  $info = Get-ScheduledTaskInfo -TaskName $TaskName
+  $steps = @()
+  if (Test-Path -LiteralPath $logPath) {
+    $new = @(Get-Content -LiteralPath $logPath -Encoding UTF8) | Select-Object -Skip $before
+    foreach ($line in $new) {
+      try { $steps += ($line | ConvertFrom-Json) } catch {}
+    }
+  }
+  $complete = $steps | Where-Object { $_.step -eq 'complete' } | Select-Object -Last 1
+  $verdict = if ($state -eq 'Running') { 'still_running' }
+             elseif (-not $steps) { 'no_log_written' }
+             elseif ($complete -and $complete.status -eq 'ok') { 'ok' }
+             else { 'failed' }
+  Write-Json @{
+    status = $verdict
+    task_name = $TaskName
+    last_task_result = $info.LastTaskResult
+    last_run_time = if ($info.LastRunTime) { $info.LastRunTime.ToString('o') } else { $null }
+    steps = @($steps | ForEach-Object {
+      $entry = [ordered]@{ step = $_.step; status = $_.status }
+      foreach ($name in 'error','reason','created_count','updated_count','skipped_count','events_may_exist_in_calendar','failed_step') {
+        if ($_.PSObject.Properties[$name] -and $null -ne $_.$name) { $entry[$name] = $_.$name }
+      }
+      $entry
+    })
+    hint = switch ($verdict) {
+      'ok' { 'Scheduled sync works.' }
+      'still_running' { "Still running after $TimeoutMinutes minutes; check the log later." }
+      'no_log_written' { 'The task ran but wrote no log. Check Task Scheduler history and run mmu.cmd doctor.' }
+      default { 'See the failed step above; mmu.cmd doctor explains most errors.' }
+    }
+  }
+  if ($verdict -eq 'ok') { exit 0 } else { exit 1 }
 }
 
 $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
@@ -25,9 +83,12 @@ if (-not (Test-Path -LiteralPath $syncScript -PathType Leaf)) {
   throw "Missing script: $syncScript"
 }
 
+$taskArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$syncScript`""
+if ($IncludeOutlook) { $taskArgs += ' -IncludeOutlook' }
+if ($SkipCalendar) { $taskArgs += ' -SkipCalendar' }
 $action = New-ScheduledTaskAction `
   -Execute $pwshPath `
-  -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$syncScript`"" `
+  -Argument $taskArgs `
   -WorkingDirectory (Split-Path $PSScriptRoot -Parent)
 
 # Weekly on Sunday, Wednesday, Friday at 21:00 local time (MYT)
@@ -48,16 +109,18 @@ Register-ScheduledTask `
   -Trigger $trigger `
   -Settings $settings `
   -Principal $principal `
-  -Description 'Zero-LLM-quota MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (Wed/Fri/Sun 21:00 MYT, auto catch-up if PC was off).' `
+  -Description 'MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (Wed/Fri/Sun 21:00, catches up if the PC was off).' `
   -Force | Out-Null
 
 $info = Get-ScheduledTaskInfo -TaskName $TaskName
-Write-Output (@{
+Write-Json @{
   status = 'registered'
   task_name = $TaskName
-  schedule = 'Wed/Fri/Sun 21:00 MYT (StartWhenAvailable)'
+  schedule = 'Wed/Fri/Sun 21:00 local time (StartWhenAvailable)'
+  include_outlook = [bool]$IncludeOutlook
+  skip_calendar = [bool]$SkipCalendar
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
   shell = $pwshPath
-  pwsh = $pwshPath
   script = $syncScript
-} | ConvertTo-Json -Compress)
+  next_step = 'Verify it once: .\scripts\install-schedule.ps1 -RunNow'
+}

@@ -1,6 +1,4 @@
-import getpass
 import io
-import warnings
 
 import pytest
 
@@ -20,18 +18,25 @@ def test_existing_pin_failure_reports_only_allowlisted_diagnostics(monkeypatch, 
 
 
 @pytest.mark.parametrize("case,success", [
-    ("ok", True), ("noninteractive", False), ("mismatch", False),
-    ("invalid", False), ("not_confirmed", False), ("unsafe_getpass", False),
+    ("ok", True), ("noninteractive", False), ("invalid", False),
+    ("not_confirmed", False), ("env_missing", False), ("cancelled", False),
 ])
-def test_enrollment_is_hidden_confirmed_and_fail_closed(monkeypatch, capsys, case, success):
+def test_enrollment_is_visible_confirmed_and_fail_closed(monkeypatch, capsys, case, success):
     monkeypatch.setattr(account_enroll.sys.stdin, "isatty", lambda: case != "noninteractive")
     monkeypatch.setattr(account_enroll.sys.stderr, "isatty", lambda: True)
-    values = iter(["7654321", "7654322" if case == "mismatch" else "invalid" if case == "invalid" else "7654321"])
-    def hidden(_):
-        if case == "unsafe_getpass": warnings.warn("fallback", getpass.GetPassWarning)
-        return next(values)
-    monkeypatch.setattr(account_enroll.getpass, "getpass", hidden)
-    monkeypatch.setattr("builtins.input", lambda _: "NO" if case == "not_confirmed" else "YES")
+    if case != "env_missing":
+        monkeypatch.setenv("MMU_BACKEND", "browser")
+        monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "yes")
+    else:
+        monkeypatch.delenv("MMU_BACKEND", raising=False)
+    prompts = []
+    answers = iter(["invalid" if case == "invalid" else "7654321", "NO" if case == "not_confirmed" else "YES"])
+    def visible(prompt):
+        prompts.append(prompt)
+        if case == "cancelled":
+            raise EOFError
+        return next(answers)
+    monkeypatch.setattr("builtins.input", visible)
     stored = []
     def verify(self, method, *, _enrollment):
         stored.append((method, _enrollment))
@@ -40,7 +45,12 @@ def test_enrollment_is_hidden_confirmed_and_fail_closed(monkeypatch, capsys, cas
     assert (account_enroll.main([]) == 0) is success
     assert stored == ([("core_webservice_get_site_info", "7654321")] if success else [])
     captured = capsys.readouterr()
+    # The ID is typed visibly but never echoed back in output or errors.
     assert "7654321" not in captured.out + captured.err
+    if case in {"env_missing", "noninteractive"}:
+        assert prompts == []  # fail before asking for the ID
+    if case == "ok":
+        assert "Participants" in captured.err and "Forum" not in captured.err
 
 
 def test_enrollment_reads_one_identity_from_stdin_without_echo(monkeypatch, capsys):

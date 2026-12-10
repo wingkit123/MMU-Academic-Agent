@@ -55,6 +55,10 @@ def test_outlook_session_expired_detection():
 
 
 def test_outlook_dpapi_store_roundtrip_account_isolation_and_pause_gate(monkeypatch, tmp_path):
+    # LOCALAPPDATA alone is not enough: the store resolves the folder via SHGetFolderPath.
+    from types import SimpleNamespace
+    from mmu_agent import snapshot_store
+    monkeypatch.setattr(snapshot_store, "shell", SimpleNamespace(SHGetFolderPath=lambda *args: str(tmp_path)))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(outlook_store, "_read_snapshot", lambda account: {"paused": False})
 

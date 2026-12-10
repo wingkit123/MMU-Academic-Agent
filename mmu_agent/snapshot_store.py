@@ -12,6 +12,7 @@ import win32security
 from win32com.shell import shell, shellcon
 
 from .snapshot_codec import decrypt_snapshot, empty_snapshot, encrypt_snapshot
+from .local_fs import atomic_replace
 
 
 def _user_sid():
@@ -144,7 +145,7 @@ def _replace_encrypted(directory, encrypted, *, filename="snapshot.bin"):
             stream.write(encrypted)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, directory / filename)
+        atomic_replace(temporary, directory / filename)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

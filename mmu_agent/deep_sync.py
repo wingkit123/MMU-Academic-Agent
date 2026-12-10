@@ -14,6 +14,7 @@ from .announcements_store import load_deep_cache, save_deep_cache
 from .attachment_cache import save as save_attachment_cache
 from .backends import EgoBackend
 from .client import ORIGIN, MoodleError
+from .local_fs import emit, failure
 from .snapshot_codec import snapshot_status
 from .snapshot_store import _acquisition_lock, _read_snapshot
 from .snapshot_sync import _call, _require_sync_opt_in
@@ -394,12 +395,9 @@ def main():
             max_discussions_per_forum=args.max_discussions,
             force_refresh_posts=args.force_refresh_posts,
         )
-        print(json.dumps(receipt, ensure_ascii=False))
-    except MoodleError as exc:
-        print(json.dumps({"status": "unavailable", "error": exc.code, "message": exc.message}))
-        raise SystemExit(1) from None
-    except (OSError, ValueError) as exc:
-        print(json.dumps({"status": "unavailable", "error": str(exc)}))
+        emit(receipt)
+    except (MoodleError, OSError, ValueError) as exc:
+        emit(failure(exc, step="deep-sync"))
         raise SystemExit(1) from None
 
 

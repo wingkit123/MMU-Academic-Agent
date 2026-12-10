@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .client import MoodleError, ORIGIN
 from .ego_runtime import runtime_dir
+from .local_fs import atomic_replace
 
 DEFAULT_CDP_PORT = 9224
 VALID_BROWSER_BACKENDS = frozenset({"cdp", "ego"})
@@ -104,7 +105,7 @@ def store_cdp_binding(item, *, expected_origin=ORIGIN):
                 stream.flush()
                 os.fsync(stream.fileno())
                 stream.close()
-                os.replace(temporary, path)
+                atomic_replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
     except OSError:
