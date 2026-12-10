@@ -20,6 +20,7 @@ from .clic_parser import (
 )
 from .clic_store import save_clic_cache
 from .client import MoodleError
+from .local_fs import emit, failure
 from .snapshot_backend import _require_local_opt_in
 
 _SCRIPT = Path(__file__).with_name("ego_clic_sync.mjs")
@@ -187,9 +188,9 @@ def main():
         )
         if not args.local_content:
             res = {k: v for k, v in res.items() if k != "payload"}
-        print(json.dumps(res, ensure_ascii=False))
-    except MoodleError as exc:
-        print(json.dumps({"status": "unavailable", "error": exc.code, "message": exc.message}, ensure_ascii=False))
+        emit(res)
+    except (MoodleError, OSError, ValueError) as exc:
+        emit(failure(exc, step="clic-sync"))
         raise SystemExit(1) from None
 
 

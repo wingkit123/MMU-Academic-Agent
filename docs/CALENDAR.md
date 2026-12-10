@@ -1,0 +1,163 @@
+# Calendar sync guide
+
+Two ways to get MMU dates into a calendar:
+
+| | `.\mmu.cmd export-ics` | `.\mmu.cmd calendar-sync` |
+|---|---|---|
+| Needs | nothing extra | the optional `gcalendar` CLI, signed in to Google |
+| Works with | Google, Apple, Outlook (import the file) | Google Calendar directly |
+| Updates | re-import the file | events updated in place on every run |
+
+Run every command below from a **normal PowerShell window** in the repo folder (`cd D:\path\to\MMU-Academic-Agent`), not from an AI app's built-in terminal (see the README note about `WinError 17`).
+
+## 1. Install and sign in to `gcalendar` (only for `calendar-sync`)
+
+`gcalendar` is a separate command-line tool, the Google Calendar plugin used with Gemini CLI. This project does not ship or install it. `calendar-sync` looks for it in two places:
+
+1. `gcalendar` on `PATH`
+2. `%USERPROFILE%\.gemini\config\plugins\gcalendar\skills\gcalendar\scripts\gcalendar.cmd`
+
+Check:
+
+```powershell
+.\mmu.cmd doctor          # the "gcalendar" line says found / not found
+```
+
+Sign in once, in a normal PowerShell window (a browser window opens for Google sign-in):
+
+```powershell
+gcalendar auth login
+```
+
+The agent only uses these subcommands:
+
+- `readonly search` (find existing MMU events by their `MMU-SYNC-KEY`)
+- `mutate create` / `mutate update` / `mutate recurring`
+
+It always passes `--send-updates none`. It never deletes events.
+
+## 2. Preview first (no writes)
+
+```powershell
+.\mmu.cmd calendar-sync -Preview
+```
+
+The preview reads your calendar but never writes to it. It shows:
+
+- `remote_comparison`: how many events would be created, updated, or skipped (`would_create` / `would_update` / `would_skip`).
+- `write_gate`: whether a real run is allowed (see section 4).
+- `undated_items`: assessments found without a usable date. These are listed but never written.
+- `remote_search_truncated`: `true` when the calendar search hit its 250-event limit (see section 3).
+
+Then run it for real:
+
+```powershell
+.\mmu.cmd calendar-sync
+```
+
+## 3. How duplicates are avoided
+
+Every event description ends with `[MMU-SYNC-KEY: ...]`. On each run the agent searches your calendar for that key and updates the matching event, rather than creating a new one.
+
+- **Assessments** use a stable key per course and assessment (`notice:<course id>:quiz-1`). If a newer announcement moves Quiz 1, the same calendar event moves.
+- **Upgrading from older versions:** events created under the old per-announcement key are found through a legacy-key lookup and re-keyed in place.
+- **More than 250 MMU events:** if the search returns 250 events (its limit), the agent also uses the event IDs it saved locally, so events past the limit are updated, not duplicated. If a saved event was deleted in Google Calendar, it is created again.
+- **Unreadable search output:** the run stops with `gcalendar_invalid_response` instead of assuming "no events" and creating duplicates.
+
+## 4. When the agent refuses to write (degraded-cache rules)
+
+The agent writes nothing to Google Calendar, and reports `"status": "blocked"` with a `reason`, when:
+
+| `reason` | Meaning | Fix |
+|---|---|---|
+| `last_refresh_failed_auth` | The last `refresh` failed because the eBwise session was not signed in, or was signed in to a different account | Sign in again in the dedicated window, run `.\mmu.cmd refresh` |
+| `account_mismatch` | The local data belongs to a different account than the bound one | `.\mmu.cmd verify-account`, then `refresh` |
+| `snapshot_paused` | Sync is paused | `.\mmu.cmd resume` |
+| `snapshot_never_synced` | No successful refresh yet | `.\mmu.cmd refresh` |
+
+The preview still works when blocked, so you can see what would happen.
+
+## 5. If a run stops halfway
+
+If some events were written and then something failed, the output is:
+
+```json
+{"status": "partial_failure", "failed_stage": "calendar-write", "events_may_exist_in_calendar": true, "safe_retry": "..."}
+```
+
+`failed_stage` is `calendar-write` (Google stopped answering) or `state-save` (the local state file could not be saved). In both cases, **running `.\mmu.cmd calendar-sync` again is safe**: events are matched by their sync key and updated, not duplicated.
+
+## 6. Date types
+
+Announcements and syllabus rows are sorted into four types:
+
+| Type | Example | Google Calendar | `.ics` export |
+|---|---|---|---|
+| timed | "Quiz 1 on 5 Dec, 2-3pm" | timed event | timed event |
+| date only | "Test 2 is on 12 Dec" | 08:00 marker, title ends "(时间未公布)" | all-day event |
+| week only | "Quiz 2: Week 8" | 08:00 Monday marker | all-day, Monday to Friday |
+| undated | "Presentation details later" | not written | not written |
+
+Other rules:
+
+- **Results:** lines about results, marks or grades ("Quiz 1 marks released on ...") are ignored.
+- **Reschedules:** in "postponed to ...", the date after "to" is used.
+- **Sections:** with a section profile (`%LOCALAPPDATA%\MMU-Academic-Agent\runtime\sections.json`), each line is checked, so a "TC1L: Quiz 2 on ..." line is skipped when you are in TC2L.
+
+## 7. Syllabus / teaching-plan PDFs
+
+1. In the **dedicated browser window** (signed in to your bound account), download the course's syllabus or teaching plan PDF from eBwise.
+2. Preview what it finds:
+
+   ```powershell
+   .\mmu.cmd syllabus-import -PdfPath "$env:USERPROFILE\Downloads\MESF6223 Teaching Plan.pdf" -CourseCode MESF6223 -Preview
+   ```
+
+3. Save it (stores only the parsed rows, DPAPI-encrypted and bound to your account; the PDF text is not kept):
+
+   ```powershell
+   .\mmu.cmd syllabus-import -PdfPath "$env:USERPROFILE\Downloads\MESF6223 Teaching Plan.pdf" -CourseCode MESF6223
+   ```
+
+4. Week-based rows need the trimester's Week 1 Monday. It is guessed from announcements; set it yourself if the guess is wrong:
+
+   ```powershell
+   .\mmu.cmd set-week1 -Week1Monday 2026-11-09
+   ```
+
+5. `calendar-sync` and `export-ics` now include the syllabus dates.
+
+Rules:
+
+- If an announcement gives a date for the same assessment, **the announcement wins**, and the event is moved in place.
+- Rows without a week or date (often "Final Examination") are listed under `undated_items`.
+- Courses no longer in your eBwise course list are ignored.
+
+Manage imports:
+
+```powershell
+.\mmu.cmd syllabus-list
+.\mmu.cmd syllabus-remove -CourseCode MESF6223
+```
+
+The parser reads common table layouts ("Quiz 1 10% Week 4", "Week 7: Mid-Term Test (20%)", cells split across lines). If a syllabus is not recognised, `rows_found` is 0. Please open an issue with the row layout (not the PDF itself).
+
+## 8. Background sync and desktop notifications
+
+```powershell
+.\scripts\install-schedule.ps1                    # Wed/Fri/Sun 21:00; catches up if the PC was off
+.\scripts\install-schedule.ps1 -IncludeOutlook    # also check Outlook Web and notify on new academic mail
+.\scripts\install-schedule.ps1 -RunNow            # run it now, wait, and show each step's result
+.\scripts\install-schedule.ps1 -Uninstall
+```
+
+`-RunNow` prints each step (`refresh`, `deep-sync`, `outlook-sync`, `calendar-write`, `state-save`) with its status and error code, then `"status": "ok"` or `"failed"`. The log is at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log`. It holds status codes and counts only, never course content.
+
+Windows notifications appear:
+
+- when calendar events were created or updated
+- when sign-in expired or the browser is not running
+- when the calendar was blocked or only partly written
+- with `-IncludeOutlook`, when the number of academic emails goes up
+
+For Outlook, the notification shows counts only, never subjects. Outlook needs the dedicated window started with `.\mmu.cmd start-browser -IncludeOutlook` and signed in.

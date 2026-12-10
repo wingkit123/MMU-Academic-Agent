@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 import msvcrt
 from .client import MoodleError
+from .local_fs import atomic_replace
 
 
 DESIGNATED_SPACE = os.environ.get("MMU_EGO_SPACE_NAME", "MMU Academic")
@@ -131,7 +132,7 @@ def store_designated_binding(item):
                 stream.flush()
                 os.fsync(stream.fileno())
                 stream.close()
-                os.replace(temporary, path)
+                atomic_replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
     except OSError:

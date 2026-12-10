@@ -20,6 +20,8 @@ from .clic_store import load_clic_cache
 from .client import MoodleError
 from .ego_runtime import runtime_dir
 from .snapshot_backend import _require_local_opt_in
+from .local_fs import atomic_replace, emit, failure
+from .syllabus_calendar import load_syllabus_notices, merge_notices
 
 _CRLF = "\r\n"
 _MAX_OCTETS = 75
@@ -91,8 +93,9 @@ def render_ics(events, *, calendar_name="MMU Academic", now=None):
             "BEGIN:VEVENT",
             f"UID:{deterministic_uid(sync_key)}",
             f"DTSTAMP:{dtstamp}",
-            f"DTSTART:{_format_utc(ev['start'])}",
-            f"DTEND:{_format_utc(ev['end'])}",
+            *((f"DTSTART;VALUE=DATE:{ev['all_day']['start'].replace('-', '')}",
+               f"DTEND;VALUE=DATE:{ev['all_day']['end'].replace('-', '')}") if ev.get("all_day") else
+              (f"DTSTART:{_format_utc(ev['start'])}", f"DTEND:{_format_utc(ev['end'])}")),
             f"SUMMARY:{escape_ics_text(ev.get('summary', 'MMU Event'))}",
         ])
         if ev.get("description"):
@@ -149,7 +152,9 @@ def export_ics(*, scope="all", output_path=None, dry_run=False, duration_minutes
     if scope in {"all", "deadlines"}:
         items, deep, snapshot = collect_deadlines(pin, now=now_epoch)
         parsed_notices = extract_announcement_notices(deep.get("discussions", []))
-        deadline_events = build_calendar_plan(items, notices=parsed_notices["notices"], now=now_epoch)
+        syllabus_notices, _ = load_syllabus_notices(pin, week1_monday=parsed_notices["week1_monday"], snapshot=snapshot)
+        notices = merge_notices(parsed_notices["notices"], syllabus_notices)
+        deadline_events = build_calendar_plan(items, notices=notices, now=now_epoch)
 
     if scope in {"all", "timetable"}:
         try:
@@ -198,7 +203,7 @@ def export_ics(*, scope="all", output_path=None, dry_run=False, duration_minutes
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".tmp")
     tmp.write_bytes(encoded)
-    tmp.replace(target)
+    atomic_replace(tmp, target)
     return summary
 
 
@@ -219,12 +224,13 @@ def main(argv=None):
             duration_minutes=args.duration_minutes,
             term_end_date=end_d,
         )
-        print(json.dumps(res, ensure_ascii=False))
+        emit(res)
         return 0
-    except (MoodleError, ValueError) as exc:
-        code = exc.code if isinstance(exc, MoodleError) else "invalid_configuration"
-        message = exc.message if isinstance(exc, MoodleError) else str(exc)
-        print(json.dumps({"status": "unavailable", "error": code, "message": message}, ensure_ascii=False))
+    except (MoodleError, OSError, ValueError) as exc:
+        payload = failure(exc, step="export-ics")
+        if isinstance(exc, ValueError) and payload["error"] == "unexpected_error":
+            payload.update(error="invalid_configuration", message=str(exc))
+        emit(payload)
         return 1
 
 

@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory=$true)]
-  [ValidateSet('start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
+  [ValidateSet('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
   [string]$Action,
   [ValidateRange(1024,65535)]
   [int]$Port = 8765,
@@ -44,7 +44,13 @@ param(
   [ValidateSet('all','deadlines','timetable')]
   [string]$Scope = 'all',
   [string]$OutputPath,
-  [switch]$IncludeOutlook
+  [switch]$IncludeOutlook,
+  [switch]$Json,
+  [string]$PdfPath,
+  [ValidatePattern('^[A-Za-z]{2,5}[0-9]{3,5}[A-Za-z]?$')]
+  [string]$CourseCode,
+  [ValidatePattern('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+  [string]$Week1Monday
 )
 $ErrorActionPreference = 'Stop'
 if ($Action -in 'start-browser','browser-status') {
@@ -72,13 +78,29 @@ if ($Action -in 'ego-status','ego-handoff','ego-resume','ego-claim','ego-recover
 }
 $python = Join-Path (Split-Path $PSScriptRoot -Parent) '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Project virtual environment not found. See README.md.' }
+if ($Action -eq 'setup') {
+  & (Join-Path $PSScriptRoot 'setup.ps1') -CdpPort $CdpPort
+  exit $LASTEXITCODE
+}
+if ($Action -eq 'doctor') {
+  $doctorArgs = @('-I', '-m', 'mmu_agent.doctor', '--cdp-url', "http://127.0.0.1:$CdpPort")
+  if ($Json) { $doctorArgs += '--json' }
+  & $python @doctorArgs
+  exit $LASTEXITCODE
+}
 if (($Action -in 'ego-resume','ego-claim') -ne [bool]$UserFinished) {
   throw 'Use -UserFinished only with ego-resume or ego-claim, after explicit handoff.'
 }
 if (($WaitForSyncMinutes -or $Fast) -and $Action -ne 'verify-local') { throw 'Verification options apply only to verify-local.' }
-if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','export-ics') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, or export-ics.' }
+if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','export-ics','syllabus-import') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, export-ics, or syllabus-import.' }
+if ($PdfPath -and $Action -ne 'syllabus-import') { throw 'Use -PdfPath only with syllabus-import.' }
+if ($CourseCode -and $Action -notin 'syllabus-import','syllabus-remove') { throw 'Use -CourseCode only with syllabus-import or syllabus-remove.' }
+if ($Action -eq 'syllabus-import' -and (-not $PdfPath -or -not $CourseCode)) { throw 'syllabus-import needs -PdfPath <file.pdf> and -CourseCode <e.g. MESF6223>.' }
+if ($Action -eq 'syllabus-remove' -and -not $CourseCode) { throw 'syllabus-remove needs -CourseCode.' }
+if (($Action -eq 'set-week1') -ne [bool]$Week1Monday) { throw 'Use -Week1Monday YYYY-MM-DD with set-week1.' }
 if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
 if ($IncludeOutlook -and $Action -ne 'start-browser') { throw 'Use -IncludeOutlook only with start-browser.' }
+if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
 if ($AssignmentId -and $Action -notin 'probe-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle') { throw 'Use -AssignmentId only with assignment content commands.' }
@@ -184,6 +206,10 @@ switch ($Action) {
   'clic-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.clic_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'outlook-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.outlook_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'calendar-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'sync'); if ($Preview) { $command += '--dry-run' } }
+  'syllabus-import' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'import', '--pdf', (Resolve-Path -LiteralPath $PdfPath).Path, '--course', $CourseCode.ToUpperInvariant()); if ($Preview) { $command += '--dry-run' } }
+  'syllabus-list' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'list') }
+  'syllabus-remove' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'remove', '--course', $CourseCode.ToUpperInvariant()) }
+  'set-week1' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-week1', '--date', $Week1Monday) }
   'export-ics' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.ics_export', '--scope', $Scope); if ($OutputPath) { $command += '--output', $OutputPath }; if ($Preview) { $command += '--dry-run' } }
   'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest') }
   'sync-loop' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'loop', '--interval-minutes', $IntervalMinutes, '--append-status-log'); if ($TrackContent) { $command += '--track-content' }; if ($TrackOpenContent) { $command += '--track-open-content' } }
@@ -191,6 +217,7 @@ switch ($Action) {
   'refresh-open-content' { $backend = 'ego'; $command = @('-m', 'mmu_agent.refresh_open_content') }
   'forums' { $backend = 'ego'; $command = @('-m', 'mmu_agent.forum_catalog'); if ($LocalContent) { $command += '--local-content' }; if ($CourseId) { $command += '--course-id', $CourseId }; if ($CourseOffset) { $command += '--course-offset', $CourseOffset }; if ($AnnouncementCandidates) { $command += '--announcement-candidates' } }
   'verify-account' { $backend = 'ego'; $command = @('-m', 'mmu_agent.account_enroll', '--verify-existing') }
+  'enroll' { $backend = 'ego'; $command = @('-m', 'mmu_agent.account_enroll') }
   'ego-handoff' { $backend = 'ego'; $command = @('-m', 'mmu_agent.ego_session', 'prepare') }
   { $_ -in 'ego-status','ego-resume','ego-claim','ego-recover' } {
     $backend = 'ego'

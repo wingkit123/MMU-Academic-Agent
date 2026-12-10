@@ -161,22 +161,41 @@ try {
           const keys = url.searchParams.getAll("sesskey");
           return keys.length === 1 && keys[0] === key;
         })) return {error:"session_changed", reason:"profile_session_mismatch"};
-        const ids = {posts:[], discussions:[]};
+        // Identity proof from the user's OWN profile page. Two link kinds are accepted:
+        //  - Forum activity links: /mod/forum/user.php?id=<uid>[&mode=discussions]
+        //  - Course profile links: /user/view.php?id=<uid>&course=<cid> (the "Course details"
+        //    list of active courses, the same place users are told to read their ID from).
+        // Every ID found must be the same single value; anything inconsistent fails closed.
+        const ids = {posts:[], discussions:[], course:[]};
+        const validId = value => /^[1-9][0-9]{0,15}$/.test(value) && Number.isSafeInteger(Number(value));
         for (const anchor of trees[0].querySelectorAll("a[href]")) {
           const url = localURL(anchor);
+          if (url?.pathname === "/user/view.php") {
+            const values = url.searchParams.getAll("id"), courses = url.searchParams.getAll("course");
+            if (values.length !== 1 || courses.length !== 1 || !validId(values[0]) || !validId(courses[0]) ||
+                [...url.searchParams.keys()].some(name => !["id", "course", "showallcourses"].includes(name))) continue;
+            ids.course.push(values[0]);
+            continue;
+          }
           if (url?.pathname !== "/mod/forum/user.php") continue;
           const modes = url.searchParams.getAll("mode"), values = url.searchParams.getAll("id");
           const mode = modes.length === 0 ? "posts" : modes[0];
-          if (modes.length > 1 || !Object.hasOwn(ids, mode) || values.length !== 1 ||
+          if (modes.length > 1 || !["posts", "discussions"].includes(mode) || values.length !== 1 ||
               [...url.searchParams.keys()].some(name => name !== "id" && name !== "mode") ||
-              !/^[1-9][0-9]{0,15}$/.test(values[0]) || !Number.isSafeInteger(Number(values[0]))) return {error:"account_unverified"};
+              !validId(values[0])) return {error:"account_unverified", reason:"profile_link_invalid"};
           ids[mode].push(values[0]);
         }
-        if (ids.posts.length !== 1 || ids.discussions.length !== 1 || ids.posts[0] !== ids.discussions[0]) return {error:"account_unverified"};
-        if (expectedUserId !== null && Number(ids.posts[0]) !== expectedUserId) return {error:"account_mismatch"};
+        if (ids.posts.length > 1 || ids.discussions.length > 1) return {error:"account_unverified", reason:"profile_link_duplicate"};
+        const forumIds = [...ids.posts, ...ids.discussions];
+        if (forumIds.length === 1) return {error:"account_unverified", reason:"profile_link_incomplete"};
+        const distinct = new Set([...forumIds, ...ids.course]);
+        if (distinct.size === 0) return {error:"account_unverified", reason:"profile_identity_missing"};
+        if (distinct.size !== 1) return {error:"account_unverified", reason:"profile_identity_inconsistent"};
+        const profileId = [...distinct][0];
+        if (expectedUserId !== null && Number(profileId) !== expectedUserId) return {error:"account_mismatch"};
         if (nonce) {
           const encoder = new TextEncoder();
-          const proof = await crypto.subtle.digest("SHA-256", encoder.encode(nonce + ":" + ids.posts[0]));
+          const proof = await crypto.subtle.digest("SHA-256", encoder.encode(nonce + ":" + profileId));
           return stable() ? {proof:Array.from(new Uint8Array(proof), n => n.toString(16).padStart(2, "0")).join("")} : {error:"session_changed", reason:"page_session_changed"};
         }
         if (phase === "before") {

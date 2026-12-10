@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .account_identity import load_pin
 from .browser_runtime import node_executable, resolve_browser_backend, resolve_cdp_url, validate_cdp_url
+from .local_fs import emit, failure
 from .client import MoodleError
 from .outlook_parser import (
     OUTLOOK_ALLOWED_ORIGINS,
@@ -172,10 +173,10 @@ def main(argv=None):
             cdp_url=args.cdp_url,
             dry_run=args.dry_run,
         )
-        print(json.dumps(res, ensure_ascii=False))
+        emit(res)
         return 0
-    except MoodleError as exc:
-        print(json.dumps({"status": "unavailable", "error": exc.code, "message": exc.message}, ensure_ascii=False))
+    except (MoodleError, OSError, ValueError) as exc:
+        emit(failure(exc, step="outlook-sync"))
         return 1
 
 

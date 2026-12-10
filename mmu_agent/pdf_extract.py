@@ -9,8 +9,11 @@ def main():
     logging.disable(logging.CRITICAL)
     try:
         from pypdf import PdfReader
-        data = sys.stdin.buffer.read(2097153)
-        if len(data) > 2097152 or not data.startswith(b"%PDF-"):
+        limit = 2097152
+        if len(sys.argv) == 3 and sys.argv[1] == "--max-bytes" and sys.argv[2].isdigit():
+            limit = min(int(sys.argv[2]), 16 * 1024 * 1024)  # syllabus import; attachments keep 2 MB
+        data = sys.stdin.buffer.read(limit + 1)
+        if len(data) > limit or not data.startswith(b"%PDF-"):
             result = {"status": "invalid_pdf"}
         else:
             reader = PdfReader(io.BytesIO(data), strict=True)

@@ -23,7 +23,7 @@ Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspac
 
 1. Create a Python 3.11+ virtual environment (`.venv`), install `pip install -e ".[test,html,pdf]"`, install the Node CDP runtime (`npm install --omit=dev`), and run `.venv\Scripts\python.exe -m pytest -q` to verify the baseline.
 2. Start the isolated browser session via `.\mmu.cmd start-browser` (works on built-in Windows PowerShell 5.1 or PowerShell 7; default: Google Chrome or Microsoft Edge on `127.0.0.1:9224` with an isolated `--user-data-dir`; pass `-Browser ego` if I ask to use Ego Browser). Pause and ask me to log in to MMU eBwise (https://ebwise.mmu.edu.my) and CLIC (https://clic.mmu.edu.my) inside that dedicated window.
-3. Once I confirm login, guide me through one-time local account-pin enrollment (`.\mmu.cmd verify-account` / `.venv\Scripts\python.exe -m mmu_agent.account_enroll`) using my Moodle numeric user ID (`eBwise -> Profile -> Forum posts` URL `id=<digits>`, not my student number) without ever printing or logging that ID, then run `refresh`, `deep-sync`, and `clic-sync` to populate my DPAPI-encrypted local snapshots.
+3. Once I confirm login, ask me to open a NORMAL PowerShell window (not your built-in terminal: packaged desktop apps redirect %LOCALAPPDATA% writes, which fails with WinError 17) and run `cd <repo>` then `.\mmu.cmd setup`. It runs `doctor`, starts the browser, lets me bind my Moodle numeric user ID with `enroll` (course -> Participants -> my name -> URL `user/view.php?id=<digits>`, not my student number; never print or log that ID), verifies it, and runs `refresh`, `deep-sync` and `clic-sync`. Use `.\mmu.cmd doctor` to diagnose anything that fails.
 4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (using `.mcp.json.example` for Claude Code or `config.example.toml` for Codex), and verify `health_check` reports a fresh local snapshot.
 ```
 
@@ -203,18 +203,29 @@ Copy [.mcp.json.example](.mcp.json.example) to `.mcp.json` for **Claude Code** p
 ```
 
 ### 4. Launch Isolated Browser & Sync Locally
-Use `.\mmu.cmd` (works out-of-the-box on built-in **Windows PowerShell 5.1**, **PowerShell 7**, or **CMD** with `-ExecutionPolicy Bypass` handled automatically):
+Open a **normal PowerShell window** (Start menu -> PowerShell) and go to the repo folder first. PowerShell starts in `C:\Users\<you>`, where `.\mmu.cmd` does not exist:
+
+```powershell
+cd D:\path\to\MMU-Academic-Agent    # the folder you cloned into
+.\mmu.cmd setup                        # guided first-time setup (steps below, with checks)
+.\mmu.cmd doctor                       # any time: what is set up, what is not, what to do next
+```
+
+> **Run sync commands in a normal PowerShell window or the scheduled task, not in an AI app's built-in terminal.**
+> Packaged desktop apps (for example the Claude or Codex desktop apps) redirect writes under `%LOCALAPPDATA%` into their own private storage, sometimes on another drive. Atomic snapshot writes then fail with `WinError 17` (`app_data_redirected`) and other terminals never see the data. Reading through the MCP server still works. `.\mmu.cmd doctor` detects this.
+
+`setup` does the following; you can also run the steps yourself:
 
 ```powershell
 # 1) Launch isolated Chrome/Edge CDP window (127.0.0.1:9224) and log in to eBwise & CLIC
 .\mmu.cmd start-browser
 
-# 2) One-time local Moodle numeric user ID pinning
-#    How to find your numeric user ID (NOT your 10-digit student number):
-#    In eBwise, click your Profile -> Forum posts, then check `?id=<digits>` in the address bar.
-#    Note: Running `verify-account` or `refresh` before pinning returns `account_not_pinned` (expected fail-closed guardrail).
-.\.venv\Scripts\python.exe -I -m mmu_agent.account_enroll
-.\mmu.cmd verify-account
+# 2) One-time account binding. You type your Moodle numeric user ID (shown while typing,
+#    never written to arguments, logs or output). It is NOT your 10-digit student number.
+#    Find it: open a current-trimester course -> Participants -> click your own name ->
+#    the address bar shows .../user/view.php?id=<digits>&course=... -> use the digits after id=.
+.\mmu.cmd enroll
+.\mmu.cmd verify-account      # re-check later that the browser is signed in to the bound account
 
 # 3) Refresh eBwise snapshot & deep announcements/activities (pass `-Browser ego` for Ego Browser)
 .\mmu.cmd refresh
@@ -232,9 +243,21 @@ Use `.\mmu.cmd` (works out-of-the-box on built-in **Windows PowerShell 5.1**, **
 
 # 6) [Optional] Direct Google Calendar push (requires optional `gcalendar` CLI;
 #    skipping this does not affect eBwise, CLIC, .ics export, or MCP tools)
-.\mmu.cmd calendar-sync -Preview
+.\mmu.cmd calendar-sync -Preview   # read-only: shows would_create / would_update / would_skip
 .\mmu.cmd calendar-sync
 ```
+
+**More calendar options** (gcalendar install and sign-in, what the preview shows, when writes are refused, syllabus PDF import, background sync with `-RunNow` and notifications): see [docs/CALENDAR.md](docs/CALENDAR.md).
+
+```powershell
+.\mmu.cmd syllabus-import -PdfPath "<teaching plan>.pdf" -CourseCode MESF6223 -Preview
+.\mmu.cmd set-week1 -Week1Monday 2026-11-09
+.\scripts\install-schedule.ps1 -RunNow
+```
+
+**Exit codes and output.** Every sync command prints one line of ASCII-only JSON (non-English text is `\u`-escaped, so it parses the same in PowerShell 5.1, PowerShell 7, redirected output and Task Scheduler) and exits `0` on success, `1` on any failure. Failures carry a stable `error` code and the `step` that failed.
+
+**Partial calendar writes.** If `calendar-sync` fails after some events were written (for example the local state file could not be saved), it reports `"status": "partial_failure"` with `"events_may_exist_in_calendar": true`. Running `calendar-sync` again is safe: events are matched by their `MMU-SYNC-KEY` and updated in place, not duplicated.
 
 ---
 

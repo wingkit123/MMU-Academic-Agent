@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .ego_runtime import runtime_dir
+from .local_fs import atomic_replace
 
 MYT = timezone(timedelta(hours=8))
 
@@ -90,6 +91,82 @@ _MEETING_URL_RE = re.compile(
     r"https?://(?:teams\.microsoft\.com/\S+|meet\.google\.com/\S+|[a-z0-9.-]*zoom\.us/\S+|ebwise\.mmu\.edu\.my/mod/page/view\.php\?id=\d+)",
     re.IGNORECASE,
 )
+
+
+_RESULT_LINE_RE = re.compile(
+    r"\b(results?|marks?|grades?|graded|feedback|solutions?|answer\s+scheme|answers?\s+(?:are|will)|scores?)\b",
+    re.IGNORECASE,
+)
+_RESCHEDULE_TO_RE = re.compile(
+    r"\b(?:postponed|rescheduled|moved|shifted|changed|brought\s+forward|replaced)\b[^.\n]*?\b(?:to|until|on)\b",
+    re.IGNORECASE,
+)
+_CANONICAL_PATTERNS = (
+    ("final-exam", re.compile(r"\bfinal\s+(?:exam(?:ination)?|test|assessment)\b", re.IGNORECASE)),
+    ("midterm", re.compile(r"\bmid[-\s]?(?:term|semester|trimester)(?:\s+(?:exam(?:ination)?|test))?\b", re.IGNORECASE)),
+    ("practical-test", re.compile(r"\bpractical\s+test\b", re.IGNORECASE)),
+    ("lab-test", re.compile(r"\blab(?:oratory)?\s+(?:test|assessment)\b", re.IGNORECASE)),
+    ("lab-exercise", re.compile(r"\blab(?:oratory)?\s+exercise\b", re.IGNORECASE)),
+    ("quiz", re.compile(r"\bquiz\b", re.IGNORECASE)),
+    ("test", re.compile(r"\btest\b", re.IGNORECASE)),
+    ("viva", re.compile(r"\bviva\b", re.IGNORECASE)),
+    ("presentation", re.compile(r"\bpresentation\b", re.IGNORECASE)),
+    ("demo", re.compile(r"\bdemo(?:nstration)?\b", re.IGNORECASE)),
+    ("exam", re.compile(r"\bexam(?:ination)?\b", re.IGNORECASE)),
+)
+_ORDINAL_RE = re.compile(r"\b(?:no\.?\s*|#\s*)?(\d{1,2}|i{1,3}|iv|v)\b", re.IGNORECASE)
+_ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5}
+
+
+def canonical_assessment(label):
+    """Map 'Quiz 1', 'QUIZ #1', 'Mid-Term Test' ... to a stable id like 'quiz-1' / 'midterm' (or None)."""
+    if not label:
+        return None
+    for name, pattern in _CANONICAL_PATTERNS:
+        m = pattern.search(label)
+        if not m:
+            continue
+        tail = label[m.end():m.end() + 8]
+        number = _ORDINAL_RE.match(tail.strip(" :-#"))
+        if number and name not in {"final-exam", "midterm"}:
+            raw = number.group(1).lower()
+            value = _ROMAN.get(raw) or (int(raw) if raw.isdigit() else None)
+            if value and 1 <= value <= 20:
+                return f"{name}-{value}"
+        return name
+    return None
+
+
+def resolve_corrections(notices):
+    """When newer announcements mention the same assessment in the same course, keep only the newest
+    announcement's dates (a correction or reschedule) and give it a stable key, so the calendar event
+    is moved in place instead of duplicated."""
+    groups = {}
+    for notice in notices:
+        if notice.get("category") not in {"assessment", "assessment_week"}:
+            continue
+        canonical = canonical_assessment(notice.get("title")) or canonical_assessment(notice.get("source_title"))
+        if canonical:
+            groups.setdefault((notice.get("course_id"), canonical), []).append(notice)
+    dropped = set()
+    for (course_id, canonical), group in groups.items():
+        newest = max(n.get("posted_at") or 0 for n in group)
+        keep = [n for n in group if (n.get("posted_at") or 0) == newest]
+        older = [n for n in group if (n.get("posted_at") or 0) != newest]
+        for n in older:
+            dropped.add(id(n))
+        if len(keep) == 1:
+            kept = keep[0]
+            kept["stable_key"] = f"{course_id}:{canonical}"
+            kept["legacy_keys"] = sorted({legacy_notice_key(n) for n in group})
+            if older:
+                kept["supersedes"] = sorted({n.get("discussion_id") for n in older if n.get("discussion_id") is not None})
+    return [n for n in notices if id(n) not in dropped]
+
+
+def legacy_notice_key(notice):
+    date_compact = (notice.get("event_date") or "").replace("-", "")
+    return f"{notice.get('discussion_id')}:{notice.get('slug', 'notice')}:{date_compact}"
 
 
 def _course_code_upper(course_name):
@@ -188,7 +265,7 @@ def save_calendar_config(config):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    atomic_replace(tmp, path)
 
 
 def clean_announcement_body(body_markdown, title=""):
@@ -408,6 +485,7 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
     wk1 = week1_monday if week1_monday is not None else infer_week1_monday(discussions, config=config)
     sections_map = load_section_profile() if sections is None else (sections or {})
     notices = []
+    undated = []
     seen = set()
 
     for disc in discussions or []:
@@ -466,6 +544,8 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     "source_url": source_url,
                     "source_title": title,
                     "confidence": "high",
+                    "timing": "week",
+                    "posted_at": ts,
                 })
 
         # 2. Explicit-date assessments (Quiz / Test / Midterm / Exam / Lab exercise / Viva / Presentation)
@@ -478,8 +558,15 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
             if not dates_on_line:
                 continue
             has_assessment = bool(_ASSESSMENT_RE.search(s)) or (bool(_ASSESSMENT_RE.search(title)) and re.search(r"\b(date|on|time)\b", s, re.IGNORECASE))
-            if not has_assessment:
+            if not has_assessment or _RESULT_LINE_RE.search(s):
                 continue
+            if not matches_section(s, course_name, sections_map):
+                continue
+            moved = _RESCHEDULE_TO_RE.search(s)
+            if moved:
+                after = [d for d in dates_on_line if d[0] >= moved.end() - 1]
+                if after:
+                    dates_on_line = after
             _, _, ev_date, _ = dates_on_line[0]
             label = _extract_label_from_line(s, title)
             default_dur = 120 if _MAJOR_ASSESSMENT_RE.search(label) else 60
@@ -489,8 +576,9 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
                 end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
             else:
-                start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 9, 0, tzinfo=MYT)
-                end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 10, 0, tzinfo=MYT)
+                # Date known, time not announced: an 08:00 marker in Google Calendar, all-day in .ics.
+                start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT)
+                end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
             is_major = bool(_MAJOR_ASSESSMENT_RE.search(label)) or bool(re.search(r"\b([3-9]\d|100)\s*%", label))
             _add({
                 "discussion_id": disc_id,
@@ -509,9 +597,12 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 "source_url": source_url,
                 "source_title": title,
                 "confidence": "high",
+                "timing": "timed" if span else "date_only",
+                "posted_at": ts,
             })
             explicit_assessment_found = True
 
+        week_assessment_found = False
         # 3. Week-only assessments (e.g., "Quiz 1" -> "Week: Week 4" with no specific day)
         if not explicit_assessment_found and _ASSESSMENT_RE.search(title) and wk1 is not None:
             week_match = re.search(r"(?:week\s*[:\-]\s*week\s*|in\s+week\s+|during\s+week\s+|on\s+week\s+)(\d{1,2})\b", body, re.IGNORECASE)
@@ -542,7 +633,16 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                         "source_url": source_url,
                         "source_title": title,
                         "confidence": "medium",
+                        "timing": "week",
+                        "posted_at": ts,
                     })
+                    week_assessment_found = True
+
+        if (not explicit_assessment_found and not week_assessment_found and _ASSESSMENT_RE.search(title)
+                and not _RESULT_LINE_RE.search(title)):
+            undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
+                            "source_url": source_url, "source": "announcement",
+                            "reason": "week1_unknown" if wk1 is None and re.search(r"\bweek\s*\d", body, re.IGNORECASE) else "no_date_or_week"})
 
         # 4. Replacement / Online / Rescheduled class with explicit date
         if not explicit_assessment_found and _CLASS_CHANGE_RE.search(title):
@@ -559,8 +659,8 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
                     end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
                 else:
-                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
-                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 9, 0, tzinfo=MYT)
+                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT)
+                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
                 meeting_url = extract_meeting_url(raw_markdown)
                 notice = {
                     "discussion_id": disc_id,
@@ -579,6 +679,8 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     "source_url": source_url,
                     "source_title": title,
                     "confidence": "medium",
+                    "timing": "timed" if span else "date_only",
+                    "posted_at": ts,
                 }
                 if meeting_url:
                     notice["meeting_url"] = meeting_url
@@ -641,10 +743,13 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                         "source_url": source_url,
                         "source_title": title,
                         "confidence": "high" if line_url else "medium",
+                        "timing": "timed",
+                        "posted_at": ts,
                     }
                     if line_url:
                         notice["meeting_url"] = line_url
                     _add(notice)
 
+    notices = resolve_corrections(notices)
     notices.sort(key=lambda n: (n["start_epoch"], n["discussion_id"] or 0, n["slug"]))
-    return {"week1_monday": wk1.isoformat() if wk1 else None, "notices": notices}
+    return {"week1_monday": wk1.isoformat() if wk1 else None, "notices": notices, "undated": undated}

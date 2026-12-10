@@ -7,6 +7,7 @@ import time
 from .account_identity import load_pin
 from .academic_changes import compare
 from .backends import EgoBackend
+from .local_fs import REDIRECT_HINT, AppDataRedirectedError
 from .client import MoodleError
 from .snapshot_codec import MAX_RECORDS, snapshot_status, validate_snapshot
 from .ego_runtime import runtime_dir
@@ -426,8 +427,9 @@ def main():
     except ValueError as error:
         publish({"status": "unavailable", "error": "sync_loop_busy" if str(error) == "snapshot_busy" else "snapshot_invalid"})
         raise SystemExit(1) from None
-    except OSError:
-        publish({"status": "unavailable", "error": "local_storage_unavailable"})
+    except OSError as error:
+        publish({"status": "unavailable", "error": "app_data_redirected" if isinstance(error, AppDataRedirectedError) else "local_storage_unavailable",
+                 **({"hint": REDIRECT_HINT} if isinstance(error, AppDataRedirectedError) else {})})
         raise SystemExit(1) from None
 
 

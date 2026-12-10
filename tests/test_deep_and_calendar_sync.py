@@ -287,10 +287,14 @@ def test_announcement_parser_extracts_weeks_exams_quizzes_and_skips_noise():
     assert "notice:96236:blended-w5:20261207" in keys
     assert "notice-remind-1d:96236:blended-w5:20261207" in keys
     assert keys["notice-remind-1d:96236:blended-w5:20261207"]["start"].startswith("2026-12-06T09:00:00+08:00")
-    assert "notice:91648:test-40:20270129" in keys
-    assert "notice-remind-14d:91648:test-40:20270129" in keys
-    assert "notice:95485:quiz-2-w8:20261228" in keys
-    assert "notice-remind-7d:95485:quiz-2-w8:20261228" in keys
+    # Assessments use a stable per-course key so a later correction moves the same event;
+    # the previous per-announcement key is kept as a legacy key for in-place migration.
+    assert "notice:16564:test" in keys
+    assert "notice:91648:test-40:20270129" in keys["notice:16564:test"]["legacy_keys"]
+    assert "notice-remind-14d:16564:test" in keys
+    assert "notice-remind-14d:91648:test-40:20270129" in keys["notice-remind-14d:16564:test"]["legacy_keys"]
+    assert "notice:16572:quiz-2" in keys
+    assert "notice-remind-7d:16572:quiz-2" in keys
 
 
 def test_announcement_notice_dedups_existing_moodle_deadline():

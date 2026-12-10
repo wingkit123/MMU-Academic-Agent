@@ -1,5 +1,6 @@
 """Idempotent MMU eBwise -> Google Calendar sync & weekly academic digest."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import html as html_mod
 import json
@@ -19,6 +20,8 @@ from .client import ORIGIN, MoodleError
 from .ego_runtime import runtime_dir
 from .snapshot_backend import _require_local_opt_in
 from .snapshot_store import _read_snapshot
+from .local_fs import atomic_replace, emit, failure
+from .syllabus_calendar import load_syllabus_notices, merge_notices
 
 MYT = timezone(timedelta(hours=8))
 _PROJECT_RE = re.compile(r"\b(project|capstone|fyp|thesis|proposal|final\s+report)\b", re.IGNORECASE)
@@ -259,23 +262,41 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
         else:
             prefix, color = "[MMU 考试/测验]", "11"
 
-        main_key = f"notice:{disc_id}:{slug}:{date_compact}"
+        stable = notice.get("stable_key")
+        legacy = list(notice.get("legacy_keys") or [])
+        main_key = f"notice:{stable}" if stable else f"notice:{disc_id}:{slug}:{date_compact}"
+        timing = notice.get("timing", "timed")
+        if notice.get("source") == "syllabus":
+            source_line = f"来源: 课程大纲 {notice.get('source_title', '')}"
+        else:
+            source_line = f"来源公告: {notice.get('source_title', '')} ({notice.get('forum_name', 'Announcements')})"
+        if timing == "date_only":
+            time_line = f"日期: {start_dt.strftime('%Y-%m-%d')}（时间未公布，请留意后续公告）"
+        elif timing == "week":
+            time_line = f"周次: {notice.get('title', '')}（具体日期未公布）"
+        else:
+            time_line = f"时间: {start_dt.strftime('%Y-%m-%d %H:%M')} - {end_dt.strftime('%H:%M')} (MYT)"
         desc_lines = [
             f"课程: {notice.get('course_name', '')}",
-            f"来源公告: {notice.get('source_title', '')} ({notice.get('forum_name', 'Announcements')})",
-            f"时间: {start_dt.strftime('%Y-%m-%d %H:%M')} - {end_dt.strftime('%H:%M')} (MYT)",
+            source_line,
+            time_line,
             f"eBwise 链接: {notice.get('source_url', '')}",
         ]
+        if notice.get("weight"):
+            desc_lines.append(f"占分: {notice['weight']}")
+        if notice.get("supersedes"):
+            desc_lines.append("已按最新公告更新日期（旧公告的日期已作废）")
         if notice.get("meeting_url"):
             desc_lines.append(f"线上会议链接: {notice['meeting_url']}")
         if notice.get("excerpt"):
             desc_lines.extend(["", "公告摘录:", notice["excerpt"].strip()])
         desc_lines.extend(["", f"[MMU-SYNC-KEY: {main_key}]"])
 
+        suffix = " (时间未公布)" if timing == "date_only" else ""
         ev_entry = {
             "sync_key": main_key,
             "kind": f"notice-{cat}",
-            "summary": f"{prefix} {title_label} - {notice['title']}",
+            "summary": f"{prefix} {title_label} - {notice['title']}{suffix}",
             "start": _rfc3339(start_dt),
             "end": _rfc3339(end_dt),
             "color": color,
@@ -284,6 +305,12 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
         }
         if notice.get("meeting_url"):
             ev_entry["location"] = notice["meeting_url"]
+        if legacy:
+            ev_entry["legacy_keys"] = [f"notice:{key}" for key in legacy if f"notice:{key}" != main_key]
+        if timing in {"date_only", "week"}:
+            first = start_dt.date()
+            ev_entry["all_day"] = {"start": first.isoformat(),
+                                   "end": (first + timedelta(days=5 if timing == "week" else 1)).isoformat()}
         planned.append(ev_entry)
 
         for days in notice.get("reminder_days") or []:
@@ -292,7 +319,9 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
             rem_end = rem_start + timedelta(minutes=30)
             if int(rem_end.timestamp()) < now:
                 continue
-            rem_key = f"notice-remind-{days}d:{disc_id}:{slug}:{date_compact}"
+            rem_key = (f"notice-remind-{days}d:{stable}" if stable
+                       else f"notice-remind-{days}d:{disc_id}:{slug}:{date_compact}")
+            rem_legacy = [f"notice-remind-{days}d:{key}" for key in legacy if f"notice-remind-{days}d:{key}" != rem_key]
             if cat == "blended_week":
                 tag, rem_color = "[MMU 明天混合周]", "7"
                 lead = f"明天开始是 {title_label} {notice['title']}，记得查看分班讲师公告安排！"
@@ -315,7 +344,7 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
                 "",
                 f"[MMU-SYNC-KEY: {rem_key}]",
             ])
-            planned.append({
+            reminder = {
                 "sync_key": rem_key,
                 "kind": f"notice-remind-{days}d",
                 "summary": rem_summary,
@@ -324,7 +353,10 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
                 "color": rem_color,
                 "description": rem_desc,
                 "source_url": notice.get("source_url", ""),
-            })
+            }
+            if rem_legacy:
+                reminder["legacy_keys"] = rem_legacy
+            planned.append(reminder)
 
     for ev in planned:
         fp_fields = {k: ev[k] for k in ("summary", "start", "end", "color", "description")}
@@ -479,64 +511,72 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
             "events": [{k: ev[k] for k in ("sync_key", "summary", "start", "end", "rrule", "location", "color")} for ev in plan],
         }
 
-    existing = _fetch_existing_mmu_events(calendar_id)
+    _gate_or_raise(snapshot, pin)
     state = _load_state()
+    existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
     created, updated, skipped = [], [], []
-    for ev in plan:
-        key = ev["sync_key"]
-        remote = existing.get(key)
-        local = state.get(key)
-        if remote is not None:
-            remote_id = remote["id"]
-            if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
-                skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
-                continue
-            update_args = [
-                "mutate", "update", remote_id,
-                "--cal", calendar_id,
-                "--summary", ev["summary"],
-                "--description", ev["description"],
-                "--color", ev["color"],
-                "--send-updates", "none",
-            ]
-            if ev.get("location"):
-                update_args.extend(["--location", ev["location"]])
-            _run_gcal(update_args)
-            state[key] = {"event_id": remote_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
-            updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
-        else:
-            out = _run_gcal([
-                "mutate", "recurring",
-                "--cal", calendar_id,
-                "--summary", ev["summary"],
-                "--start", ev["start"],
-                "--end", ev["end"],
-                "--rrule", ev["rrule"],
-                "--description", ev["description"],
-                "--send-updates", "none",
-                "--json",
-            ])
-            event_id = None
-            try:
-                event_id = json.loads(out).get("id")
-            except (json.JSONDecodeError, AttributeError):
-                for line in out.splitlines():
-                    if "ID:" in line:
-                        event_id = line.split("ID:", 1)[1].strip().rstrip(")")
-            if event_id:
-                patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
+    with _guarded_writes(state, (created, updated, skipped)):
+        for ev in plan:
+            key = ev["sync_key"]
+            remote = existing.get(key)
+            local = state.get(key)
+            if remote is not None:
+                remote_id = remote["id"]
+                if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
+                    skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
+                    continue
+                update_args = [
+                    "mutate", "update", remote_id,
+                    "--cal", calendar_id,
+                    "--summary", ev["summary"],
+                    "--description", ev["description"],
+                    "--color", ev["color"],
+                    "--send-updates", "none",
+                ]
                 if ev.get("location"):
-                    patch_args.extend(["--location", ev["location"]])
-                _run_gcal(patch_args)
-            state[key] = {"event_id": event_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
-            created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"]})
-    _save_state(state)
+                    update_args.extend(["--location", ev["location"]])
+                try:
+                    _run_gcal(update_args)
+                except MoodleError:
+                    if not remote.get("_from_state"):
+                        raise
+                    remote = None  # saved event ID is gone; create it again below
+                if remote is not None:
+                    state[key] = {"event_id": remote_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
+                    updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
+            if remote is None:
+                out = _run_gcal([
+                    "mutate", "recurring",
+                    "--cal", calendar_id,
+                    "--summary", ev["summary"],
+                    "--start", ev["start"],
+                    "--end", ev["end"],
+                    "--rrule", ev["rrule"],
+                    "--description", ev["description"],
+                    "--send-updates", "none",
+                    "--json",
+                ])
+                event_id = None
+                try:
+                    event_id = json.loads(out).get("id")
+                except (json.JSONDecodeError, AttributeError):
+                    for line in out.splitlines():
+                        if "ID:" in line:
+                            event_id = line.split("ID:", 1)[1].strip().rstrip(")")
+                if event_id:
+                    patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
+                    if ev.get("location"):
+                        patch_args.extend(["--location", ev["location"]])
+                    _run_gcal(patch_args)
+                state[key] = {"event_id": event_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
+                created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"]})
     return {
         "status": "ok",
         "calendar_id": calendar_id,
         "created_count": len(created),
         "updated_count": len(updated),
         "skipped_count": len(skipped),
+        "remote_search_truncated": search_truncated,
         "created": created,
         "updated": updated,
         "skipped": skipped,
@@ -570,21 +610,29 @@ def _run_gcal(args):
     is_cmd = exe[0].lower().endswith((".cmd", ".bat"))
     final_args = _sanitize_for_cmd_shim(args) if is_cmd else [str(a) for a in args]
     cmd = exe + final_args
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45, check=False)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45, check=False)
+    except subprocess.TimeoutExpired:
+        # A timed-out write may still have reached Google Calendar; callers report it as such.
+        raise MoodleError("gcalendar_timeout", "gcalendar did not answer within 45 seconds.") from None
+    except OSError:
+        raise MoodleError("gcalendar_unavailable", "gcalendar could not be started.") from None
     if proc.returncode != 0:
         raise MoodleError("gcalendar_error", (proc.stderr or proc.stdout or "gcalendar command failed").strip()[:400])
     return proc.stdout
 
 
 def _fetch_existing_mmu_events(calendar_id="primary"):
-    raw = _run_gcal(["readonly", "search", "MMU-SYNC-KEY", "--cal", calendar_id, "--max", "250", "--json"])
+    raw = _run_gcal(["readonly", "search", "MMU-SYNC-KEY", "--cal", calendar_id, "--max", str(SEARCH_LIMIT), "--json"])
     try:
         rows = json.loads(raw) if raw.strip() else []
     except json.JSONDecodeError:
-        rows = []
-    existing = {}
+        # Treating unreadable output as "no events" would create duplicates on the next write.
+        raise MoodleError("gcalendar_invalid_response", "gcalendar search did not return JSON.") from None
+    existing = _ExistingEvents()
     if isinstance(rows, dict):
         rows = rows.get("items") or rows.get("events") or []
+    existing.truncated = isinstance(rows, list) and len(rows) >= SEARCH_LIMIT
     for row in rows:
         if not isinstance(row, dict) or not row.get("id"):
             continue
@@ -593,6 +641,138 @@ def _fetch_existing_mmu_events(calendar_id="primary"):
         if m:
             existing[m.group(1).strip()] = row
     return existing
+
+
+class CalendarSyncStopped(Exception):
+    """A calendar run stopped with a structured, already-safe JSON payload."""
+
+    def __init__(self, payload):
+        super().__init__(payload.get("error", "calendar_sync_stopped"))
+        self.payload = payload
+
+
+class CalendarWriteIncomplete(CalendarSyncStopped):
+    """Some Google Calendar writes may have happened, but the run did not finish cleanly."""
+
+
+class CalendarWriteBlocked(CalendarSyncStopped):
+    """The local data is not trustworthy enough to write to Google Calendar; nothing was written."""
+
+
+SEARCH_LIMIT = 250
+_AUTH_ERRORS = {"login_required", "account_mismatch", "account_unverified", "session_changed",
+                "account_not_pinned", "origin_mismatch", "space_mismatch"}
+_GATE_HINTS = {
+    "account_mismatch": "The local snapshot belongs to a different account than the bound one. Run mmu.cmd verify-account, then refresh.",
+    "snapshot_paused": "Sync is paused. Run mmu.cmd resume, then refresh.",
+    "snapshot_never_synced": "No successful refresh yet. Run mmu.cmd refresh first.",
+    "last_refresh_failed_auth": "The last refresh failed because the eBwise session is not signed in or not the bound account. "
+                                "Sign in again in the dedicated window, run mmu.cmd refresh, then retry.",
+}
+
+
+def write_gate(snapshot, pin):
+    """Return None when calendar writes are allowed, else a reason code (degraded-cache rules)."""
+    from .account_identity import canonical_user_id
+    snapshot = snapshot or {}
+    if "account_id" in snapshot and snapshot["account_id"] != canonical_user_id(pin):
+        return "account_mismatch"
+    if snapshot.get("paused"):
+        return "snapshot_paused"
+    if snapshot.get("last_error") in _AUTH_ERRORS:
+        return "last_refresh_failed_auth"
+    if not snapshot.get("synced_at"):
+        return "snapshot_never_synced"
+    return None
+
+
+def _gate_or_raise(snapshot, pin):
+    reason = write_gate(snapshot, pin)
+    if reason:
+        raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked", "reason": reason,
+                                    "writes_performed": 0, "hint": _GATE_HINTS[reason]})
+
+
+class _ExistingEvents(dict):
+    truncated = False
+
+
+def _existing_for_plan(calendar_id, plan, state):
+    """Remote MMU events by sync key. When the search hit its limit, fall back to locally saved
+    event IDs so events beyond the limit are updated in place instead of duplicated."""
+    existing = _fetch_existing_mmu_events(calendar_id)
+    truncated = bool(getattr(existing, "truncated", False))
+    # Events created under an older key (e.g. before a correction) are reused and re-keyed in place.
+    claimed = {row.get("id") for key, row in existing.items() if any(ev["sync_key"] == key for ev in plan)}
+    for ev in plan:
+        if ev["sync_key"] in existing:
+            continue
+        for old_key in ev.get("legacy_keys") or []:
+            row = existing.get(old_key)
+            if row is not None and row.get("id") not in claimed:
+                existing[ev["sync_key"]] = row
+                claimed.add(row.get("id"))
+                break
+            saved = state.get(old_key)
+            if truncated and saved and saved.get("event_id") and saved["event_id"] not in claimed:
+                existing[ev["sync_key"]] = {"id": saved["event_id"], "_from_state": True}
+                claimed.add(saved["event_id"])
+                break
+    if truncated:
+        for ev in plan:
+            local = state.get(ev["sync_key"])
+            if ev["sync_key"] not in existing and local and local.get("event_id"):
+                existing[ev["sync_key"]] = {"id": local["event_id"], "_from_state": True}
+    return existing, truncated
+
+
+def classify_plan(plan, existing, state):
+    """Split planned events into create / update / skip without writing anything."""
+    actions = []
+    for ev in plan:
+        remote = existing.get(ev["sync_key"])
+        local = state.get(ev["sync_key"])
+        if remote is None:
+            action = "create"
+        elif local and local.get("event_id") == remote["id"] and local.get("fingerprint") == ev["fingerprint"]:
+            action = "skip"
+        else:
+            action = "update"
+        actions.append((action, ev))
+    return actions
+
+
+def _incomplete_payload(error, stage, counters):
+    created, updated, skipped = counters
+    code = getattr(error, "code", None)
+    return {
+        "status": "partial_failure",
+        "error": code if isinstance(code, str) else "calendar_write_incomplete",
+        "failed_stage": stage,
+        "created_count": len(created),
+        "updated_count": len(updated),
+        "skipped_count": len(skipped),
+        "events_may_exist_in_calendar": bool(created or updated) or stage == "calendar-write",
+        "safe_retry": "Run calendar-sync again. Events are matched by their MMU-SYNC-KEY, so a retry "
+                      "updates them in place instead of creating duplicates.",
+    }
+
+
+@contextmanager
+def _guarded_writes(state, counters):
+    """Save local state after the writes; report clearly when remote writes and local state disagree."""
+    try:
+        yield
+    except (MoodleError, OSError) as error:
+        try:
+            _save_state(state)  # keep the event IDs written before the failure
+        except OSError:
+            pass
+        raise CalendarWriteIncomplete(_incomplete_payload(error, "calendar-write", counters)) from None
+    try:
+        _save_state(state)
+    except OSError as error:
+        raise CalendarWriteIncomplete(_incomplete_payload(error, "state-save", counters)) from None
 
 
 def _state_path():
@@ -615,111 +795,141 @@ def _save_state(state):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    atomic_replace(tmp, path)
 
 
 def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
     _require_local_opt_in()
     pin = load_pin()
-    items, deep, _ = collect_deadlines(pin, now=now)
+    items, deep, snapshot = collect_deadlines(pin, now=now)
     parsed_notices = extract_announcement_notices(deep.get("discussions", []))
-    notices = parsed_notices["notices"]
+    syllabus_notices, syllabus_undated = load_syllabus_notices(pin, week1_monday=parsed_notices["week1_monday"], snapshot=snapshot)
+    notices = merge_notices(parsed_notices["notices"], syllabus_notices)
+    undated = parsed_notices.get("undated", []) + syllabus_undated
     plan = build_calendar_plan(items, notices=notices, now=now)
     if dry_run:
-        return {
+        result = {
             "status": "dry_run",
             "calendar_id": calendar_id,
             "week1_monday": parsed_notices["week1_monday"],
             "deadlines_found": len(items),
             "notices_found": len(notices),
             "planned_events": len(plan),
+            "syllabus_events": sum(1 for n in syllabus_notices if n in notices),
+            "undated_items": [{k: u.get(k) for k in ("course_name", "title", "source", "reason")} for u in undated],
+            "writes_performed": 0,
             "events": [{k: ev[k] for k in ("sync_key", "kind", "summary", "start", "end", "color")} for ev in plan],
         }
+        preview = result
+        reason = write_gate(snapshot, pin)
+        preview["write_gate"] = {"status": "blocked", "reason": reason, "hint": _GATE_HINTS[reason]} if reason else {"status": "open"}
+        try:
+            # Read-only search: a preview never creates or updates events.
+            state = _load_state()
+            existing, truncated = _existing_for_plan(calendar_id, plan, state)
+            preview["remote_search_truncated"] = truncated
+            actions = classify_plan(plan, existing, state)
+        except MoodleError as exc:
+            preview["remote_comparison"] = {"status": "unavailable", "error": exc.code}
+            return preview
+        by_key = {ev["sync_key"]: action for action, ev in actions}
+        for event in preview["events"]:
+            event["action"] = by_key[event["sync_key"]]
+        preview["remote_comparison"] = {"status": "ok", **{
+            f"would_{name}": sum(1 for action, _ in actions if action == name) for name in ("create", "update", "skip")}}
+        return preview
 
-    existing = _fetch_existing_mmu_events(calendar_id)
+    _gate_or_raise(snapshot, pin)
     state = _load_state()
+    existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
     created, updated, skipped = [], [], []
-
-    for ev in plan:
-        key = ev["sync_key"]
-        remote = existing.get(key)
-        local = state.get(key)
-        if remote is not None:
-            remote_id = remote["id"]
-            if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
-                skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
-                continue
-            update_args = [
-                "mutate", "update", remote_id,
-                "--cal", calendar_id,
-                "--summary", ev["summary"],
-                "--start", ev["start"],
-                "--end", ev["end"],
-                "--description", ev["description"],
-                "--color", ev["color"],
-                "--send-updates", "none",
-            ]
-            if ev.get("location"):
-                update_args.extend(["--location", ev["location"]])
-            _run_gcal(update_args)
-            state[key] = {
-                "event_id": remote_id,
-                "fingerprint": ev["fingerprint"],
-                "summary": ev["summary"],
-                "start": ev["start"],
-                "end": ev["end"],
-                "link": remote.get("htmlLink"),
-                "synced_at": int(time.time()),
-            }
-            updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"], "link": remote.get("htmlLink")})
-        else:
-            create_args = [
-                "mutate", "create",
-                "--cal", calendar_id,
-                "--summary", ev["summary"],
-                "--start", ev["start"],
-                "--end", ev["end"],
-                "--description", ev["description"],
-                "--color", ev["color"],
-                "--send-updates", "none",
-                "--json",
-            ]
-            if ev.get("location"):
-                create_args.extend(["--location", ev["location"]])
-            out = _run_gcal(create_args)
-            event_id = None
-            link = None
-            try:
-                parsed = json.loads(out)
-                event_id = parsed.get("id")
-                link = parsed.get("htmlLink")
-            except (json.JSONDecodeError, AttributeError):
-                for line in out.splitlines():
-                    if line.startswith("ID:"):
-                        event_id = line.split(":", 1)[1].strip()
-                    elif line.startswith("Link:"):
-                        link = line.split(":", 1)[1].strip()
-            state[key] = {
-                "event_id": event_id,
-                "fingerprint": ev["fingerprint"],
-                "summary": ev["summary"],
-                "start": ev["start"],
-                "end": ev["end"],
-                "link": link,
-                "synced_at": int(time.time()),
-            }
-            created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"], "link": link})
-
-    _save_state(state)
+    with _guarded_writes(state, (created, updated, skipped)):
+        for ev in plan:
+            key = ev["sync_key"]
+            remote = existing.get(key)
+            local = state.get(key)
+            if remote is not None:
+                remote_id = remote["id"]
+                if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
+                    skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
+                    continue
+                update_args = [
+                    "mutate", "update", remote_id,
+                    "--cal", calendar_id,
+                    "--summary", ev["summary"],
+                    "--start", ev["start"],
+                    "--end", ev["end"],
+                    "--description", ev["description"],
+                    "--color", ev["color"],
+                    "--send-updates", "none",
+                ]
+                if ev.get("location"):
+                    update_args.extend(["--location", ev["location"]])
+                try:
+                    _run_gcal(update_args)
+                except MoodleError:
+                    if not remote.get("_from_state"):
+                        raise
+                    remote = None  # saved event ID is gone; create it again below
+                if remote is not None:
+                    state[key] = {
+                        "event_id": remote_id,
+                        "fingerprint": ev["fingerprint"],
+                        "summary": ev["summary"],
+                        "start": ev["start"],
+                        "end": ev["end"],
+                        "link": remote.get("htmlLink"),
+                        "synced_at": int(time.time()),
+                    }
+                    updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"], "link": remote.get("htmlLink")})
+            if remote is None:
+                create_args = [
+                    "mutate", "create",
+                    "--cal", calendar_id,
+                    "--summary", ev["summary"],
+                    "--start", ev["start"],
+                    "--end", ev["end"],
+                    "--description", ev["description"],
+                    "--color", ev["color"],
+                    "--send-updates", "none",
+                    "--json",
+                ]
+                if ev.get("location"):
+                    create_args.extend(["--location", ev["location"]])
+                out = _run_gcal(create_args)
+                event_id = None
+                link = None
+                try:
+                    parsed = json.loads(out)
+                    event_id = parsed.get("id")
+                    link = parsed.get("htmlLink")
+                except (json.JSONDecodeError, AttributeError):
+                    for line in out.splitlines():
+                        if line.startswith("ID:"):
+                            event_id = line.split(":", 1)[1].strip()
+                        elif line.startswith("Link:"):
+                            link = line.split(":", 1)[1].strip()
+                state[key] = {
+                    "event_id": event_id,
+                    "fingerprint": ev["fingerprint"],
+                    "summary": ev["summary"],
+                    "start": ev["start"],
+                    "end": ev["end"],
+                    "link": link,
+                    "synced_at": int(time.time()),
+                }
+                created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"], "link": link})
     return {
         "status": "ok",
         "calendar_id": calendar_id,
         "week1_monday": parsed_notices["week1_monday"],
         "deadlines_found": len(items),
         "notices_found": len(notices),
+        "undated_count": len(undated),
         "created_count": len(created),
         "updated_count": len(updated),
         "skipped_count": len(skipped),
+        "remote_search_truncated": search_truncated,
         "created": created,
         "updated": updated,
         "skipped": skipped,
@@ -827,9 +1037,14 @@ def main():
             )
         else:
             res = weekly_digest(days=args.days)
-        print(json.dumps(res, ensure_ascii=False))
-    except MoodleError as exc:
-        print(json.dumps({"status": "unavailable", "error": exc.code, "message": exc.message}, ensure_ascii=False))
+        emit(res)
+        if res.get("status") not in {"ok", "dry_run"}:
+            raise SystemExit(1)
+    except CalendarSyncStopped as exc:
+        emit(exc.payload)
+        raise SystemExit(1) from None
+    except (MoodleError, OSError, ValueError) as exc:
+        emit(failure(exc, step=f"calendar-{args.action}"))
         raise SystemExit(1) from None
 
 
