@@ -392,6 +392,41 @@ def _parse_clic_time(text):
     return (h, mi) if (0 <= h <= 23 and 0 <= mi <= 59) else None
 
 
+def configured_term_end_date():
+    """Term end from config (teaching_end_date, else 14 weeks after week1_monday), or None."""
+    cfg = load_calendar_config()
+    if isinstance(cfg.get("teaching_end_date"), str):
+        try:
+            return date.fromisoformat(cfg["teaching_end_date"].strip())
+        except ValueError:
+            pass
+    if isinstance(cfg.get("week1_monday"), str):
+        try:
+            return date.fromisoformat(cfg["week1_monday"].strip()) + timedelta(days=14 * 7 - 1)
+        except ValueError:
+            pass
+    return None
+
+
+def default_term_end_date(anchor):
+    return anchor + timedelta(days=97)
+
+
+_TIMETABLE_META_KEY = "_timetable_meta"
+
+
+def _saved_term_end_date(state, today):
+    """A guessed term end saved by an earlier run, so the series does not slide every day."""
+    meta = state.get(_TIMETABLE_META_KEY)
+    if not isinstance(meta, dict) or not isinstance(meta.get("term_end_date"), str):
+        return None
+    try:
+        saved = date.fromisoformat(meta["term_end_date"])
+    except ValueError:
+        return None
+    return saved if saved >= today else None
+
+
 def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_end_date=None, duration_minutes=120, term_code=None):
     """Build weekly recurring Google Calendar events from a cached CLIC class schedule."""
     schedule = (clic_data or {}).get("class_schedule") or {}
@@ -406,20 +441,7 @@ def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_e
 
     anchor = start_date if isinstance(start_date, date) else datetime.now(MYT).date()
     if term_end_date is None:
-        cfg = load_calendar_config()
-        if isinstance(cfg.get("teaching_end_date"), str):
-            try:
-                term_end_date = date.fromisoformat(cfg["teaching_end_date"].strip())
-            except ValueError:
-                term_end_date = None
-        if term_end_date is None and isinstance(cfg.get("week1_monday"), str):
-            try:
-                wk1 = date.fromisoformat(cfg["week1_monday"].strip())
-                term_end_date = wk1 + timedelta(days=14 * 7 - 1)
-            except ValueError:
-                term_end_date = None
-        if term_end_date is None:
-            term_end_date = anchor + timedelta(days=97)
+        term_end_date = configured_term_end_date() or default_term_end_date(anchor)
 
     until_utc = f"{term_end_date.strftime('%Y%m%d')}T155959Z"
     rrule = f"RRULE:FREQ=WEEKLY;UNTIL={until_utc}"
@@ -481,8 +503,19 @@ def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_e
     return planned
 
 
-def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, duration_minutes=120, term_end_date=None, now=None):
-    """Idempotently sync enrolled weekly CLIC classes to Google Calendar as recurring events."""
+_TIMETABLE_REVIEW_HINT = (
+    "The planned class series differs from the one already in Google Calendar (or was saved by an older version). "
+    "Nothing was written. Check the series in Google Calendar and fix it by hand if the schedule really changed, "
+    "then run: .\\mmu.cmd calendar-sync -AcceptTimetable"
+)
+
+
+def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, duration_minutes=120, term_end_date=None,
+                                      now=None, accept_current=False):
+    """Idempotently sync enrolled weekly CLIC classes to Google Calendar as recurring events.
+
+    accept_current: write nothing to Google Calendar; record the series that already exist there as the
+    current state, so a run blocked by timetable_update_requires_review can continue."""
     _require_local_opt_in()
     now = int(time.time()) if now is None else now
     pin = load_pin()
@@ -497,6 +530,15 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
         if c_code:
             courses_map[c_code] = course_title(c.get("name", ""))
     start_dt = datetime.fromtimestamp(now, tz=MYT).date()
+    state = _load_state()
+    guessed_term_end = None
+    if term_end_date is None and configured_term_end_date() is None:
+        # No week 1 or teaching end configured: reuse the first guess so UNTIL does not move every day.
+        term_end_date = _saved_term_end_date(state, start_dt)
+        if term_end_date is None:
+            term_end_date = guessed_term_end = default_term_end_date(start_dt)
+    if term_end_date is None:
+        term_end_date = configured_term_end_date()
     plan = build_timetable_plan(
         clic,
         courses_map=courses_map,
@@ -509,52 +551,86 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
             "status": "dry_run",
             "calendar_id": calendar_id,
             "planned_classes": len(plan),
+            "term_end_date": term_end_date.isoformat() if term_end_date else None,
             "events": [{k: ev[k] for k in ("sync_key", "summary", "start", "end", "rrule", "location", "color")} for ev in plan],
         }
 
-    _gate_or_raise(snapshot, pin)
-    state = _load_state()
+    def remember_term_end():
+        if guessed_term_end is not None:
+            state[_TIMETABLE_META_KEY] = {"term_end_date": guessed_term_end.isoformat(), "saved_at": int(time.time())}
+
     existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
+    if accept_current:
+        accepted, missing = [], []
+        for ev in plan:
+            remote = existing.get(ev["sync_key"])
+            if remote is None:
+                missing.append({"sync_key": ev["sync_key"], "summary": ev["summary"]})
+                continue
+            state[ev["sync_key"]] = {"event_id": remote["id"], "fingerprint": ev["fingerprint"], "summary": ev["summary"],
+                                     "synced_at": int(time.time()), "accepted": True}
+            accepted.append({"sync_key": ev["sync_key"], "event_id": remote["id"], "summary": ev["summary"]})
+        remember_term_end()
+        _save_state(state)
+        return {
+            "status": "ok",
+            "calendar_id": calendar_id,
+            "writes_performed": 0,
+            "accepted_count": len(accepted),
+            "not_in_calendar_count": len(missing),
+            "accepted": accepted,
+            "not_in_calendar": missing,
+            "next_step": "Run .\\mmu.cmd calendar-sync -Timetable to create the classes not in the calendar yet." if missing else None,
+        }
+
+    _gate_or_raise(snapshot, pin)
+    needs_review = []
+    for ev in plan:
+        remote = existing.get(ev["sync_key"])
+        local = state.get(ev["sync_key"])
+        if remote is not None and not (local and local.get("event_id") == remote["id"]
+                                       and local.get("fingerprint") == ev["fingerprint"]):
+            needs_review.append({"sync_key": ev["sync_key"], "summary": ev.get("summary")})
+    if needs_review:
+        # Checked before any write: a recurring series is never half-updated.
+        raise CalendarWriteBlocked({"status": "blocked", "error": "timetable_update_requires_review",
+                                    "reason": "timetable_update_requires_review", "writes_performed": 0,
+                                    "review_required": needs_review, "hint": _TIMETABLE_REVIEW_HINT})
     created, updated, skipped = [], [], []
     with _guarded_writes(state, (created, updated, skipped)):
+        remember_term_end()
         for ev in plan:
             key = ev["sync_key"]
             remote = existing.get(key)
-            local = state.get(key)
             if remote is not None:
-                remote_id = remote["id"]
-                if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
-                    skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
-                    continue
-                raise MoodleError("timetable_update_requires_review", "Existing recurring events require manual review before their schedule can change.")
-            if remote is None:
-                out = _run_gcal([
-                    "mutate", "recurring",
-                    "--cal", calendar_id,
-                    "--summary", ev["summary"],
-                    "--start", ev["start"],
-                    "--end", ev["end"],
-                    "--rrule", ev["rrule"],
-                    "--description", ev["description"],
-                    "--send-updates", "none",
-                    "--json",
-                ])
-                event_id = None
-                try:
-                    event_id = json.loads(out).get("id")
-                except (json.JSONDecodeError, AttributeError):
-                    for line in out.splitlines():
-                        if "ID:" in line:
-                            event_id = line.split("ID:", 1)[1].strip().rstrip(")")
-                if not event_id:
-                    raise MoodleError("gcalendar_invalid_response", "Created event ID was not returned; check the calendar before retrying.")
-                if event_id:
-                    patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
-                    if ev.get("location"):
-                        patch_args.extend(["--location", ev["location"]])
-                    _run_gcal(patch_args)
-                state[key] = {"event_id": event_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
-                created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"]})
+                skipped.append({"sync_key": key, "event_id": remote["id"], "summary": ev["summary"]})
+                continue
+            out = _run_gcal([
+                "mutate", "recurring",
+                "--cal", calendar_id,
+                "--summary", ev["summary"],
+                "--start", ev["start"],
+                "--end", ev["end"],
+                "--rrule", ev["rrule"],
+                "--description", ev["description"],
+                "--send-updates", "none",
+                "--json",
+            ])
+            event_id = None
+            try:
+                event_id = json.loads(out).get("id")
+            except (json.JSONDecodeError, AttributeError):
+                for line in out.splitlines():
+                    if "ID:" in line:
+                        event_id = line.split("ID:", 1)[1].strip().rstrip(")")
+            if not event_id:
+                raise MoodleError("gcalendar_invalid_response", "Created event ID was not returned; check the calendar before retrying.")
+            patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
+            if ev.get("location"):
+                patch_args.extend(["--location", ev["location"]])
+            _run_gcal(patch_args)
+            state[key] = {"event_id": event_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
+            created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"]})
     return {
         "status": "ok",
         "calendar_id": calendar_id,
@@ -632,10 +708,21 @@ def _fetch_existing_mmu_events(calendar_id="primary"):
         m = _SYNC_KEY_RE.search(desc)
         if m:
             key = m.group(1).strip()
+            if key.startswith("class:"):
+                # Weekly classes come back as one row per occurrence; they all belong to one series.
+                row = _as_series_row(row)
             if key in existing and existing[key]["id"] != row["id"]:
                 raise MoodleError("gcalendar_duplicate_key", "Multiple remote events share an MMU sync key.")
             existing[key] = row
     return existing
+
+
+def _as_series_row(row):
+    """Map an occurrence of a recurring event to its series (the id the timetable sync saved)."""
+    series_id = row.get("recurringEventId")
+    if isinstance(series_id, str) and series_id and series_id != row["id"]:
+        return {**row, "id": series_id, "occurrence_id": row["id"]}
+    return row
 
 
 class CalendarSyncStopped(Exception):
@@ -1025,7 +1112,11 @@ def main():
     parser.add_argument("--days", type=int, default=14)
     parser.add_argument("--duration-minutes", type=int, default=120)
     parser.add_argument("--term-end-date", default=None)
+    parser.add_argument("--accept-current", action="store_true",
+                        help="timetable only: record the class series already in Google Calendar as current; writes nothing to the calendar")
     args = parser.parse_args()
+    if args.accept_current and (args.action != "timetable" or args.dry_run):
+        parser.error("--accept-current applies only to timetable, without --dry-run")
     try:
         if args.action == "sync":
             res = sync_to_google_calendar(calendar_id=args.calendar_id, dry_run=args.dry_run)
@@ -1036,6 +1127,7 @@ def main():
                 dry_run=args.dry_run,
                 duration_minutes=args.duration_minutes,
                 term_end_date=end_d,
+                accept_current=args.accept_current,
             )
         else:
             res = weekly_digest(days=args.days)
