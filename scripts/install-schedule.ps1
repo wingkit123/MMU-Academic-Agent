@@ -26,7 +26,7 @@ if ($Uninstall) {
 if ($RunNow) {
   $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
   if (-not $task) {
-    Write-Json @{ status = 'not_found'; task_name = $TaskName; hint = 'Install it first: .\scripts\install-schedule.ps1' }
+    Write-Json @{ status = 'not_found'; task_name = $TaskName; hint = 'Install it first: .\mmu.cmd schedule' }
     exit 1
   }
   if ([string]$task.State -in @('Running', 'Queued')) {
@@ -114,8 +114,11 @@ $action = New-ScheduledTaskAction `
   -Argument $taskArgs `
   -WorkingDirectory (Split-Path $PSScriptRoot -Parent)
 
-# Weekly on Sunday, Wednesday, Friday at 21:00 local time (MYT)
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday, Wednesday, Friday -At 21:00
+# Every day at 09:00 and 21:00 local time (MYT)
+$trigger = @(
+  (New-ScheduledTaskTrigger -Daily -At 09:00),
+  (New-ScheduledTaskTrigger -Daily -At 21:00)
+)
 
 $settings = New-ScheduledTaskSettingsSet `
   -StartWhenAvailable `
@@ -132,18 +135,18 @@ Register-ScheduledTask `
   -Trigger $trigger `
   -Settings $settings `
   -Principal $principal `
-  -Description 'MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (Wed/Fri/Sun 21:00, catches up if the PC was off).' `
+  -Description 'MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (daily 09:00 and 21:00, catches up if the PC was off).' `
   -Force | Out-Null
 
 $info = Get-ScheduledTaskInfo -TaskName $TaskName
 Write-Json @{
   status = 'registered'
   task_name = $TaskName
-  schedule = 'Wed/Fri/Sun 21:00 local time (StartWhenAvailable)'
+  schedule = 'Daily 09:00 and 21:00 local time (StartWhenAvailable)'
   include_outlook = [bool]$IncludeOutlook
   skip_calendar = [bool]$SkipCalendar
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
   shell = $pwshPath
   script = $syncScript
-  next_step = 'Verify it once: .\scripts\install-schedule.ps1 -RunNow'
+  next_step = 'Verify it once: .\mmu.cmd schedule -RunNow'
 }

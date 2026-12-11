@@ -308,9 +308,11 @@ def test_changed_timetable_series_is_not_reported_as_updated(monkeypatch):
     monkeypatch.setattr(calendar_sync, "_save_state", lambda state: None)
     writes = []
     monkeypatch.setattr(calendar_sync, "_run_gcal", lambda args: writes.append(args))
-    with pytest.raises(calendar_sync.CalendarWriteIncomplete) as error:
+    with pytest.raises(calendar_sync.CalendarWriteBlocked) as error:
         calendar_sync.sync_timetable_to_google_calendar(now=1780000000)
     assert error.value.payload["error"] == "timetable_update_requires_review"
+    assert error.value.payload["writes_performed"] == 0
+    assert "-AcceptTimetable" in error.value.payload["hint"]
     assert not writes
 
 

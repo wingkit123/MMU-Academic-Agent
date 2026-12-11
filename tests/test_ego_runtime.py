@@ -34,10 +34,15 @@ def test_timeout_requires_recovery(monkeypatch, tmp_path):
 
 def test_rate_limit_shared_between_processes(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    code = "from mmu_agent.ego_runtime import browser_lock,rate_limit_wait; from time import monotonic\nwith browser_lock():\n rate_limit_wait(.6); print(monotonic())"
-    first = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
-    second = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
-    assert float(second.stdout) - float(first.stdout) >= 0.59
+    # Compare the request timestamps the processes record, not when each one printed: the gap between
+    # writing and printing plus the ~16 ms Windows timer made the old 0.59 s bound flaky.
+    code = "from mmu_agent.ego_runtime import browser_lock,rate_limit_wait\nwith browser_lock():\n rate_limit_wait(.6)"
+    stamp = tmp_path / "MMU-Academic-Agent" / "runtime" / "last-request"
+    subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
+    first = float(stamp.read_text(encoding="ascii"))
+    subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
+    second = float(stamp.read_text(encoding="ascii"))
+    assert second - first >= 0.6 - 0.05
 
 
 def test_unexpected_process_death_leaves_recovery_gate(monkeypatch, tmp_path):
