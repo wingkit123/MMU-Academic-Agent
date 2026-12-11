@@ -252,7 +252,7 @@ cd D:\path\to\MMU-Academic-Agent    # the folder you cloned into
 ```powershell
 .\mmu.cmd syllabus-import -PdfPath "<teaching plan>.pdf" -CourseCode MESF6223 -Preview
 .\mmu.cmd set-week1 -Week1Monday 2026-11-09
-.\scripts\install-schedule.ps1 -RunNow
+.\mmu.cmd schedule -RunNow   # daily 09:00 and 21:00 background sync, tested once now
 ```
 
 **Exit codes and output.** Every sync command prints one line of ASCII-only JSON (non-English text is `\u`-escaped, so it parses the same in PowerShell 5.1, PowerShell 7, redirected output and Task Scheduler) and exits `0` on success, `1` on any failure. Failures carry a stable `error` code and the `step` that failed.

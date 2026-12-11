@@ -191,3 +191,27 @@ def test_calendar_guide_documents_gcalendar_preview_gate_and_syllabus():
     assert sync.startswith(b"\xef\xbb\xbf")  # Chinese toast text needs a BOM for Windows PowerShell 5.1
     for step in (b"'refresh'", b"'deep-sync'", b"'calendar-write'", b"'state-save'", b"run_id"):
         assert step in sync
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+def test_help_menu_is_short_and_lists_everything_only_with_all():
+    agent = str(ROOT / "scripts/agent.ps1")
+    base = [shutil.which("powershell.exe"), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", agent]
+    for args in ([], ["help"]):
+        result = subprocess.run(base + args, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+        assert "calendar-sync -Preview" in result.stdout and "schedule -RunNow" in result.stdout
+        assert "probe-other-attachment" not in result.stdout
+        assert "ValidateSet" not in result.stdout + result.stderr
+    full = subprocess.run(base + ["help", "-All"], capture_output=True, text=True, timeout=30)
+    assert full.returncode == 0 and "probe-other-attachment" in full.stdout
+    unknown = subprocess.run(base + ["no-such-command"], capture_output=True, text=True, timeout=30)
+    assert unknown.returncode == 2 and "mmu.cmd help" in unknown.stderr
+
+
+def test_user_facing_schedule_hints_use_the_bypass_wrapper():
+    # A plain .\scripts\install-schedule.ps1 is blocked by the default Restricted execution policy.
+    for rel in ("README.md", "docs/CALENDAR.md", "mmu_agent/doctor.py", "scripts/install-schedule.ps1"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert ".\\scripts\\install-schedule.ps1" not in text.replace("\\\\", "\\"), rel
+    assert "mmu.cmd schedule" in (ROOT / "mmu_agent/doctor.py").read_text(encoding="utf-8")

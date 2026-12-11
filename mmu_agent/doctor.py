@@ -225,9 +225,9 @@ def check_schedule():
         return _check("schedule", INFO, "Could not query Task Scheduler")
     if proc.returncode != 0:
         return _check("schedule", INFO, "Background sync is not scheduled (optional)",
-                      "Install: .\\scripts\\install-schedule.ps1, then verify: .\\scripts\\install-schedule.ps1 -RunNow")
+                      "Install and test it once: .\\mmu.cmd schedule -RunNow (runs daily at 09:00 and 21:00)")
     return _check("schedule", INFO, "Background sync task is installed",
-                  "Verify a run any time: .\\scripts\\install-schedule.ps1 -RunNow")
+                  "Verify a run any time: .\\mmu.cmd schedule -RunNow")
 
 
 def run(cdp_url="http://127.0.0.1:9224"):

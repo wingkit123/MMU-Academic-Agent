@@ -19,7 +19,9 @@ class MockBackend:
             "core_course_get_contents": [],
         }
         if function == "core_webservice_get_site_info":
-            raise MoodleError("real_data_disabled", "Mock backend is active; real Moodle access is disabled.")
+            return {"synthetic": True, "sitename": "Synthetic mock data"}
+        if function == "core_calendar_get_action_events_by_timesort":
+            return {"events": self._synthetic_action_events(p), "firstid": 0, "lastid": 0}
         if function not in responses:
             raise MoodleError("unsupported", "This function is not available in mock mode.")
         result = deepcopy(responses[function])
@@ -27,6 +29,23 @@ class MockBackend:
             result["courses"] = []
             result["nextoffset"] = p["offset"]
         return result
+
+    @staticmethod
+    def _synthetic_action_events(p):
+        """Two sample deadlines relative to today, so get_upcoming_tasks shows something in mock mode."""
+        import time
+        day = 86400
+        now = int(time.time()) // 3600 * 3600
+        rows = [
+            {"id": 9001, "name": "Synthetic assignment (mock data)", "modulename": "assign", "timesort": now + 3 * day},
+            {"id": 9002, "name": "Synthetic quiz (mock data)", "modulename": "quiz", "timesort": now + 10 * day},
+        ]
+        start, end = p.get("timesortfrom", 0), p.get("timesortto")
+        events = [{**row, "timestart": row["timesort"], "synthetic": True,
+                   "course": {"id": 101, "fullname": "Synthetic example course"}}
+                  for row in rows
+                  if row["timesort"] >= start and (not end or row["timesort"] <= end) and row["id"] > p.get("aftereventid", 0)]
+        return events[:p.get("limitnum", 25)]
 
     def academic_records(self, kind, *, last_observed_at=None, assignment_id=None):
         from .academic_changes import CATEGORIES, calendar_records, change_continuity, change_records, compare

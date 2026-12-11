@@ -1,6 +1,5 @@
 param(
-  [Parameter(Mandatory=$true)]
-  [ValidateSet('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account')]
+  [Parameter(Position=0)]
   [string]$Action,
   [ValidateRange(1024,65535)]
   [int]$Port = 8765,
@@ -50,9 +49,67 @@ param(
   [ValidatePattern('^[A-Za-z]{2,5}[0-9]{3,5}[A-Za-z]?$')]
   [string]$CourseCode,
   [ValidatePattern('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
-  [string]$Week1Monday
+  [string]$Week1Monday,
+  [switch]$All,
+  [switch]$RunNow,
+  [switch]$Uninstall,
+  [switch]$Timetable,
+  [switch]$AcceptTimetable
 )
 $ErrorActionPreference = 'Stop'
+$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
+function Show-MmuHelp([switch]$ListAll) {
+  $lines = @(
+    'MMU Academic Agent - run from this folder in a normal PowerShell window:',
+    '',
+    '  .\mmu.cmd setup                    First-time setup: browser, eBwise sign-in, account check',
+    '  .\mmu.cmd doctor                   Check everything and show the next step',
+    '  .\mmu.cmd start-browser            Open the dedicated Chrome/Edge window',
+    '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
+    '  .\mmu.cmd calendar-sync -Preview   Show what would be written to Google Calendar (no writes)',
+    '  .\mmu.cmd calendar-sync            Write deadlines to Google Calendar',
+    '  .\mmu.cmd export-ics               Save an .ics file for Google/Apple/Outlook calendar',
+    '  .\mmu.cmd schedule -RunNow         Install the daily 09:00/21:00 background sync and test it once',
+    '',
+    'All commands: .\mmu.cmd help -All     Calendar details: docs\CALENDAR.md'
+  )
+  $lines | ForEach-Object { Write-Output $_ }
+  if ($ListAll) {
+    Write-Output ''
+    Write-Output 'All commands (most are for troubleshooting or used by the AI assistant):'
+    $script:knownActions | Where-Object { $_ -ne 'help' } | Sort-Object | ForEach-Object { Write-Output "  $_" }
+  }
+}
+if (-not $Action -or $Action -eq 'help') {
+  Show-MmuHelp -ListAll:$All
+  exit 0
+}
+if ($Action -notin $knownActions) {
+  [Console]::Error.WriteLine("Unknown command '$Action'. Run .\mmu.cmd help to see the commands.")
+  exit 2
+}
+if ($All) { throw 'Use -All only with help.' }
+if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow and -Uninstall only with schedule.' }
+if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
+if (($Timetable -or $AcceptTimetable) -and $Action -ne 'calendar-sync') { throw 'Use -Timetable and -AcceptTimetable only with calendar-sync.' }
+if ($AcceptTimetable -and $Preview) { throw '-AcceptTimetable writes nothing to Google Calendar; run it without -Preview.' }
+if ($Action -eq 'schedule') {
+  # Wraps install-schedule.ps1 with -ExecutionPolicy Bypass: the default Restricted policy blocks running it directly.
+  $installer = Join-Path $PSScriptRoot 'install-schedule.ps1'
+  $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+  $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
+  if ($Uninstall) {
+    & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
+    exit $LASTEXITCODE
+  }
+  $installArgs = @()
+  if ($IncludeOutlook) { $installArgs += '-IncludeOutlook' }
+  # Registering is idempotent and keeps the options of an existing task, so -RunNow also installs or updates it first.
+  & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
+  if ($LASTEXITCODE -ne 0 -or -not $RunNow) { exit $LASTEXITCODE }
+  & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -RunNow
+  exit $LASTEXITCODE
+}
 if ($Action -in 'start-browser','browser-status') {
   $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
   $launchArgs = @('-Port', $CdpPort)
@@ -99,7 +156,7 @@ if ($Action -eq 'syllabus-import' -and (-not $PdfPath -or -not $CourseCode)) { t
 if ($Action -eq 'syllabus-remove' -and -not $CourseCode) { throw 'syllabus-remove needs -CourseCode.' }
 if (($Action -eq 'set-week1') -ne [bool]$Week1Monday) { throw 'Use -Week1Monday YYYY-MM-DD with set-week1.' }
 if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
-if ($IncludeOutlook -and $Action -ne 'start-browser') { throw 'Use -IncludeOutlook only with start-browser.' }
+if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
 if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
@@ -205,7 +262,13 @@ switch ($Action) {
   'deep-sync' { $backend = 'ego'; $command = @('-m', 'mmu_agent.deep_sync'); if ($CourseId) { $command += '--course-id', $CourseId } }
   'clic-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.clic_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'outlook-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.outlook_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
-  'calendar-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'sync'); if ($Preview) { $command += '--dry-run' } }
+  'calendar-sync' {
+    $backend = 'snapshot'
+    $calendarAction = if ($Timetable -or $AcceptTimetable) { 'timetable' } else { 'sync' }
+    $command = @('-m', 'mmu_agent.calendar_sync', $calendarAction)
+    if ($Preview) { $command += '--dry-run' }
+    if ($AcceptTimetable) { $command += '--accept-current' }
+  }
   'syllabus-import' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'import', '--pdf', (Resolve-Path -LiteralPath $PdfPath).Path, '--course', $CourseCode.ToUpperInvariant()); if ($Preview) { $command += '--dry-run' } }
   'syllabus-list' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'list') }
   'syllabus-remove' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'remove', '--course', $CourseCode.ToUpperInvariant()) }
