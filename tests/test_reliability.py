@@ -284,11 +284,88 @@ def test_duplicate_remote_sync_keys_fail_closed(monkeypatch):
     assert error.value.code == "gcalendar_duplicate_key"
 
 
-@pytest.mark.parametrize("payload", ['x\" & whoami', 'x|whoami', 'x^y', 'x!y', 'x>file'])
-def test_windows_command_shim_rejects_shell_metacharacters(payload):
-    with pytest.raises(calendar_sync.MoodleError) as error:
-        calendar_sync._sanitize_for_cmd_shim(["--summary", payload])
-    assert error.value.code == "gcalendar_unsafe_argument"
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ('x" & whoami', "x＂ ＆ whoami"),
+        ("x|whoami", "x｜whoami"),
+        ("x^y", "x＾y"),
+        ("x!y", "x！y"),
+        ("x>file", "x＞file"),
+        ("x<file", "x＜file"),
+    ],
+)
+def test_windows_command_shim_softens_shell_metacharacters(payload, expected):
+    assert calendar_sync._sanitize_for_cmd_shim(["--summary", payload]) == ["--summary", expected]
+
+
+def test_find_gcalendar_resolves_exe_from_plugin_cmd(monkeypatch, tmp_path):
+    app_data = tmp_path / "app"
+    exe = app_data / "plugin_data" / "gcalendar" / "bin" / "gcalendar-123.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    plugin_cmd = tmp_path / "gcalendar.cmd"
+    plugin_cmd.write_text('@echo off\nset "CLI_VERSION=123"\n', encoding="utf-8")
+
+    monkeypatch.setenv("ANTIGRAVITY_APP_DATA_DIR", str(app_data))
+    monkeypatch.setattr(calendar_sync.shutil, "which", lambda name: str(plugin_cmd))
+    assert calendar_sync._find_gcalendar() == [str(exe)]
+
+
+def test_find_gcalendar_resolves_exe_through_wrapper_cmd(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    exe = home / ".gemini" / "antigravity" / "plugin_data" / "gcalendar" / "bin" / "gcalendar-456.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    plugin_cmd = tmp_path / "plugin" / "gcalendar.cmd"
+    plugin_cmd.parent.mkdir(parents=True)
+    plugin_cmd.write_text('@echo off\nset "CLI_VERSION=456"\n', encoding="utf-8")
+    wrapper_cmd = tmp_path / "wrapper" / "gcalendar.cmd"
+    wrapper_cmd.parent.mkdir(parents=True)
+    wrapper_cmd.write_text(f'@echo off\ncall "{plugin_cmd}" %*\n', encoding="utf-8")
+
+    monkeypatch.delenv("ANTIGRAVITY_APP_DATA_DIR", raising=False)
+    monkeypatch.setattr(calendar_sync.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(calendar_sync.shutil, "which", lambda name: str(wrapper_cmd))
+    assert calendar_sync._find_gcalendar() == [str(exe)]
+
+
+def test_run_gcal_passes_metacharacters_verbatim_for_resolved_exe(monkeypatch, tmp_path):
+    app_data = tmp_path / "app"
+    exe = app_data / "plugin_data" / "gcalendar" / "bin" / "gcalendar-123.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    plugin_cmd = tmp_path / "gcalendar.cmd"
+    plugin_cmd.write_text('@echo off\nset "CLI_VERSION=123"\n', encoding="utf-8")
+
+    monkeypatch.setenv("ANTIGRAVITY_APP_DATA_DIR", str(app_data))
+    monkeypatch.setattr(calendar_sync.shutil, "which", lambda name: str(plugin_cmd))
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        return type("Proc", (), {"returncode": 0, "stdout": "[]", "stderr": ""})()
+
+    monkeypatch.setattr(calendar_sync.subprocess, "run", fake_run)
+    calendar_sync._run_gcal(["mutate", "create", "--summary", "Research & Ethics!"])
+    assert captured["cmd"] == [str(exe), "mutate", "create", "--summary", "Research & Ethics!"]
+
+
+def test_run_gcal_falls_back_to_sanitized_cmd_when_exe_missing(monkeypatch, tmp_path):
+    plugin_cmd = tmp_path / "gcalendar.cmd"
+    plugin_cmd.write_text('@echo off\nset "CLI_VERSION=999"\n', encoding="utf-8")
+
+    monkeypatch.setenv("ANTIGRAVITY_APP_DATA_DIR", str(tmp_path / "missing_app"))
+    monkeypatch.setattr(calendar_sync.shutil, "which", lambda name: str(plugin_cmd))
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        return type("Proc", (), {"returncode": 0, "stdout": "[]", "stderr": ""})()
+
+    monkeypatch.setattr(calendar_sync.subprocess, "run", fake_run)
+    calendar_sync._run_gcal(["mutate", "create", "--summary", "Research & Ethics!"])
+    assert captured["cmd"] == [str(plugin_cmd), "mutate", "create", "--summary", "Research ＆ Ethics！"]
 
 
 def test_unrelated_assessment_does_not_match_on_generic_word_or_number():

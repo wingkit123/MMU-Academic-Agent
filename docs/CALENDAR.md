@@ -12,7 +12,7 @@ Run every command below from a **normal PowerShell window** in the repo folder (
 
 ## 1. Install and sign in to `gcalendar` (only for `calendar-sync`)
 
-`gcalendar` is a separate command-line tool, the Google Calendar plugin used with Gemini CLI. This project does not ship or install it. `calendar-sync` looks for it in two places:
+`gcalendar` is a separate command-line tool from Antigravity's `gcalendar` plugin (installed via the Agent Marketplace). This project does not ship or install it. `calendar-sync` looks for it in two places:
 
 1. `gcalendar` on `PATH`
 2. `%USERPROFILE%\.gemini\config\plugins\gcalendar\skills\gcalendar\scripts\gcalendar.cmd`
@@ -84,7 +84,7 @@ Every event description ends with `[MMU-SYNC-KEY: ...]`. On each run the agent s
 - **Unreadable search output:** the run stops with `gcalendar_invalid_response` instead of assuming "no events" and creating duplicates.
 - **Recurring timetable changes:** existing series are not automatically changed when the proposed schedule differs, because the CLI update path does not verify recurrence changes. The run writes nothing and stops with `timetable_update_requires_review`, listing the affected classes. Check those series in Google Calendar (fix them by hand if your timetable really changed), then run `.\mmu.cmd calendar-sync -AcceptTimetable`: it records the series already in your calendar as current and writes nothing to Google Calendar. This also clears the one-time stop after upgrading from an older version or after `set-language`.
 - **Term end date:** set Week 1 (`.\mmu.cmd set-week1`) so class series end 14 weeks later. Without it, the first run guesses an end date (97 days ahead) and saves it, so later runs reuse the same date instead of moving it every day.
-- **Windows command shims:** if a calendar field contains shell metacharacters (`& | < > ^ " !`), sync stops with `gcalendar_unsafe_argument` rather than passing potentially unsafe text to a `.cmd`/`.bat` launcher. Known issue: an announcement titled like "Quiz 1 Reminder!" or "Research Methods & Ethics" currently stops the whole run; a fix is planned.
+- **Windows command shims:** when `gcalendar` resolves to a Windows `.cmd` launcher, `calendar-sync` resolves and invokes the underlying `gcalendar-*.exe` binary directly so titles containing `& | < > ^ " !` are passed verbatim without `cmd.exe` interpretation. If the binary cannot be resolved and a `.cmd`/`.bat` shim must be called, those characters (along with `( ) %`) are replaced with fullwidth equivalents instead of stopping the sync.
 - **Ambiguous assessment notices:** when multiple notices cannot be matched safely, preview reports `review_required` and live sync is blocked until the announcements and existing calendar are reviewed. This includes repeated unnumbered assessments and multiple follow-ups that could refer to separate events.
   There is no manual override for an unresolved match; use the preview and maintain the affected calendar entries manually until the source data can be disambiguated.
 

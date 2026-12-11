@@ -255,7 +255,7 @@ cd D:\path\to\MMU-Academic-Agent    # the folder you cloned into
 .\mmu.cmd export-ics -Preview
 .\mmu.cmd export-ics
 
-# 6) [Optional] Direct Google Calendar push (requires optional `gcalendar` CLI;
+# 6) [Optional] Direct Google Calendar push (requires optional Antigravity `gcalendar` plugin via Agent Marketplace;
 #    skipping this does not affect eBwise, CLIC, .ics export, or MCP tools)
 .\mmu.cmd calendar-sync -Preview   # read-only: shows would_create / would_update / would_skip
 .\mmu.cmd calendar-sync
