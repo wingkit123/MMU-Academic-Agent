@@ -16,6 +16,14 @@ $logPath = Join-Path $runtimeDir 'scheduled-sync.log'
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
+# Notification language follows the calendar setting (.\mmu.cmd set-language -Language en|zh); default zh.
+$notifyLang = 'zh'
+try {
+  $calendarConfig = Get-Content -LiteralPath (Join-Path $runtimeDir 'academic-calendar.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($calendarConfig.language -in 'zh','en') { $notifyLang = [string]$calendarConfig.language }
+} catch {}
+function L([string]$Zh, [string]$En) { if ($notifyLang -eq 'en') { $En } else { $Zh } }
+
 function Send-WindowsToast {
   param(
     [Parameter(Mandatory = $true)][string]$Title,
@@ -24,11 +32,13 @@ function Send-WindowsToast {
   try {
     $safeTitle = [System.Security.SecurityElement]::Escape($Title)
     $safeBody = [System.Security.SecurityElement]::Escape($Body)
+    # Clicking the notification opens scheduled-sync.log. Protocol activation needs no registered AppId.
+    $safeLaunch = [System.Security.SecurityElement]::Escape(([Uri]$logPath).AbsoluteUri)
     $toastScript = @"
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-`$xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>$safeTitle</text><text>$safeBody</text></binding></visual></toast>')
+`$xml.LoadXml('<toast activationType="protocol" launch="$safeLaunch"><visual><binding template="ToastGeneric"><text>$safeTitle</text><text>$safeBody</text></binding></visual></toast>')
 `$toast = [Windows.UI.Notifications.ToastNotification]::new(`$xml)
 `$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(`$appId).Show(`$toast)
@@ -75,7 +85,7 @@ function Get-ErrorCode($Result, [string]$Fallback) {
 }
 
 if ($NotifyTest) {
-  Send-WindowsToast -Title 'MMU Academic Agent' -Body 'Windows 后台定时同步通知测试成功。'
+  Send-WindowsToast -Title 'MMU Academic Agent' -Body (L 'Windows 后台定时同步通知测试成功。' 'Background sync notification test succeeded.')
   Write-Output '{"status":"ok","notify_test":true}'
   exit 0
 }
@@ -89,15 +99,15 @@ if ($refresh.exit_code -ne 0) {
   $errCode = Get-ErrorCode $refresh 'refresh_failed'
   Write-SyncLog @{ step = 'refresh'; status = 'error'; error = $errCode }
   if ($errCode -eq 'login_required') {
-    Send-WindowsToast -Title 'MMU eBwise 登录已过期' -Body '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。'
+    Send-WindowsToast -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.')
   } elseif ($errCode -eq 'user_control') {
-    Send-WindowsToast -Title 'MMU 自动同步已暂停' -Body 'Ego Space 当前由你手动占用，用完归还后会自动恢复同步。'
+    Send-WindowsToast -Title (L 'MMU 自动同步已暂停' 'MMU background sync paused') -Body (L 'Ego Space 当前由你手动占用，用完归还后会自动恢复同步。' 'You are using the Ego Space; sync resumes after you hand it back.')
   } elseif ($errCode -eq 'cdp_unavailable') {
-    Send-WindowsToast -Title 'MMU 专用浏览器未启动' -Body '无法连接 Chrome/Edge (127.0.0.1:9224)，请先运行 mmu.cmd start-browser。'
+    Send-WindowsToast -Title (L 'MMU 专用浏览器未启动' 'MMU browser is not running') -Body (L '无法连接 Chrome/Edge (127.0.0.1:9224)。请在 PowerShell 运行：.\mmu.cmd start-browser' 'Cannot reach Chrome/Edge (127.0.0.1:9224). In PowerShell run: .\mmu.cmd start-browser')
   } elseif ($errCode -eq 'app_data_redirected') {
-    Send-WindowsToast -Title 'MMU 同步无法写入本地数据' -Body '应用数据目录被重定向 (WinError 17)。请从普通 PowerShell 或计划任务运行同步。'
+    Send-WindowsToast -Title (L 'MMU 同步无法写入本地数据' 'MMU sync cannot save local data') -Body (L '应用数据目录被重定向 (WinError 17)。请从普通 PowerShell 或计划任务运行同步。' 'App data folder is redirected (WinError 17). Run sync from a normal PowerShell window or the scheduled task.')
   } else {
-    Send-WindowsToast -Title 'MMU 自动同步异常' -Body "快照刷新失败 ($errCode)，请运行 mmu.cmd doctor 查看原因。"
+    Send-WindowsToast -Title (L 'MMU 自动同步异常' 'MMU background sync failed') -Body (L "快照刷新失败 ($errCode)。请在 PowerShell 运行：.\mmu.cmd doctor" "Snapshot refresh failed ($errCode). In PowerShell run: .\mmu.cmd doctor")
   }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'refresh' }
   exit 1
@@ -110,9 +120,9 @@ if ($deep.exit_code -ne 0) {
   $errCode = Get-ErrorCode $deep 'deep_sync_failed'
   Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = $errCode }
   if ($errCode -eq 'login_required') {
-    Send-WindowsToast -Title 'MMU eBwise 登录已过期' -Body '抓取公告时会话已过期，请在专用浏览器窗口重新登录。'
+    Send-WindowsToast -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '抓取公告时会话已过期，请在专用浏览器窗口重新登录。' 'The session expired while reading announcements. Sign in again in the dedicated browser window.')
   } else {
-    Send-WindowsToast -Title 'MMU 公告抓取异常' -Body "deep-sync 失败 ($errCode)，下次计划运行会自动重试。"
+    Send-WindowsToast -Title (L 'MMU 公告抓取异常' 'MMU announcement sync failed') -Body (L "deep-sync 失败 ($errCode)，下次计划运行会自动重试。" "deep-sync failed ($errCode); the next scheduled run retries automatically.")
   }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'deep-sync' }
   exit 1
@@ -130,7 +140,7 @@ if ($IncludeOutlook) {
     Write-SyncLog @{ step = 'outlook-sync'; status = 'ok'; unread_count = $unread; academic_count = $academic }
     $newAcademic = if ($outlook.parsed) { [int]$outlook.parsed.new_academic_count } else { 0 }
     if ($newAcademic -gt 0) {
-      Send-WindowsToast -Title 'MMU Outlook 有新的学术邮件' -Body "发现 $newAcademic 封新的学术相关邮件（未读 $unread 封），请打开 Outlook 查看。"
+      Send-WindowsToast -Title (L 'MMU Outlook 有新的学术邮件' 'MMU new academic emails in Outlook') -Body (L "发现 $newAcademic 封新的学术相关邮件（未读 $unread 封），请打开 Outlook 查看。" "$newAcademic new academic emails ($unread unread). Open Outlook to read them.")
     }
   }
 }
@@ -155,7 +165,7 @@ if ($cal.exit_code -ne 0) {
   if ($calStatus -eq 'blocked') {
     $reason = [string]$cal.parsed.reason
     Write-SyncLog @{ step = 'calendar-write'; status = 'blocked'; reason = $reason; writes_performed = 0 }
-    Send-WindowsToast -Title 'MMU 日历同步已暂停' -Body "日历同步已阻止 ($reason)，没有写入日历。请运行预览并检查原因。"
+    Send-WindowsToast -Title (L 'MMU 日历同步已暂停' 'MMU calendar sync blocked') -Body (L "日历同步已阻止 ($reason)，没有写入日历。请在 PowerShell 运行：.\mmu.cmd calendar-sync -Preview" "Calendar sync was blocked ($reason); nothing was written. In PowerShell run: .\mmu.cmd calendar-sync -Preview")
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'calendar-write' }
     exit 1
   }
@@ -167,15 +177,15 @@ if ($cal.exit_code -ne 0) {
       created_count = $cal.parsed.created_count; updated_count = $cal.parsed.updated_count
       events_may_exist_in_calendar = $cal.parsed.events_may_exist_in_calendar
     }
-    Send-WindowsToast -Title 'MMU 日历同步未完成' -Body '部分事件可能已经写入日历。重试前请先预览并检查日历。'
+    Send-WindowsToast -Title (L 'MMU 日历同步未完成' 'MMU calendar sync incomplete') -Body (L '部分事件可能已经写入日历。重试前请先检查日历，再运行：.\mmu.cmd calendar-sync -Preview' 'Some events may already be in your calendar. Check it, then run: .\mmu.cmd calendar-sync -Preview')
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = $loggedStage }
     exit 1
   }
   Write-SyncLog @{ step = 'calendar-write'; status = 'error'; error = $errCode }
   if ($errMsg -match 'no credentials found|auth login|unauthorized|invalid_grant') {
-    Send-WindowsToast -Title 'Google Calendar 需要授权' -Body '请在 PowerShell 运行一次 gcalendar auth login，之后后台同步才能写入日历。'
+    Send-WindowsToast -Title (L 'Google Calendar 需要授权' 'Google Calendar needs sign-in') -Body (L '请在 PowerShell 运行一次 gcalendar auth login，之后后台同步才能写入日历。' 'Run gcalendar auth login once in PowerShell so background sync can write to your calendar.')
   } else {
-    Send-WindowsToast -Title 'MMU 日历同步失败' -Body "Google Calendar 同步出错 ($errCode)，详见 scheduled-sync.log。"
+    Send-WindowsToast -Title (L 'MMU 日历同步失败' 'MMU calendar sync failed') -Body (L "Google Calendar 同步出错 ($errCode)。点击通知查看 scheduled-sync.log。" "Google Calendar sync failed ($errCode). Click to open scheduled-sync.log.")
   }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'calendar-write' }
   exit 1
@@ -190,6 +200,6 @@ Write-SyncLog @{ step = 'complete'; status = 'ok' }
 
 # Only notify on new/updated calendar events (unchanged runs stay silent)
 if ($created -gt 0 -or $updated -gt 0) {
-  Send-WindowsToast -Title 'MMU 日历已更新' -Body "本次新增 $created 条、更新 $updated 条提醒，已同步到 Google Calendar。"
+  Send-WindowsToast -Title (L 'MMU 日历已更新' 'MMU calendar updated') -Body (L "本次新增 $created 条、更新 $updated 条提醒，已同步到 Google Calendar。" "$created new and $updated updated reminders synced to Google Calendar.")
 }
 exit 0

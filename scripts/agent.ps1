@@ -54,10 +54,12 @@ param(
   [switch]$RunNow,
   [switch]$Uninstall,
   [switch]$Timetable,
-  [switch]$AcceptTimetable
+  [switch]$AcceptTimetable,
+  [ValidateSet('zh','en')]
+  [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
+$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -155,6 +157,7 @@ if ($CourseCode -and $Action -notin 'syllabus-import','syllabus-remove') { throw
 if ($Action -eq 'syllabus-import' -and (-not $PdfPath -or -not $CourseCode)) { throw 'syllabus-import needs -PdfPath <file.pdf> and -CourseCode <e.g. MESF6223>.' }
 if ($Action -eq 'syllabus-remove' -and -not $CourseCode) { throw 'syllabus-remove needs -CourseCode.' }
 if (($Action -eq 'set-week1') -ne [bool]$Week1Monday) { throw 'Use -Week1Monday YYYY-MM-DD with set-week1.' }
+if (($Action -eq 'set-language') -ne [bool]$Language) { throw 'Use -Language zh or -Language en with set-language.' }
 if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
 if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
 if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
@@ -273,6 +276,7 @@ switch ($Action) {
   'syllabus-list' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'list') }
   'syllabus-remove' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'remove', '--course', $CourseCode.ToUpperInvariant()) }
   'set-week1' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-week1', '--date', $Week1Monday) }
+  'set-language' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-language', '--language', $Language) }
   'export-ics' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.ics_export', '--scope', $Scope); if ($OutputPath) { $command += '--output', $OutputPath }; if ($Preview) { $command += '--dry-run' } }
   'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest') }
   'sync-loop' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'loop', '--interval-minutes', $IntervalMinutes, '--append-status-log'); if ($TrackContent) { $command += '--track-content' }; if ($TrackOpenContent) { $command += '--track-open-content' } }

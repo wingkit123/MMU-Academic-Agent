@@ -356,6 +356,23 @@ def set_week1(value):
     return {"status": "saved", "week1_monday": monday.isoformat(), "adjusted_to_monday": monday != day}
 
 
+def set_language(value):
+    """Language for calendar event text and Windows notifications: zh (default) or en."""
+    lang = (value or "").strip().lower()
+    if lang not in {"zh", "en"}:
+        raise MoodleError("invalid_arguments", "Use zh or en.")
+    config = load_calendar_config()
+    previous = config.get("language", "zh")
+    config["language"] = lang
+    save_calendar_config(config)
+    result = {"status": "saved", "language": lang}
+    if previous != lang:
+        result["note"] = ("Calendar events already written keep their old text until they are next updated. "
+                          "Class series (calendar-sync -Timetable) will stop with timetable_update_requires_review "
+                          "once; run .\\mmu.cmd calendar-sync -AcceptTimetable to continue.")
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -368,6 +385,8 @@ def main(argv=None):
     rem.add_argument("--course", required=True)
     wk = sub.add_parser("set-week1")
     wk.add_argument("--date", required=True)
+    lang = sub.add_parser("set-language")
+    lang.add_argument("--language", required=True, choices=("zh", "en"))
     args = parser.parse_args(argv)
     try:
         if args.action == "import":
@@ -376,6 +395,8 @@ def main(argv=None):
             emit(list_syllabi())
         elif args.action == "remove":
             emit(remove_syllabus(args.course))
+        elif args.action == "set-language":
+            emit(set_language(args.language))
         else:
             emit(set_week1(args.date))
         return 0
