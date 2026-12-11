@@ -131,3 +131,37 @@ def test_recurring_ids_are_only_merged_for_class_keys(monkeypatch):
     with pytest.raises(calendar_sync.MoodleError) as error:
         calendar_sync._fetch_existing_mmu_events()
     assert error.value.code == "gcalendar_duplicate_key"
+
+
+def test_legacy_class_key_maps_3letter_to_2letter_weekday():
+    assert calendar_sync._legacy_class_key("class:2630:TUE:CDS6214:Tutorial:10:00") == "class:2630:TU:CDS6214:Tutorial:10:00"
+    assert calendar_sync._legacy_class_key("class:2630:FRI:CDS6224:Lecture:10:00") == "class:2630:FR:CDS6224:Lecture:10:00"
+    assert calendar_sync._legacy_class_key("class:2630:TU:CDS6214:Tutorial:10:00") is None
+    assert calendar_sync._legacy_class_key("due:moodle:assign:1") is None
+
+
+def test_accept_current_and_skip_match_legacy_2letter_class_key(env):
+    gcal, tmp_path = env
+    legacy_key = "class:2630:TU:CDS6214:Tutorial:10:00"
+    gcal.series["legacy1"] = {"description": f"[MMU-SYNC-KEY: {legacy_key}]", "rrule": "RRULE:FREQ=WEEKLY"}
+
+    accepted = calendar_sync.sync_timetable_to_google_calendar(now=1780000000, accept_current=True)
+    assert accepted["accepted_count"] == 1
+    assert accepted["not_in_calendar_count"] == 0
+    assert accepted["writes_performed"] == 0
+    assert gcal.writes == []
+
+    after = calendar_sync.sync_timetable_to_google_calendar(now=1780000000 + DAY)
+    assert after["skipped_count"] == 1
+    assert after["created_count"] == 0
+    assert gcal.writes == []
+
+
+def test_mutate_recurring_passes_summary_positionally_without_flag(env):
+    gcal, _ = env
+    calendar_sync.sync_timetable_to_google_calendar(now=1780000000)
+    recurring_calls = [w for w in gcal.writes if w[:2] == ["mutate", "recurring"]]
+    assert len(recurring_calls) == 1
+    args = recurring_calls[0]
+    assert args[2].startswith("[MMU")
+    assert "--summary" not in args

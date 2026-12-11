@@ -443,7 +443,18 @@ _WEEKDAY_MAP = {
     "saturday": (5, "SA", "SAT"),
     "sunday": (6, "SU", "SUN"),
 }
+_DAY3_TO_DAY2 = {day3: day2 for _, day2, day3 in _WEEKDAY_MAP.values()}
 _CLIC_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*$", re.IGNORECASE)
+
+
+def _legacy_class_key(key):
+    """Map class:{term}:{DAY3}:... to legacy 2-letter weekday key class:{term}:{DAY2}:..."""
+    parts = str(key).split(":", 3)
+    if len(parts) == 4 and parts[0] == "class":
+        day2 = _DAY3_TO_DAY2.get(parts[2])
+        if day2:
+            return f"class:{parts[1]}:{day2}:{parts[3]}"
+    return None
 
 
 def _parse_clic_time(text):
@@ -627,6 +638,12 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
             state[_TIMETABLE_META_KEY] = {"term_end_date": guessed_term_end.isoformat(), "saved_at": int(time.time())}
 
     existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
+    for ev in plan:
+        key = ev["sync_key"]
+        if key not in existing:
+            legacy = _legacy_class_key(key)
+            if legacy and legacy in existing:
+                existing[key] = existing[legacy]
     if accept_current:
         accepted, missing = [], []
         for ev in plan:
@@ -674,8 +691,8 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
                 continue
             out = _run_gcal([
                 "mutate", "recurring",
+                ev["summary"],
                 "--cal", calendar_id,
-                "--summary", ev["summary"],
                 "--start", ev["start"],
                 "--end", ev["end"],
                 "--rrule", ev["rrule"],
