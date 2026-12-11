@@ -148,5 +148,6 @@ Write-Json @{
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
   shell = $pwshPath
   script = $syncScript
+  browser_note = 'Keep the dedicated Chrome/Edge window open (minimized is fine) and signed in to eBwise for 09:00/21:00 syncs; a notification appears if closed or expired.'
   next_step = 'Verify it once: .\mmu.cmd schedule -RunNow'
 }

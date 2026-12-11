@@ -172,6 +172,8 @@ The parser reads common table layouts ("Quiz 1 10% Week 4", "Week 7: Mid-Term Te
 
 ## 8. Background sync and desktop notifications
 
+> **Browser requirement:** Scheduled sync (`09:00` and `21:00`) connects to the dedicated Chrome/Edge window on `127.0.0.1:9224`. Keep that window open (minimized in the background is fine) and signed in to eBwise. Because this project never stores your MMU password, closing the browser or letting the eBwise session expire stops background sync and triggers a Windows notification telling you to reopen or sign in again. CLIC is intentionally excluded from background sync because PeopleSoft expires after a few idle minutes — run `.\mmu.cmd clic-sync` on demand when you want fresh timetable/attendance data.
+
 ```powershell
 .\mmu.cmd schedule                    # every day at 09:00 and 21:00; catches up if the PC was off
 .\mmu.cmd schedule -IncludeOutlook    # also check Outlook Web and notify on new academic mail

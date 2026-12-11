@@ -69,7 +69,7 @@ Write-Step '3/6' 'Sign in (you do this part)'
 Write-Host 'In the dedicated window that just opened (NOT your normal Chrome):'
 Write-Host '  1. eBwise tab: sign in until you see My courses.'
 Write-Host '  2. CLIC tab:   sign in until you see the student homepage.'
-Write-Host 'Keep exactly one eBwise tab and one CLIC tab open.'
+Write-Host 'Keep exactly one eBwise tab and one CLIC tab open (CLIC links may open extra tabs; close extras).'
 [void](Read-Host 'Press Enter when both are signed in')
 $report = Get-Doctor
 foreach ($name in 'ebwise_tab','clic_tab') {
@@ -104,8 +104,14 @@ Write-Step '6/6' 'Summary'
 foreach ($key in $results.Keys) { Write-Host ('  {0,-15} {1}' -f $key, $results[$key]) }
 & $python -I -m mmu_agent.doctor --cdp-url "http://127.0.0.1:$CdpPort"
 Write-Host ''
-Write-Host 'Connect your AI assistant: copy .mcp.json.example to .mcp.json (Claude Code), set the full path to'
-Write-Host "  $python"
-Write-Host 'then ask: "What is due this week?"'
-Write-Host 'Close the dedicated browser window when you are done syncing.'
+Write-Host 'Next steps:'
+Write-Host '  1. Connect your AI assistant (Antigravity, Claude Code, Codex, Kiro, Cursor):'
+Write-Host '     See .mcp.json.example / config.example.toml and point command to:'
+Write-Host "       $python"
+Write-Host '     Then ask: "What is due this week?"'
+Write-Host '  2. Optional calendar sync: .\mmu.cmd export-ics  OR  .\mmu.cmd calendar-sync -Preview'
+Write-Host '  3. Optional daily background sync (09:00 & 21:00): .\mmu.cmd schedule -RunNow'
+Write-Host ''
+Write-Host 'Browser tip: keep the dedicated window open (minimized in the background is fine) if you enable'
+Write-Host 'daily background sync (.\mmu.cmd schedule). If you only sync manually, you can close it when done.'
 exit 0
