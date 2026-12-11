@@ -161,8 +161,74 @@ def _notice_overlaps_deadline(notice, items):
     return False
 
 
-def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24):
+# Calendar text in the user's language: config "language" = "zh" (default) or "en".
+# The zh strings must stay byte-identical: they are part of every saved fingerprint.
+_TEXT = {
+    "zh": {
+        "submitted": "[MMU 已交]", "due": "[MMU DUE]",
+        "course": "课程: {v}", "task": "任务: {v}", "due_at": "截止时间: {v} (MYT)",
+        "submission": "提交状态: {v}", "link": "eBwise 链接: {v}", "attachments": "附件: {v}",
+        "requirements": "要求摘要:",
+        "due_tomorrow": "[MMU 明天截止]", "due_in_days": "[MMU 提前{d}天]",
+        "due_reminder_lead": "提前规划提醒：距离 {title} 截止还有 {d} 天！",
+        "due_suffix": " (截止 {v})",
+        "blended": "[MMU 混合周]", "class_change": "[MMU 调课/网课]",
+        "assessment_week": "[MMU 本周测验]", "assessment": "[MMU 考试/测验]",
+        "source_syllabus": "来源: 课程大纲 {v}", "source_post": "来源公告: {title} ({forum})",
+        "date_only_line": "日期: {v}（时间未公布，请留意后续公告）",
+        "week_line": "周次: {v}（具体日期未公布）",
+        "time_line": "时间: {start} - {end} (MYT)",
+        "weight": "占分: {v}", "superseded": "已按最新公告更新日期（旧公告的日期已作废）",
+        "meeting": "线上会议链接: {v}", "excerpt": "公告摘录:", "time_tba": " (时间未公布)",
+        "blended_tomorrow": "[MMU 明天混合周]",
+        "blended_lead": "明天开始是 {course} {title}，记得查看分班讲师公告安排！",
+        "change_tomorrow": "[MMU 明天调课]", "change_lead": "明天有课程变动：{title} ({when})",
+        "exam_tomorrow": "[MMU 明天考试/测验]", "exam_in_days": "[MMU 提前{d}天备考]",
+        "exam_lead": "提前备考提醒：距离 {title} 还有 {d} 天！",
+        "class": "[MMU 课表]", "term": "学期: {v}", "class_type": "类型: {v}", "room": "地点: {v}",
+        "repeats_until": "重复至: {v}",
+    },
+    "en": {
+        "submitted": "[MMU Submitted]", "due": "[MMU DUE]",
+        "course": "Course: {v}", "task": "Task: {v}", "due_at": "Due: {v} (MYT)",
+        "submission": "Submission status: {v}", "link": "eBwise link: {v}", "attachments": "Attachments: {v}",
+        "requirements": "Requirements summary:",
+        "due_tomorrow": "[MMU Due tomorrow]", "due_in_days": "[MMU {d} days left]",
+        "due_reminder_lead": "Planning reminder: {title} is due in {d} days.",
+        "due_suffix": " (due {v})",
+        "blended": "[MMU Blended week]", "class_change": "[MMU Class change/online]",
+        "assessment_week": "[MMU Test this week]", "assessment": "[MMU Exam/Test]",
+        "source_syllabus": "Source: syllabus {v}", "source_post": "Source announcement: {title} ({forum})",
+        "date_only_line": "Date: {v} (time not announced yet; watch for a later announcement)",
+        "week_line": "Week: {v} (exact date not announced yet)",
+        "time_line": "Time: {start} - {end} (MYT)",
+        "weight": "Weight: {v}", "superseded": "Date updated from the latest announcement (the earlier date no longer applies)",
+        "meeting": "Online meeting link: {v}", "excerpt": "Announcement excerpt:", "time_tba": " (time TBA)",
+        "blended_tomorrow": "[MMU Blended week tomorrow]",
+        "blended_lead": "{course} {title} starts tomorrow. Check your lecturer's announcement for your group's arrangement.",
+        "change_tomorrow": "[MMU Class change tomorrow]", "change_lead": "Class change tomorrow: {title} ({when})",
+        "exam_tomorrow": "[MMU Exam/Test tomorrow]", "exam_in_days": "[MMU {d} days to prepare]",
+        "exam_lead": "Revision reminder: {title} is in {d} days.",
+        "class": "[MMU Class]", "term": "Term: {v}", "class_type": "Type: {v}", "room": "Room: {v}",
+        "repeats_until": "Repeats until: {v}",
+    },
+}
+
+
+def calendar_language(config=None):
+    cfg = load_calendar_config() if config is None else config
+    lang = cfg.get("language") if isinstance(cfg, dict) else None
+    return lang if lang in _TEXT else "zh"
+
+
+def _translator(lang=None):
+    table = _TEXT[lang if lang in _TEXT else calendar_language()]
+    return lambda key, **kw: table[key].format(**kw)
+
+
+def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24, lang=None):
     """Build deterministic due + announcement-notice + advance-planning Google Calendar events (Asia/Kuala_Lumpur)."""
+    t = _translator(lang)
     now = int(time.time()) if now is None else now
     cutoff = now - include_past_hours * 3600
     planned = []
@@ -179,20 +245,20 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
         # Due event (30-min block ending at due time, Tomato red = 11)
         due_start = due_dt - timedelta(minutes=30)
         due_key = f"due:{item['source_id']}"
-        prefix = "[MMU 已交]" if submitted else "[MMU DUE]"
+        prefix = t("submitted") if submitted else t("due")
         desc_lines = [
-            f"课程: {item['course_name']}",
-            f"任务: {item['title']}",
-            f"截止时间: {due_dt.strftime('%Y-%m-%d %H:%M')} (MYT)",
+            t("course", v=item['course_name']),
+            t("task", v=item['title']),
+            t("due_at", v=due_dt.strftime('%Y-%m-%d %H:%M')),
         ]
         if item.get("submission_status"):
-            desc_lines.append(f"提交状态: {item['submission_status']}")
-        desc_lines.append(f"eBwise 链接: {item['source_url']}")
+            desc_lines.append(t("submission", v=item['submission_status']))
+        desc_lines.append(t("link", v=item['source_url']))
         if item.get("attachments"):
             names = ", ".join(a.get("label", "attachment") for a in item["attachments"][:5])
-            desc_lines.append(f"附件: {names}")
+            desc_lines.append(t("attachments", v=names))
         if item.get("description"):
-            desc_lines.extend(["", "要求摘要:", item["description"].strip()])
+            desc_lines.extend(["", t("requirements"), item["description"].strip()])
         desc_lines.extend(["", f"[MMU-SYNC-KEY: {due_key}]"])
         due_desc = "\n".join(desc_lines)
         planned.append({
@@ -216,19 +282,19 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
             if int(rem_end.timestamp()) < now:
                 continue
             rem_key = f"remind-{days}d:{item['source_id']}"
-            tag = "[MMU 明天截止]" if days == 1 else f"[MMU 提前{days}天]"
+            tag = t("due_tomorrow") if days == 1 else t("due_in_days", d=days)
             rem_desc = "\n".join([
-                f"提前规划提醒：距离 {item['title']} 截止还有 {days} 天！",
-                f"课程: {item['course_name']}",
-                f"截止时间: {due_dt.strftime('%Y-%m-%d %H:%M')} (MYT)",
-                f"eBwise 链接: {item['source_url']}",
+                t("due_reminder_lead", title=item['title'], d=days),
+                t("course", v=item['course_name']),
+                t("due_at", v=due_dt.strftime('%Y-%m-%d %H:%M')),
+                t("link", v=item['source_url']),
                 "",
                 f"[MMU-SYNC-KEY: {rem_key}]",
             ])
             planned.append({
                 "sync_key": rem_key,
                 "kind": f"remind-{days}d",
-                "summary": f"{tag} {title_label} - {item['title']} (截止 {due_label})",
+                "summary": f"{tag} {title_label} - {item['title']}" + t("due_suffix", v=due_label),
                 "start": _rfc3339(rem_start),
                 "end": _rfc3339(rem_end),
                 "color": "6" if days <= 3 else "5",
@@ -254,45 +320,45 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
         ev_label = start_dt.strftime("%m/%d %H:%M")
 
         if cat == "blended_week":
-            prefix, color = "[MMU 混合周]", "7"
+            prefix, color = t("blended"), "7"
         elif cat == "class_change":
-            prefix, color = "[MMU 调课/网课]", "9"
+            prefix, color = t("class_change"), "9"
         elif cat == "assessment_week":
-            prefix, color = "[MMU 本周测验]", "11"
+            prefix, color = t("assessment_week"), "11"
         else:
-            prefix, color = "[MMU 考试/测验]", "11"
+            prefix, color = t("assessment"), "11"
 
         stable = notice.get("stable_key")
         legacy = list(notice.get("legacy_keys") or [])
         main_key = f"notice:{stable}" if stable else f"notice:{disc_id}:{slug}:{date_compact}"
         timing = notice.get("timing", "timed")
         if notice.get("source") == "syllabus":
-            source_line = f"来源: 课程大纲 {notice.get('source_title', '')}"
+            source_line = t("source_syllabus", v=notice.get('source_title', ''))
         else:
-            source_line = f"来源公告: {notice.get('source_title', '')} ({notice.get('forum_name', 'Announcements')})"
+            source_line = t("source_post", title=notice.get('source_title', ''), forum=notice.get('forum_name', 'Announcements'))
         if timing == "date_only":
-            time_line = f"日期: {start_dt.strftime('%Y-%m-%d')}（时间未公布，请留意后续公告）"
+            time_line = t("date_only_line", v=start_dt.strftime('%Y-%m-%d'))
         elif timing == "week":
-            time_line = f"周次: {notice.get('title', '')}（具体日期未公布）"
+            time_line = t("week_line", v=notice.get('title', ''))
         else:
-            time_line = f"时间: {start_dt.strftime('%Y-%m-%d %H:%M')} - {end_dt.strftime('%H:%M')} (MYT)"
+            time_line = t("time_line", start=start_dt.strftime('%Y-%m-%d %H:%M'), end=end_dt.strftime('%H:%M'))
         desc_lines = [
-            f"课程: {notice.get('course_name', '')}",
+            t("course", v=notice.get('course_name', '')),
             source_line,
             time_line,
-            f"eBwise 链接: {notice.get('source_url', '')}",
+            t("link", v=notice.get('source_url', '')),
         ]
         if notice.get("weight"):
-            desc_lines.append(f"占分: {notice['weight']}")
+            desc_lines.append(t("weight", v=notice['weight']))
         if notice.get("supersedes"):
-            desc_lines.append("已按最新公告更新日期（旧公告的日期已作废）")
+            desc_lines.append(t("superseded"))
         if notice.get("meeting_url"):
-            desc_lines.append(f"线上会议链接: {notice['meeting_url']}")
+            desc_lines.append(t("meeting", v=notice['meeting_url']))
         if notice.get("excerpt"):
-            desc_lines.extend(["", "公告摘录:", notice["excerpt"].strip()])
+            desc_lines.extend(["", t("excerpt"), notice["excerpt"].strip()])
         desc_lines.extend(["", f"[MMU-SYNC-KEY: {main_key}]"])
 
-        suffix = " (时间未公布)" if timing == "date_only" else ""
+        suffix = t("time_tba") if timing == "date_only" else ""
         ev_entry = {
             "sync_key": main_key,
             "kind": f"notice-{cat}",
@@ -323,24 +389,24 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24)
                        else f"notice-remind-{days}d:{disc_id}:{slug}:{date_compact}")
             rem_legacy = [f"notice-remind-{days}d:{key}" for key in legacy if f"notice-remind-{days}d:{key}" != rem_key]
             if cat == "blended_week":
-                tag, rem_color = "[MMU 明天混合周]", "7"
-                lead = f"明天开始是 {title_label} {notice['title']}，记得查看分班讲师公告安排！"
+                tag, rem_color = t("blended_tomorrow"), "7"
+                lead = t("blended_lead", course=title_label, title=notice['title'])
                 rem_summary = f"{tag} {title_label} - {notice['title']}"
             elif cat == "class_change":
-                tag, rem_color = "[MMU 明天调课]", "9"
-                lead = f"明天有课程变动：{notice['title']} ({ev_label})"
+                tag, rem_color = t("change_tomorrow"), "9"
+                lead = t("change_lead", title=notice['title'], when=ev_label)
                 rem_summary = f"{tag} {title_label} - {notice['title']} ({ev_label})"
             else:
-                tag = "[MMU 明天考试/测验]" if days == 1 else f"[MMU 提前{days}天备考]"
+                tag = t("exam_tomorrow") if days == 1 else t("exam_in_days", d=days)
                 rem_color = "6" if days <= 3 else "5"
-                lead = f"提前备考提醒：距离 {notice['title']} 还有 {days} 天！"
+                lead = t("exam_lead", title=notice['title'], d=days)
                 rem_summary = f"{tag} {title_label} - {notice['title']} ({ev_label})"
 
             rem_desc = "\n".join([
                 lead,
-                f"课程: {notice.get('course_name', '')}",
-                f"时间: {start_dt.strftime('%Y-%m-%d %H:%M')} - {end_dt.strftime('%H:%M')} (MYT)",
-                f"eBwise 链接: {notice.get('source_url', '')}",
+                t("course", v=notice.get('course_name', '')),
+                t("time_line", start=start_dt.strftime('%Y-%m-%d %H:%M'), end=end_dt.strftime('%H:%M')),
+                t("link", v=notice.get('source_url', '')),
                 "",
                 f"[MMU-SYNC-KEY: {rem_key}]",
             ])
@@ -427,8 +493,9 @@ def _saved_term_end_date(state, today):
     return saved if saved >= today else None
 
 
-def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_end_date=None, duration_minutes=120, term_code=None):
+def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_end_date=None, duration_minutes=120, term_code=None, lang=None):
     """Build weekly recurring Google Calendar events from a cached CLIC class schedule."""
+    t = _translator(lang)
     schedule = (clic_data or {}).get("class_schedule") or {}
     records = schedule.get("records") or []
     if not records:
@@ -472,15 +539,15 @@ def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_e
             continue
         seen_keys.add(sync_key)
         full_title = (courses_map or {}).get(code)
-        summary = f"[MMU 课表] {code} {full_title} ({comp})" if full_title else f"[MMU 课表] {code} ({comp})"
+        summary = f"{t('class')} {code} {full_title} ({comp})" if full_title else f"{t('class')} {code} ({comp})"
         room = (rec.get("room") or "").strip()
         color = "9" if comp.lower() == "lecture" else "1"
         desc = "\n".join([
-            f"学期: {term_label or term_code}",
-            f"课程: {code}" + (f" - {full_title}" if full_title else ""),
-            f"类型: {comp}",
-            f"地点: {room or 'TBA'}",
-            f"重复至: {term_end_date.isoformat()}",
+            t("term", v=term_label or term_code),
+            t("course", v=code + (f" - {full_title}" if full_title else "")),
+            t("class_type", v=comp),
+            t("room", v=room or 'TBA'),
+            t("repeats_until", v=term_end_date.isoformat()),
             "",
             f"[MMU-SYNC-KEY: {sync_key}]",
         ])

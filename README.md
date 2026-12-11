@@ -112,7 +112,7 @@ flowchart LR
   subgraph LocalSync["Local Windows Machine (Fail-Closed)"]
     BR["Isolated Browser Driver<br/>(Chrome/Edge CDP Default · Ego Optional)<br/>Account-Pinned & Read-Only"]
     DPAPI[("Windows DPAPI<br/>Encrypted Snapshots<br/>%LOCALAPPDATA%")]
-    MCP["MCP Server (stdio only)<br/>13 Read-Only Tools"]
+    MCP["MCP Server (stdio only)<br/>14 Read-Only Tools"]
     GCAL["Idempotent Google Calendar Sync<br/>(Course Title + Advance Reminders)"]
   end
 
@@ -177,7 +177,18 @@ flowchart LR
 ## Manual Setup & Local Sync
 
 ### 1. Install & Run Tests (Windows, Python 3.11+ & Node.js 18+)
+
+New PC? Install Python, Node.js and Git in one line (then close and reopen PowerShell so they are on `PATH`):
+
 ```powershell
+winget install Python.Python.3.12 OpenJS.NodeJS.LTS Git.Git
+```
+
+Then get the code and set it up:
+
+```powershell
+git clone https://github.com/wingkit123/MMU-Academic-Agent.git
+cd MMU-Academic-Agent
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"
 npm install --omit=dev
@@ -188,6 +199,9 @@ npm install --omit=dev
 ```powershell
 .\.venv\Scripts\python.exe -I -m mmu_agent.mock_stdio
 ```
+In mock mode `health_check` reports `"status": "ok"` with `"synthetic": true`, and `get_upcoming_tasks` returns two sample deadlines 3 and 10 days from today. Nothing is read from eBwise.
+
+Not sure which command to run? `.\mmu.cmd help` shows the main ones; `.\mmu.cmd doctor` checks your setup and prints the next step.
 
 ### 3. Connect to Your Local AI Agent (MCP `stdio`)
 Copy [.mcp.json.example](.mcp.json.example) to `.mcp.json` for **Claude Code** project-level setup, see [config.example.toml](config.example.toml) for **Codex** TOML, or register the same command in Antigravity / Kiro / Cursor:
@@ -257,7 +271,7 @@ cd D:\path\to\MMU-Academic-Agent    # the folder you cloned into
 
 **Exit codes and output.** Every sync command prints one line of ASCII-only JSON (non-English text is `\u`-escaped, so it parses the same in PowerShell 5.1, PowerShell 7, redirected output and Task Scheduler) and exits `0` on success, `1` on any failure. Failures carry a stable `error` code and the `step` that failed.
 
-**Partial calendar writes.** If `calendar-sync` fails after some events were written (for example the local state file could not be saved), it reports `"status": "partial_failure"` with `"events_may_exist_in_calendar": true`. Running `calendar-sync` again is safe: events are matched by their `MMU-SYNC-KEY` and updated in place, not duplicated.
+**Partial calendar writes.** If `calendar-sync` fails after some events were written (for example the local state file could not be saved), it reports `"status": "partial_failure"` with `"events_may_exist_in_calendar": true`. Do not just run it again: a timed-out write may have reached Google Calendar. Run `.\mmu.cmd calendar-sync -Preview`, check the affected events in Google Calendar, then retry. Events are matched by their `MMU-SYNC-KEY` and updated in place, so a checked retry does not duplicate them (see [docs/CALENDAR.md](docs/CALENDAR.md) section 5).
 
 ---
 

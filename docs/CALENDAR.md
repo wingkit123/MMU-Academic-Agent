@@ -55,6 +55,25 @@ Then run it for real:
 .\mmu.cmd calendar-sync
 ```
 
+### Weekly classes (CLIC timetable)
+
+```powershell
+.\mmu.cmd calendar-sync -Timetable -Preview   # list the class series that would be created
+.\mmu.cmd calendar-sync -Timetable            # create one weekly series per class
+.\mmu.cmd calendar-sync -AcceptTimetable      # after a timetable_update_requires_review stop (see section 3)
+```
+
+### Language
+
+Calendar text and Windows notifications are in Chinese by default. Switch to English (or back) with:
+
+```powershell
+.\mmu.cmd set-language -Language en
+.\mmu.cmd set-language -Language zh
+```
+
+Events already in your calendar change to the new language the next time they are updated. Class series stop once with `timetable_update_requires_review`; run `.\mmu.cmd calendar-sync -AcceptTimetable` to continue.
+
 ## 3. How duplicates are avoided
 
 Every event description ends with `[MMU-SYNC-KEY: ...]`. On each run the agent searches your calendar for that key and updates the matching event, rather than creating a new one.
@@ -63,8 +82,9 @@ Every event description ends with `[MMU-SYNC-KEY: ...]`. On each run the agent s
 - **Upgrading from older versions:** events created under the old per-announcement key are found through a legacy-key lookup and re-keyed in place.
 - **More than 250 MMU events:** the agent uses saved event IDs for events outside the search results. If a planned event cannot be matched, it stops with `gcalendar_search_incomplete`. An update failure does not prove deletion, so the agent stops rather than creating another event. Check the calendar and restore the local state or resolve the affected event before retrying.
 - **Unreadable search output:** the run stops with `gcalendar_invalid_response` instead of assuming "no events" and creating duplicates.
-- **Recurring timetable changes:** existing series are not automatically changed when the proposed schedule differs, because the CLI update path does not verify recurrence changes. The run stops with `timetable_update_requires_review`; inspect and update the series manually. Set a fixed teaching end date or week 1 so the proposed term does not slide each day. Existing state from an older version may also require review once.
-- **Windows command shims:** if a calendar field contains shell metacharacters, sync stops with `gcalendar_unsafe_argument` rather than passing potentially unsafe text to a `.cmd`/`.bat` launcher.
+- **Recurring timetable changes:** existing series are not automatically changed when the proposed schedule differs, because the CLI update path does not verify recurrence changes. The run writes nothing and stops with `timetable_update_requires_review`, listing the affected classes. Check those series in Google Calendar (fix them by hand if your timetable really changed), then run `.\mmu.cmd calendar-sync -AcceptTimetable`: it records the series already in your calendar as current and writes nothing to Google Calendar. This also clears the one-time stop after upgrading from an older version or after `set-language`.
+- **Term end date:** set Week 1 (`.\mmu.cmd set-week1`) so class series end 14 weeks later. Without it, the first run guesses an end date (97 days ahead) and saves it, so later runs reuse the same date instead of moving it every day.
+- **Windows command shims:** if a calendar field contains shell metacharacters (`& | < > ^ " !`), sync stops with `gcalendar_unsafe_argument` rather than passing potentially unsafe text to a `.cmd`/`.bat` launcher. Known issue: an announcement titled like "Quiz 1 Reminder!" or "Research Methods & Ethics" currently stops the whole run; a fix is planned.
 - **Ambiguous assessment notices:** when multiple notices cannot be matched safely, preview reports `review_required` and live sync is blocked until the announcements and existing calendar are reviewed. This includes repeated unnumbered assessments and multiple follow-ups that could refer to separate events.
   There is no manual override for an unresolved match; use the preview and maintain the affected calendar entries manually until the source data can be disambiguated.
 
@@ -102,7 +122,7 @@ Announcements and syllabus rows are sorted into four types:
 | Type | Example | Google Calendar | `.ics` export |
 |---|---|---|---|
 | timed | "Quiz 1 on 5 Dec, 2-3pm" | timed event | timed event |
-| date only | "Test 2 is on 12 Dec" | 08:00 marker, title ends "(时间未公布)" | all-day event |
+| date only | "Test 2 is on 12 Dec" | 08:00 marker, title ends "(时间未公布)" (English: "(time TBA)") | all-day event |
 | week only | "Quiz 2: Week 8" | 08:00 Monday marker | all-day, Monday to Friday |
 | undated | "Presentation details later" | not written | not written |
 
@@ -167,5 +187,7 @@ Windows notifications appear:
 - when sign-in expired or the browser is not running
 - when the calendar was blocked or only partly written
 - with `-IncludeOutlook`, when the number of academic emails goes up
+
+When something needs you, the notification names the command to run (for example `.\mmu.cmd calendar-sync -Preview`). Clicking a notification opens `scheduled-sync.log`.
 
 For Outlook, the notification shows counts only, never subjects. Outlook needs the dedicated window started with `.\mmu.cmd start-browser -IncludeOutlook` and signed in.
