@@ -38,8 +38,7 @@ async def verify_mock_stdio():
                         if result.isError or not isinstance(payload, dict):
                             raise ValueError("mock call failed")
                         if name == "health_check":
-                            error = payload.get("error")
-                            if payload.get("status") != "unavailable" or not isinstance(error, dict) or error.get("code") != "real_data_disabled":
+                            if payload.get("status") != "ok" or payload.get("synthetic") is not True or payload.get("mode") != "mock":
                                 raise ValueError("unexpected mock health result")
                         elif "error" in payload:
                             raise ValueError("mock call failed")

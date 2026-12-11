@@ -153,10 +153,10 @@ The parser reads common table layouts ("Quiz 1 10% Week 4", "Week 7: Mid-Term Te
 ## 8. Background sync and desktop notifications
 
 ```powershell
-.\scripts\install-schedule.ps1                    # Wed/Fri/Sun 21:00; catches up if the PC was off
-.\scripts\install-schedule.ps1 -IncludeOutlook    # also check Outlook Web and notify on new academic mail
-.\scripts\install-schedule.ps1 -RunNow            # run it now, wait, and show each step's result
-.\scripts\install-schedule.ps1 -Uninstall
+.\mmu.cmd schedule                    # every day at 09:00 and 21:00; catches up if the PC was off
+.\mmu.cmd schedule -IncludeOutlook    # also check Outlook Web and notify on new academic mail
+.\mmu.cmd schedule -RunNow            # install or update it, run it now, wait, and show each step's result
+.\mmu.cmd schedule -Uninstall
 ```
 
 `-RunNow` prints each step (`refresh`, `deep-sync`, `outlook-sync`, `calendar-write`, `state-save`) with its status and error code, then `"status": "ok"` or `"failed"`. The log is at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log`. It holds status codes and counts only, never course content.

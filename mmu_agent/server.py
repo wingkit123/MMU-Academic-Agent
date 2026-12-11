@@ -26,7 +26,37 @@ ACADEMIC_PROJECTIONS = {
     "outlook_messages": "outlook_messages",
 }
 
+_SETUP_HINT = "In a normal PowerShell window (not an AI app's built-in terminal), run .\\mmu.cmd setup, or .\\mmu.cmd doctor to see what is missing."
+_REFRESH_HINT = "In a normal PowerShell window, run .\\mmu.cmd start-browser, sign in to eBwise, then .\\mmu.cmd refresh. .\\mmu.cmd doctor shows what is missing."
+ERROR_HINTS = {
+    "account_not_pinned": _SETUP_HINT,
+    "account_unverified": _SETUP_HINT,
+    "credential_store": _SETUP_HINT,
+    "account_mismatch": "The local data belongs to a different eBwise account. Run .\\mmu.cmd verify-account, then .\\mmu.cmd refresh.",
+    "snapshot_unavailable": _REFRESH_HINT,
+    "snapshot_invalid": _REFRESH_HINT,
+    "clic_snapshot_unavailable": "Sign in to CLIC in the dedicated browser window, then run .\\mmu.cmd clic-sync.",
+    "clic_snapshot_invalid": "Sign in to CLIC in the dedicated browser window, then run .\\mmu.cmd clic-sync.",
+    "outlook_snapshot_unavailable": "Run .\\mmu.cmd start-browser -IncludeOutlook, sign in to Outlook Web, then .\\mmu.cmd outlook-sync.",
+    "outlook_snapshot_invalid": "Run .\\mmu.cmd start-browser -IncludeOutlook, sign in to Outlook Web, then .\\mmu.cmd outlook-sync.",
+    "real_data_disabled": "This server is in mock mode. For your real courses, finish .\\mmu.cmd setup and use the local snapshot MCP server described in README.md.",
+}
+
+
+def with_hint(result: Any) -> Any:
+    """Add a one-line next step to known error codes so the user knows what to run."""
+    if isinstance(result, dict) and isinstance(result.get("error"), dict):
+        code = result["error"].get("code")
+        if code in ERROR_HINTS and "hint" not in result["error"]:
+            return {**result, "error": {**result["error"], "hint": ERROR_HINTS[code]}}
+    return result
+
+
 def execute(function: str, params: dict | None = None, *, refresh: bool = False) -> Any:
+    return with_hint(_execute(function, params, refresh=refresh))
+
+
+def _execute(function: str, params: dict | None = None, *, refresh: bool = False) -> Any:
     backend = os.getenv("MMU_BACKEND")
     authorization = os.getenv("MMU_ALLOW_REAL_DATA", "no")
     if authorization not in {"yes", "no"}:
@@ -146,6 +176,9 @@ def health_check(refresh: bool = True) -> dict:
     result = execute("core_webservice_get_site_info", refresh=refresh)
     if isinstance(result, dict) and "error" in result:
         return {"status": "unavailable", **result}
+    if isinstance(result, dict) and result.get("synthetic") is True:
+        return {"status": "ok", "mode": "mock", "synthetic": True,
+                "note": "Mock mode: synthetic sample data only, no eBwise access. For your real courses run .\\mmu.cmd setup."}
     if isinstance(result, dict) and isinstance(result.get("snapshot_status"), dict):
         status = result["snapshot_status"]
         return {

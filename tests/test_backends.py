@@ -15,13 +15,16 @@ def test_default_mock_never_calls_rest_or_ego(monkeypatch):
     assert server.get_courses(page=1)["courses"] == []
     assert server.get_assignments(101)["items"] == []
     result = server.get_deadlines()
-    assert result["events"] == []
+    assert [e["id"] for e in result["events"]] == [9001, 9002] and all(e["synthetic"] for e in result["events"])
     assert result["coverage"] == "moodle_action_events_only"
     assert result["completeness"] == "not_guaranteed"
     assert server.get_announcements(101)["forums"] == []
     assert server.get_course_materials(101)["items"] == []
-    assert server.get_upcoming_tasks()["events"] == []
-    assert server.health_check()["error"]["code"] == "real_data_disabled"
+    # Review 2026-12-11: mock mode should not look broken at first sight.
+    assert [e["id"] for e in server.get_upcoming_tasks()["events"]] == [9001, 9002]
+    assert [e["id"] for e in server.get_upcoming_tasks(days=7)["events"]] == [9001]
+    health = server.health_check()
+    assert health["status"] == "ok" and health["synthetic"] is True and health["mode"] == "mock"
 
 
 @pytest.mark.parametrize("tool,response", [
@@ -180,7 +183,7 @@ def test_ego_rejects_non_object_protocol_results(monkeypatch, tmp_path, payload)
 def test_upcoming_empty_events_are_not_claimed_as_no_tasks(monkeypatch):
     monkeypatch.setenv("MMU_BACKEND", "mock")
     monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "no")
-    result = server.get_upcoming_tasks()
+    result = server.get_upcoming_tasks(days=1)  # the synthetic deadlines are 3 and 10 days out
     assert result["events"] == []
     assert result["completeness"] == "not_guaranteed"
     assert "does not establish" in result["coverage_note"]
@@ -344,3 +347,19 @@ def test_space2_user_takeover_never_returns_data_and_pauses(monkeypatch, tmp_pat
     assert (tmp_path/"MMU-Academic-Agent"/"runtime"/"space2-user-control").exists()
     with pytest.raises(MoodleError) as error: backend.call("core_course_get_enrolled_courses_by_timeline_classification", args, _summary_only=True)
     assert error.value.code == "user_control" and len(calls) == 2
+
+
+def test_snapshot_errors_carry_a_next_step_hint(monkeypatch):
+    from mmu_agent.client import MoodleError as _Err
+    monkeypatch.setenv("MMU_BACKEND", "snapshot")
+    monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "yes")
+    monkeypatch.setenv("MMU_ALLOW_MCP_LIVE_OUTPUT", "yes")
+    monkeypatch.setenv("MMU_ALLOW_LOCAL_SNAPSHOT_MCP", "yes")
+
+    def not_pinned(*args, **kwargs):
+        raise _Err("account_not_pinned", "The Moodle account identity has not been confirmed locally.")
+    monkeypatch.setattr(server.snapshot_client, "call", not_pinned)
+    error = server.get_courses()["error"]
+    assert error["code"] == "account_not_pinned"
+    assert "mmu.cmd setup" in error["hint"] and "mmu.cmd doctor" in error["hint"]
+    assert server.with_hint({"error": {"code": "something_else"}}) == {"error": {"code": "something_else"}}

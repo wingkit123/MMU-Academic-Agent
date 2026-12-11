@@ -19,6 +19,10 @@ from mmu_agent import server
 
 def test_disabled_by_default(monkeypatch):
     monkeypatch.delenv("MMU_ALLOW_REAL_DATA", raising=False)
+    monkeypatch.delenv("MMU_BACKEND", raising=False)
+    health = server.health_check()
+    assert health["status"] == "ok" and health["synthetic"] is True  # mock data, no Moodle access
+    monkeypatch.setenv("MMU_BACKEND", "rest")
     assert server.health_check()["error"]["code"] == "real_data_disabled"
 
 
@@ -130,7 +134,7 @@ def test_mcp_stdio_handshake():
                 tools = await session.list_tools()
                 assert {tool.name for tool in tools.tools} == {"health_check", "get_courses", "get_deadlines", "get_assignments", "get_announcements", "get_course_materials", "get_upcoming_tasks", "get_academic_changes", "get_calendar_deadlines", "get_assignment_bundle", "get_class_schedule", "get_attendance", "get_exam_timetable", "get_outlook_messages"}
                 response = await session.call_tool("health_check", {})
-                assert "real_data_disabled" in str(response)
+                assert "synthetic" in str(response) and "real_data_disabled" not in str(response)
                 response = await session.call_tool("get_academic_changes", {"last_observed_at": 1799989999})
                 assert not response.isError
                 payload = response.structuredContent
