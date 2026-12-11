@@ -215,3 +215,31 @@ def test_user_facing_schedule_hints_use_the_bypass_wrapper():
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert ".\\scripts\\install-schedule.ps1" not in text.replace("\\\\", "\\"), rel
     assert "mmu.cmd schedule" in (ROOT / "mmu_agent/doctor.py").read_text(encoding="utf-8")
+
+
+def test_doctor_links_scheduled_task_to_closed_dedicated_window(monkeypatch):
+    from mmu_agent import doctor
+
+    monkeypatch.setattr(doctor, "check_python", lambda: doctor._check("python", doctor.OK, "ok"))
+    monkeypatch.setattr(doctor, "check_node", lambda: doctor._check("node", doctor.OK, "ok"))
+    monkeypatch.setattr(doctor, "check_browser", lambda url: [
+        doctor._check("browser", doctor.OK, "Chrome found"),
+        doctor._check("dedicated_window", doctor.WARN, "Dedicated Chrome/Edge window is not running", "Run: mmu.cmd start-browser"),
+    ])
+    monkeypatch.setattr(doctor, "check_app_data", lambda: doctor._check("app_data", doctor.OK, "ok"))
+    monkeypatch.setattr(doctor, "check_dpapi", lambda: doctor._check("dpapi", doctor.OK, "ok"))
+    monkeypatch.setattr(doctor, "check_account", lambda: doctor._check("account", doctor.OK, "ok"))
+    monkeypatch.setattr(doctor, "check_snapshot", lambda: doctor._check("snapshot", doctor.OK, "ok"))
+    monkeypatch.setattr(doctor, "check_gcalendar", lambda: doctor._check("gcalendar", doctor.INFO, "ok"))
+    monkeypatch.setattr(doctor, "check_schedule", lambda: doctor._check("schedule", doctor.INFO, "Background sync task is installed"))
+
+    report = doctor.run()
+    win = next(c for c in report["checks"] if c["name"] == "dedicated_window")
+    assert "09:00/21:00" in win["detail"]
+    assert "minimized" in win["hint"]
+
+
+def test_setup_does_not_contradict_scheduled_browser_requirement():
+    setup = (ROOT / "scripts/setup.ps1").read_text(encoding="utf-8")
+    assert "Close the dedicated browser window when you are done syncing." not in setup
+    assert "minimized" in setup and "schedule" in setup

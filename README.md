@@ -44,6 +44,10 @@ Once `mmu-ebwise` is connected to your AI assistant, try these ready-to-use prom
 | **Exam Timetable Check** | *"Check if my CLIC exam timetable is released yet, and list all scheduled exam dates and venues if available."* | `get_exam_timetable` |
 | **Google Calendar Sync** | *"Preview my MMU calendar sync first, then push deadlines and announcement test/quiz alerts to Google Calendar."* | `get_calendar_deadlines` (+ `calendar-sync` CLI) |
 
+<p align="center">
+  <img src="docs/assets/demo-overview.png" alt="MMU Academic Agent — Sync & MCP Overview" width="100%" />
+</p>
+
 ---
 
 ## Trust & FAQ
@@ -170,11 +174,13 @@ flowchart LR
 - **PeopleSoft Session-Expiry Resilience**: CLIC enforces short idle timeouts (`cmd=expire`). `clic-sync` runs on-demand after user login and fails closed immediately if the session expires mid-run.
 - **Google Calendar Sync**: Uses `[MMU-SYNC-KEY: ...]` markers to match existing events, formats titles with **Course Titles**, and schedules tiered reminders (`14d / 7d / 3d / 1d`) and announcement-derived alerts. Uncertain or interrupted writes require inspection before retrying.
 - **Untrusted-Content Boundary**: Course descriptions, forum posts, and PDFs are explicitly labeled as untrusted data to mitigate indirect prompt injection.
-- **450+ Automated Tests**: Unit and integration coverage across parsers, DPAPI codecs, CDP & Ego browser adapters, calendar idempotency, MCP stdio handshake, and fail-closed guards.
+- **580+ Automated Tests**: Unit and integration coverage across parsers, DPAPI codecs, CDP & Ego browser adapters, calendar idempotency, MCP stdio handshake, and fail-closed guards.
 
 ---
 
 ## Manual Setup & Local Sync
+
+**4-step roadmap:** `1. Install dependencies` → `2. Run .\mmu.cmd setup` → `3. Connect MCP to your AI assistant` → `4. Optional: Calendar & daily background sync`
 
 ### 1. Install & Run Tests (Windows, Python 3.11+ & Node.js 18+)
 
@@ -266,8 +272,15 @@ cd D:\path\to\MMU-Academic-Agent    # the folder you cloned into
 ```powershell
 .\mmu.cmd syllabus-import -PdfPath "<teaching plan>.pdf" -CourseCode MESF6223 -Preview
 .\mmu.cmd set-week1 -Week1Monday 2026-11-09
-.\mmu.cmd schedule -RunNow   # daily 09:00 and 21:00 background sync, tested once now
+.\mmu.cmd set-language -Language en  # switch calendar & notification text to English (default: zh)
+.\mmu.cmd schedule -RunNow           # daily 09:00 and 21:00 background sync, tested once now
 ```
+
+### 5. Daily Workflow (Manual vs. Automatic Sync)
+
+- **Automatic sync (`.\mmu.cmd schedule -RunNow`)**: Runs daily at `09:00` and `21:00` (catches up if your PC was off). **Keep the dedicated Chrome/Edge window open in the background (minimized is fine)** and signed in to eBwise. Because no MMU password is ever stored, closing that window or letting eBwise expire pauses automatic sync and pops up a clickable Windows notification telling you how to recover.
+- **Manual on-demand sync**: Prefer not to leave the browser open? Run `.\mmu.cmd start-browser` → `refresh` / `deep-sync` / `clic-sync` whenever you want fresh data, then close the window when done.
+- **CLIC (timetable / attendance / exams)**: PeopleSoft expires after a few idle minutes and often opens extra tabs. Keep **1 CLIC tab** open and run `.\mmu.cmd clic-sync` on demand (timetables and attendance rarely need twice-daily polling).
 
 **Exit codes and output.** Every sync command prints one line of ASCII-only JSON (non-English text is `\u`-escaped, so it parses the same in PowerShell 5.1, PowerShell 7, redirected output and Task Scheduler) and exits `0` on success, `1` on any failure. Failures carry a stable `error` code and the `step` that failed.
 

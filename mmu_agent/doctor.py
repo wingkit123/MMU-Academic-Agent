@@ -213,7 +213,7 @@ def check_gcalendar():
     except MoodleError:
         return _check("gcalendar", INFO, "gcalendar CLI not found (optional: only needed for calendar-sync; "
                       "export-ics works without it)", "See docs/CALENDAR.md")
-    return _check("gcalendar", INFO, "gcalendar CLI found. Check sign-in with: mmu.cmd calendar-sync -Preview")
+    return _check("gcalendar", INFO, "gcalendar CLI found. Check sign-in with: mmu.cmd calendar-sync -Preview (or run: gcalendar auth login)")
 
 
 def check_schedule():
@@ -232,6 +232,11 @@ def check_schedule():
 
 def run(cdp_url="http://127.0.0.1:9224"):
     checks = [check_python(), check_node(), *check_browser(cdp_url), check_app_data(), check_dpapi(), check_account(), check_snapshot(), check_gcalendar(), check_schedule()]
+    sched = next((c for c in checks if c["name"] == "schedule"), None)
+    win = next((c for c in checks if c["name"] == "dedicated_window"), None)
+    if sched and "installed" in sched.get("detail", "") and win and win["status"] == WARN:
+        win["detail"] = "Dedicated Chrome/Edge window is not running (needed for scheduled 09:00/21:00 sync)"
+        win["hint"] = "Run: mmu.cmd start-browser   (keep it open/minimized for background sync, and sign in to eBwise)"
     blocking = [c for c in checks if c["status"] == FAIL]
     pending = [c for c in checks if c["status"] == WARN]
     first = (blocking or pending or [None])[0]

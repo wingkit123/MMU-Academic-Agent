@@ -68,10 +68,14 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd doctor                   Check everything and show the next step',
     '  .\mmu.cmd start-browser            Open the dedicated Chrome/Edge window',
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
+    '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
+    '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
     '  .\mmu.cmd calendar-sync -Preview   Show what would be written to Google Calendar (no writes)',
-    '  .\mmu.cmd calendar-sync            Write deadlines to Google Calendar',
+    '  .\mmu.cmd calendar-sync            Write deadlines and notices to Google Calendar',
+    '  .\mmu.cmd calendar-sync -Timetable Write weekly CLIC classes to Google Calendar',
     '  .\mmu.cmd export-ics               Save an .ics file for Google/Apple/Outlook calendar',
     '  .\mmu.cmd schedule -RunNow         Install the daily 09:00/21:00 background sync and test it once',
+    '  .\mmu.cmd set-language -Language en Switch calendar & notification text to English (default: zh)',
     '',
     'All commands: .\mmu.cmd help -All     Calendar details: docs\CALENDAR.md'
   )
