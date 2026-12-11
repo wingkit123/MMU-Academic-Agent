@@ -156,6 +156,7 @@ def test_remote_write_failure_keeps_ids_written_so_far(monkeypatch, tmp_path):
         calendar_sync.sync_to_google_calendar(now=now)
     assert caught.value.payload["failed_stage"] == "calendar-write"
     assert caught.value.payload["created_count"] == 1
+    assert caught.value.payload["detail"]
     assert len(json.loads((tmp_path / "calendar-sync-state.json").read_text(encoding="utf-8"))) == 1
 
 

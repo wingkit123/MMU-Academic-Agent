@@ -963,7 +963,8 @@ def classify_plan(plan, existing, state):
 def _incomplete_payload(error, stage, counters):
     created, updated, skipped = counters
     code = getattr(error, "code", None)
-    return {
+    detail = getattr(error, "message", None) or str(error)
+    payload = {
         "status": "partial_failure",
         "error": code if isinstance(code, str) else "calendar_write_incomplete",
         "failed_stage": stage,
@@ -973,6 +974,9 @@ def _incomplete_payload(error, stage, counters):
         "events_may_exist_in_calendar": bool(created or updated) or stage == "calendar-write",
         "safe_retry": "Preview and check the calendar before retrying; a timed-out write may have succeeded.",
     }
+    if isinstance(detail, str) and detail.strip():
+        payload["detail"] = detail.strip()[:400]
+    return payload
 
 
 @contextmanager
