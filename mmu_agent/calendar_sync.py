@@ -711,27 +711,77 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
     }
 
 
+_CMD_SHIM_TRANSLATION = str.maketrans({
+    "&": "＆",
+    "|": "｜",
+    "<": "＜",
+    ">": "＞",
+    "^": "＾",
+    '"': "＂",
+    "!": "！",
+    "(": "（",
+    ")": "）",
+    "%": "％",
+})
+
+
+def _resolve_gcalendar_exe(cmd_path):
+    """Resolve the underlying gcalendar-*.exe binary behind a Windows .cmd/.bat launcher."""
+    path = Path(cmd_path)
+    if path.suffix.lower() not in (".cmd", ".bat"):
+        return None
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+    # Follow a one-hop wrapper shim (e.g. ~/.gemini/antigravity/bin/gcalendar.cmd).
+    call_match = re.search(r'^\s*call\s+"([^"]+\.(?:cmd|bat))"', text, re.IGNORECASE | re.MULTILINE)
+    if call_match:
+        target = Path(call_match.group(1))
+        if target.is_file() and target != path:
+            try:
+                text = target.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return None
+
+    app_data_env = os.environ.get("ANTIGRAVITY_APP_DATA_DIR", "").strip()
+    app_data = Path(app_data_env) if app_data_env else (Path.home() / ".gemini" / "antigravity")
+    bin_dir = app_data / "plugin_data" / "gcalendar" / "bin"
+
+    ver_match = re.search(r'set\s+"?CLI_VERSION=([^"\r\n]+)"?', text, re.IGNORECASE)
+    if ver_match:
+        candidate = bin_dir / f"gcalendar-{ver_match.group(1).strip()}.exe"
+        if candidate.is_file():
+            return [str(candidate)]
+
+    try:
+        candidates = [p for p in bin_dir.glob("gcalendar-*.exe") if p.is_file()]
+        if candidates:
+            latest = max(candidates, key=lambda p: p.stat().st_mtime)
+            return [str(latest)]
+    except OSError:
+        return None
+    return None
+
+
 def _find_gcalendar():
     found = shutil.which("gcalendar")
     if found:
-        return [found]
+        return _resolve_gcalendar_exe(found) or [found]
     fallback = Path.home() / ".gemini" / "config" / "plugins" / "gcalendar" / "skills" / "gcalendar" / "scripts" / "gcalendar.cmd"
     if fallback.is_file():
-        return [str(fallback)]
+        return _resolve_gcalendar_exe(fallback) or [str(fallback)]
     raise MoodleError("gcalendar_unavailable", "gcalendar CLI was not found on PATH.")
 
 
 def _sanitize_for_cmd_shim(args):
-    """Avoid Windows cmd.exe truncation on literal newlines and %var% expansion when calling .cmd shims."""
+    """Avoid Windows cmd.exe truncation and metacharacter expansion when calling .cmd shims."""
     cleaned = []
     for arg in args:
-        text = str(arg).replace("\r\n", "\n").replace("\r", "\n")
-        if re.search(r'[&|<>^"!]', text):
-            raise MoodleError("gcalendar_unsafe_argument", "Calendar text contains characters unsafe for a Windows command shim.")
-        text = text.replace("(", "（").replace(")", "）")
+        text = str(arg).replace("\r\n", "\n").replace("\r", "\n").translate(_CMD_SHIM_TRANSLATION)
         if "\n" in text:
             text = " · ".join(line.strip() for line in text.splitlines() if line.strip())
-        text = text.replace("%", "％")
         cleaned.append(text)
     return cleaned
 
