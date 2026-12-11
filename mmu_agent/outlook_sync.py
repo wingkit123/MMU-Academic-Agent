@@ -17,7 +17,7 @@ from .outlook_parser import (
     is_outlook_session_expired,
     normalize_outlook_messages,
 )
-from .outlook_store import save_outlook_cache
+from .outlook_store import load_outlook_cache, save_outlook_cache
 from .snapshot_backend import _require_local_opt_in
 
 _SCRIPT = Path(__file__).with_name("outlook_sync.mjs")
@@ -129,6 +129,12 @@ def sync_outlook(*, max_messages=30, space_id=None, space_name=None, browser_bac
         raise MoodleError(err_code, messages_by_code.get(err_code, f"Outlook sync failed ({err_code})."))
 
     messages = normalize_outlook_messages(raw.get("messages") or [], max_messages=max_messages)
+    previous = None
+    if not dry_run:
+        try:
+            previous = load_outlook_cache(pin, now=now_epoch)
+        except (OSError, ValueError):
+            pass
     mailbox_origin = raw.get("origin") or "https://outlook.office.com"
     payload = {
         "synced_at": now_epoch,
@@ -151,6 +157,8 @@ def sync_outlook(*, max_messages=30, space_id=None, space_name=None, browser_bac
         "messages_count": len(messages),
         "unread_count": unread_count,
         "academic_count": academic_count,
+        "new_academic_count": (sum(1 for m in messages if m.get("is_academic") and m.get("message_id") not in
+                                   {old.get("message_id") for old in previous["messages"]}) if previous is not None else 0),
     }
     if dry_run:
         summary["messages"] = messages

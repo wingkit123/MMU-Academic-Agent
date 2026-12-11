@@ -138,9 +138,7 @@ def canonical_assessment(label):
 
 
 def resolve_corrections(notices):
-    """When newer announcements mention the same assessment in the same course, keep only the newest
-    announcement's dates (a correction or reschedule) and give it a stable key, so the calendar event
-    is moved in place instead of duplicated."""
+    """Merge explicit, unambiguous corrections while retaining separately announced assessments."""
     groups = {}
     for notice in notices:
         if notice.get("category") not in {"assessment", "assessment_week"}:
@@ -150,17 +148,33 @@ def resolve_corrections(notices):
             groups.setdefault((notice.get("course_id"), canonical), []).append(notice)
     dropped = set()
     for (course_id, canonical), group in groups.items():
+        if len(group) > 1:
+            sections = [{m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(
+                " ".join(str(n.get(k) or "") for k in ("title", "source_title", "forum_name", "excerpt")))} for n in group]
+            newest_notice = max(group, key=lambda n: n.get("posted_at") or 0)
+            correction_text = " ".join(str(newest_notice.get(k) or "") for k in ("title", "source_title", "excerpt"))
+            explicit = re.search(r"\b(?:postponed|rescheduled|moved|shifted|changed|correction|corrected)\b", correction_text, re.I)
+            if len(group) != 2 or not explicit or any(s != sections[0] for s in sections) or not re.search(r"-\d+$", canonical):
+                for notice in group:
+                    notice["review_required"] = True
+                continue
         newest = max(n.get("posted_at") or 0 for n in group)
         keep = [n for n in group if (n.get("posted_at") or 0) == newest]
+        if len(group) > 1 and len(keep) != 1:
+            for notice in group:
+                notice["review_required"] = True
+            continue
         older = [n for n in group if (n.get("posted_at") or 0) != newest]
         for n in older:
             dropped.add(id(n))
-        if len(keep) == 1:
+        if len(keep) == 1 and re.search(r"-\d+$", canonical):
             kept = keep[0]
             kept["stable_key"] = f"{course_id}:{canonical}"
             kept["legacy_keys"] = sorted({legacy_notice_key(n) for n in group})
             if older:
                 kept["supersedes"] = sorted({n.get("discussion_id") for n in older if n.get("discussion_id") is not None})
+        elif len(group) == 1:
+            keep[0]["legacy_keys"] = [f"{course_id}:{canonical}"]
     return [n for n in notices if id(n) not in dropped]
 
 
@@ -550,9 +564,16 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
 
         # 2. Explicit-date assessments (Quiz / Test / Midterm / Exam / Lab exercise / Viva / Presentation)
         explicit_assessment_found = False
+        ambiguous_date = False
+        section_heading = ""
         for line in body.splitlines():
             s = line.strip()
             if not s or _NOISE_LINE_RE.search(s):
+                continue
+            if _ALL_SECTIONS_RE.search(s):
+                section_heading = ""
+            elif re.fullmatch(r"\s*[-*#]*\s*(?:TC|TT|TL|TM)\d+[A-Z]?\s*[:\-]?\s*", s, re.I):
+                section_heading = s
                 continue
             dates_on_line = extract_dates(s, ref_date=ref_date)
             if not dates_on_line:
@@ -562,7 +583,20 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 continue
             if not matches_section(s, course_name, sections_map):
                 continue
+            if section_heading and not _SECTION_TOKEN_RE.search(s) and not matches_section(section_heading, course_name, sections_map):
+                continue
             moved = _RESCHEDULE_TO_RE.search(s)
+            if re.search(r"\b(?:postponed|rescheduled|moved|shifted|changed)\b", s, re.I) and len(dates_on_line) > 1:
+                marker = list(re.finditer(r"\b(?:to|until|new\s+date\s*:)\s*", s, re.I))
+                if not marker:
+                    ambiguous_date = True
+                    continue
+                after = [d for d in dates_on_line if d[0] >= marker[-1].end() - 1]
+                if not after:
+                    ambiguous_date = True
+                    continue
+                dates_on_line = after
+                moved = None
             if moved:
                 after = [d for d in dates_on_line if d[0] >= moved.end() - 1]
                 if after:
@@ -638,7 +672,10 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     })
                     week_assessment_found = True
 
-        if (not explicit_assessment_found and not week_assessment_found and _ASSESSMENT_RE.search(title)
+        if ambiguous_date:
+            undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
+                            "source_url": source_url, "source": "announcement", "reason": "ambiguous_reschedule"})
+        elif (not explicit_assessment_found and not week_assessment_found and _ASSESSMENT_RE.search(title)
                 and not _RESULT_LINE_RE.search(title)):
             undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
                             "source_url": source_url, "source": "announcement",
@@ -716,7 +753,7 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     )
                     if not is_online_or_rep:
                         continue
-                    if not matches_section(s_clean, course_name, sections_map):
+                    if not matches_section(s_clean, course_name, sections_map) or not matches_section(cur_heading, course_name, sections_map):
                         continue
                     (sh, sm), (eh, em) = line_span
                     start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)

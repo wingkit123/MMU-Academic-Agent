@@ -84,7 +84,7 @@ Once `mmu-ebwise` is connected to your AI assistant, try these ready-to-use prom
 <summary><strong>4. Safe Dry-Run & Calendar Sync — Can I test before syncing real data or Google Calendar?</strong></summary>
 
 - **Zero-credential Mock Mode**: Run `.venv\Scripts\python.exe -I -m mmu_agent.mock_stdio` to test all MCP tools with synthetic course, attendance, and assignment data before logging into MMU.
-- **Idempotent Google Calendar Sync**: Running `calendar-sync -Preview` outputs a complete JSON dry-run plan first. Real sync tags created events with `[MMU-SYNC-KEY: ...]` fingerprints so re-runs update events in place without duplicates and never alter unrelated calendar events.
+- **Google Calendar Sync**: `calendar-sync -Preview` shows a dry-run plan. Sync uses `[MMU-SYNC-KEY: ...]` markers to match events; it stops when a truncated or invalid search makes matching unsafe. Check the calendar after an interrupted write before retrying.
 
 </details>
 
@@ -168,7 +168,7 @@ flowchart LR
 - **Account-Bound DPAPI Encryption**: Snapshots, deep announcement caches, and CLIC caches are encrypted with Windows `CryptProtectData` bound to the Windows user SID and pinned account identity.
 - **Browser-Agnostic Guarded Sync**: Defaults to standard Chrome/Edge via Playwright `connectOverCDP` in an isolated `--user-data-dir`, with optional Ego Browser support (`-Browser ego`) for Space ownership isolation.
 - **PeopleSoft Session-Expiry Resilience**: CLIC enforces short idle timeouts (`cmd=expire`). `clic-sync` runs on-demand after user login and fails closed immediately if the session expires mid-run.
-- **Idempotent Google Calendar Sync**: Uses `[MMU-SYNC-KEY: ...]` fingerprints to update existing events in place without duplicates, formats titles with clean **Course Titles** (not cryptic course codes), and schedules tiered advance reminders (`14d / 7d / 3d / 1d`) + announcement-extracted test/blended-week alerts.
+- **Google Calendar Sync**: Uses `[MMU-SYNC-KEY: ...]` markers to match existing events, formats titles with **Course Titles**, and schedules tiered reminders (`14d / 7d / 3d / 1d`) and announcement-derived alerts. Uncertain or interrupted writes require inspection before retrying.
 - **Untrusted-Content Boundary**: Course descriptions, forum posts, and PDFs are explicitly labeled as untrusted data to mitigate indirect prompt injection.
 - **450+ Automated Tests**: Unit and integration coverage across parsers, DPAPI codecs, CDP & Ego browser adapters, calendar idempotency, MCP stdio handshake, and fail-closed guards.
 

@@ -149,14 +149,14 @@ def _notice_overlaps_deadline(notice, items):
         return False
     n_course = notice.get("course_id")
     n_epoch = notice.get("start_epoch", 0)
-    n_words = set(re.findall(r"[a-z0-9]+", (notice.get("title") or "").lower()))
+    n_words = re.findall(r"[a-z0-9]+", (notice.get("title") or "").lower())
     for item in items:
         if item.get("course_id") != n_course:
             continue
         if abs(item.get("due_epoch", 0) - n_epoch) > 86400:
             continue
-        i_words = set(re.findall(r"[a-z0-9]+", (item.get("title") or "").lower()))
-        if n_words & i_words:
+        i_words = re.findall(r"[a-z0-9]+", (item.get("title") or "").lower())
+        if n_words and n_words == i_words:
             return True
     return False
 
@@ -474,7 +474,8 @@ def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_e
             "description": desc,
         }
         ev["fingerprint"] = hashlib.sha256(
-            json.dumps({k: ev[k] for k in ("summary", "start", "end", "rrule", "location", "color", "description")}, sort_keys=True, ensure_ascii=False).encode("utf-8")
+            json.dumps({**{k: ev[k] for k in ("summary", "rrule", "location", "color", "description")},
+                        "start_time": hhmm, "duration_minutes": duration_minutes}, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
         planned.append(ev)
     return planned
@@ -525,25 +526,7 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
                 if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
                     skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
                     continue
-                update_args = [
-                    "mutate", "update", remote_id,
-                    "--cal", calendar_id,
-                    "--summary", ev["summary"],
-                    "--description", ev["description"],
-                    "--color", ev["color"],
-                    "--send-updates", "none",
-                ]
-                if ev.get("location"):
-                    update_args.extend(["--location", ev["location"]])
-                try:
-                    _run_gcal(update_args)
-                except MoodleError:
-                    if not remote.get("_from_state"):
-                        raise
-                    remote = None  # saved event ID is gone; create it again below
-                if remote is not None:
-                    state[key] = {"event_id": remote_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
-                    updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
+                raise MoodleError("timetable_update_requires_review", "Existing recurring events require manual review before their schedule can change.")
             if remote is None:
                 out = _run_gcal([
                     "mutate", "recurring",
@@ -563,6 +546,8 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
                     for line in out.splitlines():
                         if "ID:" in line:
                             event_id = line.split("ID:", 1)[1].strip().rstrip(")")
+                if not event_id:
+                    raise MoodleError("gcalendar_invalid_response", "Created event ID was not returned; check the calendar before retrying.")
                 if event_id:
                     patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
                     if ev.get("location"):
@@ -598,6 +583,9 @@ def _sanitize_for_cmd_shim(args):
     cleaned = []
     for arg in args:
         text = str(arg).replace("\r\n", "\n").replace("\r", "\n")
+        if re.search(r'[&|<>^"!]', text):
+            raise MoodleError("gcalendar_unsafe_argument", "Calendar text contains characters unsafe for a Windows command shim.")
+        text = text.replace("(", "（").replace(")", "）")
         if "\n" in text:
             text = " · ".join(line.strip() for line in text.splitlines() if line.strip())
         text = text.replace("%", "％")
@@ -625,21 +613,28 @@ def _run_gcal(args):
 def _fetch_existing_mmu_events(calendar_id="primary"):
     raw = _run_gcal(["readonly", "search", "MMU-SYNC-KEY", "--cal", calendar_id, "--max", str(SEARCH_LIMIT), "--json"])
     try:
-        rows = json.loads(raw) if raw.strip() else []
+        rows = json.loads(raw)
     except json.JSONDecodeError:
         # Treating unreadable output as "no events" would create duplicates on the next write.
         raise MoodleError("gcalendar_invalid_response", "gcalendar search did not return JSON.") from None
     existing = _ExistingEvents()
     if isinstance(rows, dict):
-        rows = rows.get("items") or rows.get("events") or []
-    existing.truncated = isinstance(rows, list) and len(rows) >= SEARCH_LIMIT
+        rows = rows.get("items", rows.get("events"))
+    if not isinstance(rows, list):
+        raise MoodleError("gcalendar_invalid_response", "gcalendar search returned an invalid event list.")
+    existing.truncated = len(rows) >= SEARCH_LIMIT
     for row in rows:
         if not isinstance(row, dict) or not row.get("id"):
-            continue
+            raise MoodleError("gcalendar_invalid_response", "gcalendar search returned an invalid event.")
         desc = row.get("description") or ""
+        if not isinstance(desc, str):
+            raise MoodleError("gcalendar_invalid_response", "gcalendar search returned an invalid description.")
         m = _SYNC_KEY_RE.search(desc)
         if m:
-            existing[m.group(1).strip()] = row
+            key = m.group(1).strip()
+            if key in existing and existing[key]["id"] != row["id"]:
+                raise MoodleError("gcalendar_duplicate_key", "Multiple remote events share an MMU sync key.")
+            existing[key] = row
     return existing
 
 
@@ -723,6 +718,8 @@ def _existing_for_plan(calendar_id, plan, state):
             local = state.get(ev["sync_key"])
             if ev["sync_key"] not in existing and local and local.get("event_id"):
                 existing[ev["sync_key"]] = {"id": local["event_id"], "_from_state": True}
+        if any(ev["sync_key"] not in existing for ev in plan):
+            raise MoodleError("gcalendar_search_incomplete", "Search was truncated and some events cannot be identified safely.")
     return existing, truncated
 
 
@@ -753,8 +750,7 @@ def _incomplete_payload(error, stage, counters):
         "updated_count": len(updated),
         "skipped_count": len(skipped),
         "events_may_exist_in_calendar": bool(created or updated) or stage == "calendar-write",
-        "safe_retry": "Run calendar-sync again. Events are matched by their MMU-SYNC-KEY, so a retry "
-                      "updates them in place instead of creating duplicates.",
+        "safe_retry": "Preview and check the calendar before retrying; a timed-out write may have succeeded.",
     }
 
 
@@ -807,6 +803,8 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
     notices = merge_notices(parsed_notices["notices"], syllabus_notices)
     undated = parsed_notices.get("undated", []) + syllabus_undated
     plan = build_calendar_plan(items, notices=notices, now=now)
+    ambiguous = (any(notice.get("review_required") for notice in notices) or
+                 any(item.get("reason") == "ambiguous_reschedule" for item in undated))
     if dry_run:
         result = {
             "status": "dry_run",
@@ -818,11 +816,15 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             "syllabus_events": sum(1 for n in syllabus_notices if n in notices),
             "undated_items": [{k: u.get(k) for k in ("course_name", "title", "source", "reason")} for u in undated],
             "writes_performed": 0,
+            "review_required": ambiguous,
             "events": [{k: ev[k] for k in ("sync_key", "kind", "summary", "start", "end", "color")} for ev in plan],
         }
         preview = result
         reason = write_gate(snapshot, pin)
         preview["write_gate"] = {"status": "blocked", "reason": reason, "hint": _GATE_HINTS[reason]} if reason else {"status": "open"}
+        if ambiguous:
+            preview["write_gate"] = {"status": "blocked", "reason": "ambiguous_correction",
+                                     "hint": "Review the original announcements and calendar before syncing."}
         try:
             # Read-only search: a preview never creates or updates events.
             state = _load_state()
@@ -839,6 +841,9 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             f"would_{name}": sum(1 for action, _ in actions if action == name) for name in ("create", "update", "skip")}}
         return preview
 
+    if ambiguous:
+        raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked", "reason": "ambiguous_correction",
+                                    "writes_performed": 0, "hint": "Review the original announcements and calendar before syncing."})
     _gate_or_raise(snapshot, pin)
     state = _load_state()
     existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
@@ -865,12 +870,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                 ]
                 if ev.get("location"):
                     update_args.extend(["--location", ev["location"]])
-                try:
-                    _run_gcal(update_args)
-                except MoodleError:
-                    if not remote.get("_from_state"):
-                        raise
-                    remote = None  # saved event ID is gone; create it again below
+                _run_gcal(update_args)
                 if remote is not None:
                     state[key] = {
                         "event_id": remote_id,
@@ -909,6 +909,8 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                             event_id = line.split(":", 1)[1].strip()
                         elif line.startswith("Link:"):
                             link = line.split(":", 1)[1].strip()
+                if not event_id:
+                    raise MoodleError("gcalendar_invalid_response", "Created event ID was not returned; check the calendar before retrying.")
                 state[key] = {
                     "event_id": event_id,
                     "fingerprint": ev["fingerprint"],

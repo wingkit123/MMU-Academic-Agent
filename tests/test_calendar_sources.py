@@ -50,6 +50,32 @@ def test_newer_announcement_corrects_the_same_assessment_in_place():
     assert "notice:10:" in " ".join(main[0]["legacy_keys"])
 
 
+def test_distinct_unnumbered_and_section_assessments_are_not_collapsed():
+    notices = [
+        {"category": "assessment", "course_id": 1, "title": "Quiz", "event_date": "2026-12-03", "posted_at": 1},
+        {"category": "assessment", "course_id": 1, "title": "Quiz", "event_date": "2026-12-10", "posted_at": 2},
+        {"category": "assessment", "course_id": 1, "title": "TC1L Quiz 1", "posted_at": 3},
+        {"category": "assessment", "course_id": 1, "title": "TC2L Quiz 1", "posted_at": 4},
+    ]
+    result = ap.resolve_corrections(notices)
+    assert len(result) == 4 and all(n["review_required"] for n in result)
+
+
+def test_ambiguous_multiple_corrections_require_review():
+    notices = [{"category": "assessment", "course_id": 1, "title": "Quiz 1", "posted_at": i,
+                "source_title": "Quiz 1 postponed" if i == 3 else "Quiz 1"} for i in (1, 2, 3)]
+    result = ap.resolve_corrections(notices)
+    assert len(result) == 3 and all(n["review_required"] for n in result)
+
+
+def test_ambiguous_reschedule_date_is_reported_for_review():
+    post = _post(7, "Quiz 1 postponed", "Quiz 1 on 3 December 2026 is postponed. The date is 4 December 2026.",
+                 datetime(2026, 11, 25, tzinfo=MYT))
+    result = _notices([post])
+    assert not result["notices"]
+    assert result["undated"][0]["reason"] == "ambiguous_reschedule"
+
+
 def test_results_lines_do_not_become_assessments():
     out = _notices([_post(5, "Quiz 1 results", "Quiz 1 marks will be released on 20 December 2026.",
                           datetime(2026, 12, 1, tzinfo=MYT))])
@@ -59,6 +85,13 @@ def test_results_lines_do_not_become_assessments():
 def test_line_level_section_filter():
     body = "TC1L: Quiz 2 on 3 December 2026 at 10am\nTC2L: Quiz 2 on 4 December 2026 at 10am"
     out = _notices([_post(6, "Quiz 2 schedule", body, datetime(2026, 11, 25, tzinfo=MYT))],
+                   sections={"MESF6223": {"TC2L"}})
+    assert [n["event_date"] for n in out["notices"]] == ["2026-12-04"]
+
+
+def test_section_heading_applies_to_following_assessment_lines():
+    body = "TC1L:\nQuiz 1 on 3 December 2026 at 10am\nTC2L:\nQuiz 1 on 4 December 2026 at 10am"
+    out = _notices([_post(6, "Quiz 1 schedule", body, datetime(2026, 11, 25, tzinfo=MYT))],
                    sections={"MESF6223": {"TC2L"}})
     assert [n["event_date"] for n in out["notices"]] == ["2026-12-04"]
 

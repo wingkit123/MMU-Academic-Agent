@@ -173,7 +173,7 @@ try {
           if (url?.pathname === "/user/view.php") {
             const values = url.searchParams.getAll("id"), courses = url.searchParams.getAll("course");
             if (values.length !== 1 || courses.length !== 1 || !validId(values[0]) || !validId(courses[0]) ||
-                [...url.searchParams.keys()].some(name => !["id", "course", "showallcourses"].includes(name))) continue;
+                [...url.searchParams.keys()].some(name => !["id", "course", "showallcourses"].includes(name))) return {error:"account_unverified", reason:"profile_link_invalid"};
             ids.course.push(values[0]);
             continue;
           }

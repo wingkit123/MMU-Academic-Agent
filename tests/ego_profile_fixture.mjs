@@ -1,13 +1,14 @@
 // Model only the DOM queries on the fetched profile. The bridge still validates every link.
 globalThis.document = {};
 
-function fakeProfileResponse({id, otherId = id, key, duplicate = false, url = INPUT.origin + "/user/profile.php", forum = true, courseIds = []}) {
+function fakeProfileResponse({id, otherId = id, key, duplicate = false, malformedCourse = false, url = INPUT.origin + "/user/profile.php", forum = true, courseIds = []}) {
   const anchor = href => ({getAttribute: () => href});
   const profileLinks = forum ? [
     anchor("/mod/forum/user.php?id=" + id),
     anchor("/mod/forum/user.php?id=" + otherId + "&mode=discussions"),
   ] : [];
   for (const courseUserId of courseIds) profileLinks.push(anchor("/user/view.php?id=" + courseUserId + "&course=16520"));
+  if (malformedCourse) profileLinks.push(anchor("/user/view.php?id=" + id + "&course=invalid"));
   if (duplicate) profileLinks.push(profileLinks[0]);
   const tree = {querySelectorAll: () => profileLinks};
   const content = {

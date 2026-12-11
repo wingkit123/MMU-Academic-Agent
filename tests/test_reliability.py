@@ -178,6 +178,7 @@ def test_doctor_counts_tabs_per_site_without_urls():
 
 def test_doctor_report_never_contains_the_account_id(monkeypatch):
     monkeypatch.setattr("mmu_agent.account_identity.load_pin", lambda: "7654321")
+    monkeypatch.setattr("mmu_agent.sync_status.status", lambda: {})
     report = doctor.run("http://127.0.0.1:1")
     text = json.dumps(report)
     assert "7654321" not in text
@@ -228,7 +229,8 @@ def test_truncated_search_reuses_saved_event_ids_instead_of_duplicating(monkeypa
     assert result["created_count"] == 0 and len(cal.events) == created
 
 
-def test_saved_event_id_that_was_deleted_is_recreated(monkeypatch, tmp_path):
+@pytest.mark.parametrize("error_code", ["gcalendar_error", "gcalendar_timeout"])
+def test_saved_event_id_with_unverified_failure_is_not_recreated(monkeypatch, tmp_path, error_code):
     cal = FakeCalendar()
     now = _calendar_fixture(monkeypatch, tmp_path, cal)
     calendar_sync.sync_to_google_calendar(now=now)
@@ -242,8 +244,120 @@ def test_saved_event_id_that_was_deleted_is_recreated(monkeypatch, tmp_path):
         if args[:2] == ["readonly", "search"]:
             return json.dumps([{"id": "x", "description": "[MMU-SYNC-KEY: other]"}])
         if args[:2] == ["mutate", "update"] and args[2] in cal.events:
-            raise calendar_sync.MoodleError("gcalendar_error", "not found")
+            raise calendar_sync.MoodleError(error_code, "unverified failure")
         return cal(args)
     monkeypatch.setattr(calendar_sync, "_run_gcal", gone)
-    result = calendar_sync.sync_to_google_calendar(now=now)
-    assert result["created_count"] == len(state) and result["updated_count"] == 0
+    before = len(cal.events)
+    with pytest.raises(calendar_sync.CalendarWriteIncomplete):
+        calendar_sync.sync_to_google_calendar(now=now)
+    assert len(cal.events) == before
+
+
+@pytest.mark.parametrize("response", ["", "null", '{"error":"rate limited"}', "{}", "not json"])
+def test_invalid_calendar_search_fails_closed(monkeypatch, response):
+    monkeypatch.setattr(calendar_sync, "_run_gcal", lambda args: response)
+    with pytest.raises(calendar_sync.MoodleError) as error:
+        calendar_sync._fetch_existing_mmu_events()
+    assert error.value.code == "gcalendar_invalid_response"
+
+
+def test_truncated_search_without_saved_ids_never_creates(monkeypatch, tmp_path):
+    cal = FakeCalendar()
+    now = _calendar_fixture(monkeypatch, tmp_path, cal)
+    calendar_sync.sync_to_google_calendar(now=now)
+    (tmp_path / "calendar-sync-state.json").unlink()
+    monkeypatch.setattr(calendar_sync, "SEARCH_LIMIT", 1)
+    monkeypatch.setattr(calendar_sync, "_run_gcal", lambda args:
+                        json.dumps(list(cal.events.values())[:1]) if args[:2] == ["readonly", "search"] else cal(args))
+    before = len(cal.events)
+    with pytest.raises(calendar_sync.MoodleError) as error:
+        calendar_sync.sync_to_google_calendar(now=now)
+    assert error.value.code == "gcalendar_search_incomplete"
+    assert len(cal.events) == before
+
+
+def test_duplicate_remote_sync_keys_fail_closed(monkeypatch):
+    rows = [{"id": value, "description": "[MMU-SYNC-KEY: same]"} for value in ("one", "two")]
+    monkeypatch.setattr(calendar_sync, "_run_gcal", lambda args: json.dumps(rows))
+    with pytest.raises(calendar_sync.MoodleError) as error:
+        calendar_sync._fetch_existing_mmu_events()
+    assert error.value.code == "gcalendar_duplicate_key"
+
+
+@pytest.mark.parametrize("payload", ['x\" & whoami', 'x|whoami', 'x^y', 'x!y', 'x>file'])
+def test_windows_command_shim_rejects_shell_metacharacters(payload):
+    with pytest.raises(calendar_sync.MoodleError) as error:
+        calendar_sync._sanitize_for_cmd_shim(["--summary", payload])
+    assert error.value.code == "gcalendar_unsafe_argument"
+
+
+def test_unrelated_assessment_does_not_match_on_generic_word_or_number():
+    notice = {"category": "assessment", "course_id": 1, "title": "Quiz 1", "start_epoch": 100000}
+    item = {"course_id": 1, "title": "Lab 1 submission", "due_epoch": 100000}
+    assert not calendar_sync._notice_overlaps_deadline(notice, [item])
+
+
+def test_changed_timetable_series_is_not_reported_as_updated(monkeypatch):
+    monkeypatch.setattr(calendar_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(calendar_sync, "load_pin", lambda: "42")
+    monkeypatch.setattr(calendar_sync, "load_clic_cache", lambda pin, now=None: {})
+    monkeypatch.setattr(calendar_sync, "_read_snapshot", lambda pin: {"synced_at": 1})
+    monkeypatch.setattr(calendar_sync, "build_timetable_plan", lambda *args, **kwargs: [{"sync_key": "class:1", "fingerprint": "new"}])
+    monkeypatch.setattr(calendar_sync, "_load_state", lambda: {"class:1": {"event_id": "event", "fingerprint": "old"}})
+    monkeypatch.setattr(calendar_sync, "_existing_for_plan", lambda *args: ({"class:1": {"id": "event"}}, False))
+    monkeypatch.setattr(calendar_sync, "_save_state", lambda state: None)
+    writes = []
+    monkeypatch.setattr(calendar_sync, "_run_gcal", lambda args: writes.append(args))
+    with pytest.raises(calendar_sync.CalendarWriteIncomplete) as error:
+        calendar_sync.sync_timetable_to_google_calendar(now=1780000000)
+    assert error.value.payload["error"] == "timetable_update_requires_review"
+    assert not writes
+
+
+def test_ambiguous_correction_is_blocked_and_visible_in_preview(monkeypatch):
+    monkeypatch.setattr(calendar_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(calendar_sync, "load_pin", lambda: "42")
+    monkeypatch.setattr(calendar_sync, "collect_deadlines", lambda pin, now=None: ([], {"discussions": []}, {"synced_at": 1}))
+    monkeypatch.setattr(calendar_sync, "extract_announcement_notices", lambda *args: {
+        "week1_monday": None, "notices": [{"review_required": True}], "undated": []})
+    monkeypatch.setattr(calendar_sync, "load_syllabus_notices", lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr(calendar_sync, "merge_notices", lambda notices, rows: notices)
+    monkeypatch.setattr(calendar_sync, "build_calendar_plan", lambda *args, **kwargs: [])
+    monkeypatch.setattr(calendar_sync, "_load_state", lambda: {})
+    monkeypatch.setattr(calendar_sync, "_existing_for_plan", lambda *args: ({}, False))
+    preview = calendar_sync.sync_to_google_calendar(dry_run=True)
+    assert preview["write_gate"]["reason"] == "ambiguous_correction"
+    with pytest.raises(calendar_sync.CalendarWriteBlocked) as error:
+        calendar_sync.sync_to_google_calendar()
+    assert error.value.payload["writes_performed"] == 0
+
+
+def test_create_without_returned_id_is_partial_failure(monkeypatch, tmp_path):
+    cal = FakeCalendar()
+    now = _calendar_fixture(monkeypatch, tmp_path, cal)
+    def incomplete(args):
+        if args[:2] == ["mutate", "create"]:
+            cal(args)
+            return "{}"
+        return cal(args)
+    monkeypatch.setattr(calendar_sync, "_run_gcal", incomplete)
+    with pytest.raises(calendar_sync.CalendarWriteIncomplete) as error:
+        calendar_sync.sync_to_google_calendar(now=now)
+    assert error.value.payload["events_may_exist_in_calendar"] is True
+    assert len(cal.events) == 1
+
+
+def test_pdf_extractor_timeout_and_invalid_payload_are_structured(monkeypatch, tmp_path):
+    from mmu_agent import syllabus_calendar as syllabus
+    path = tmp_path / "fixture.pdf"
+    path.write_bytes(b"%PDF-fixture")
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired("extract", 60)
+    monkeypatch.setattr(syllabus.subprocess, "run", timeout)
+    with pytest.raises(calendar_sync.MoodleError) as error:
+        syllabus._read_pdf_text(path)
+    assert error.value.code == "pdf_timeout"
+    monkeypatch.setattr(syllabus.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess([], 0, stdout=b"[]"))
+    with pytest.raises(calendar_sync.MoodleError) as error:
+        syllabus._read_pdf_text(path)
+    assert error.value.code == "invalid_pdf"

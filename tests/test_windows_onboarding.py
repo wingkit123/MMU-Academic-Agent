@@ -1,7 +1,122 @@
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell compatibility")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_all_powershell_scripts_parse(shell):
+    executable = shutil.which(shell)
+    if not executable:
+        pytest.skip(f"{shell} not installed")
+    command = ("$bad=@(); Get-ChildItem -LiteralPath $env:MMU_TEST_SCRIPTS -Filter '*.ps1' | ForEach-Object { "
+               "$e=$null; $t=$null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$t,[ref]$e) | Out-Null; "
+               "if ($e.Count) { $bad += $_.Name; $e | ForEach-Object { Write-Output $_.Message } } }; if ($bad.Count) { exit 1 }")
+    env = {**os.environ, "MMU_TEST_SCRIPTS": str(ROOT / "scripts")}
+    result = subprocess.run([executable, "-NoProfile", "-Command", command], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(os.name != "nt" or not shutil.which("pwsh"), reason="Windows PowerShell 7 launcher")
+def test_cmd_propagates_powershell_failure(tmp_path):
+    shutil.copy(ROOT / "mmu.cmd", tmp_path / "mmu.cmd")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "agent.ps1").write_text("exit 7", encoding="ascii")
+    result = subprocess.run([os.environ["COMSPEC"], "/c", str(tmp_path / "mmu.cmd")], capture_output=True, timeout=30)
+    assert result.returncode == 7
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_run_now_reads_new_run_after_log_rollover(tmp_path, shell):
+    if not shutil.which(shell):
+        pytest.skip(f"{shell} not installed")
+    log = tmp_path / "MMU-Academic-Agent" / "runtime" / "scheduled-sync.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("\n".join(json.dumps({"run_id": "old", "step": "old"}) for _ in range(2000)) + "\n", encoding="utf-8")
+    runner = r'''
+function Get-ScheduledTask { param($TaskName, $ErrorAction) @{ State='Ready' } }
+function Get-ScheduledTaskInfo { param($TaskName) @{ LastTaskResult=0; LastRunTime=(Get-Date) } }
+function Start-Sleep { param($Seconds) }
+function Start-ScheduledTask {
+  param($TaskName)
+  $log = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime\scheduled-sync.log'
+  $lines = @(Get-Content -LiteralPath $log)
+  $lines = @($lines[-1998..-1]) + @('{"run_id":"new","step":"start","status":"running"}', '{"run_id":"new","step":"complete","status":"ok"}')
+  Set-Content -LiteralPath $log -Value $lines -Encoding UTF8
+}
+& $env:MMU_TEST_SCHEDULE -RunNow -TimeoutMinutes 1
+'''
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SCHEDULE": str(ROOT / "scripts/install-schedule.ps1")}
+    result = subprocess.run([shutil.which(shell), "-NoProfile", "-Command", runner], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)["status"] == "ok"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_scheduled_partial_failure_is_not_reported_as_skip(tmp_path, shell):
+    if not shutil.which(shell):
+        pytest.skip(f"{shell} not installed")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copy(ROOT / "scripts/scheduled-sync.ps1", scripts / "scheduled-sync.ps1")
+    (scripts / "agent.ps1").write_text(r'''
+param([Parameter(ValueFromRemainingArguments=$true)]$Rest)
+if ($Rest[0] -eq 'calendar-sync') {
+  Write-Output '{"status":"partial_failure","error":"gcalendar_unavailable","failed_stage":"calendar-write","created_count":1,"updated_count":0,"events_may_exist_in_calendar":true}'
+  exit 1
+}
+Write-Output '{"status":"ok"}'
+exit 0
+''', encoding="utf-8")
+    runner = "function Start-Process { param($FilePath,$ArgumentList,$WindowStyle,[switch]$Wait) }; & $env:MMU_TEST_SYNC"
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SYNC": str(scripts / "scheduled-sync.ps1")}
+    result = subprocess.run([shutil.which(shell), "-NoProfile", "-Command", runner], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 1, result.stdout + result.stderr
+    log = tmp_path / "MMU-Academic-Agent" / "runtime" / "scheduled-sync.log"
+    entries = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines()]
+    assert any(e["step"] == "calendar-write" and e["status"] == "error" for e in entries)
+    assert entries[-1]["step"] == "complete" and entries[-1]["status"] == "error"
+
+
+@pytest.mark.skipif(os.name != "nt" or not shutil.which("pwsh"), reason="Windows PowerShell test")
+def test_run_now_rejects_already_running_task(tmp_path):
+    runner = r'''
+function Get-ScheduledTask { param($TaskName, $ErrorAction) @{ State='Running' } }
+function Start-ScheduledTask { throw 'must not start an already running task' }
+& $env:MMU_TEST_SCHEDULE -RunNow
+'''
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SCHEDULE": str(ROOT / "scripts/install-schedule.ps1")}
+    result = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-Command", runner], env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["status"] == "already_running"
+
+
+@pytest.mark.skipif(os.name != "nt" or not shutil.which("pwsh"), reason="Windows PowerShell test")
+def test_reinstall_preserves_existing_optional_switches(tmp_path):
+    runner = r'''
+function Get-ScheduledTask { param($TaskName,$ErrorAction) @{ Actions=@(@{ Arguments='-File x -IncludeOutlook -SkipCalendar' }) } }
+function New-ScheduledTaskAction { param($Execute,$Argument,$WorkingDirectory) $script:captured=$Argument; return @{ Arguments=$Argument } }
+function New-ScheduledTaskTrigger { param([switch]$Weekly,$DaysOfWeek,$At) return @{} }
+function New-ScheduledTaskSettingsSet { param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$ExecutionTimeLimit,$MultipleInstances) return @{} }
+function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) return @{} }
+function Register-ScheduledTask { param($TaskName,$Action,$Trigger,$Settings,$Principal,$Description,[switch]$Force) }
+function Get-ScheduledTaskInfo { param($TaskName) @{ NextRunTime=$null } }
+& $env:MMU_TEST_SCHEDULE
+Write-Output "CAPTURED:$script:captured"
+'''
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SCHEDULE": str(ROOT / "scripts/install-schedule.ps1")}
+    result = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-Command", runner], env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout.splitlines()[0])
+    assert payload["include_outlook"] is True and payload["skip_calendar"] is True
 
 
 def test_mmu_cmd_wrapper_falls_back_to_windows_powershell():
