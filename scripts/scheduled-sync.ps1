@@ -13,7 +13,6 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $agentScript = Join-Path $PSScriptRoot 'agent.ps1'
 $runtimeDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime'
 $logPath = Join-Path $runtimeDir 'scheduled-sync.log'
-$outlookStatePath = Join-Path $runtimeDir 'outlook-notify-state.json'
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
@@ -129,12 +128,10 @@ if ($IncludeOutlook) {
     $unread = if ($outlook.parsed) { [int]$outlook.parsed.unread_count } else { 0 }
     $academic = if ($outlook.parsed) { [int]$outlook.parsed.academic_count } else { 0 }
     Write-SyncLog @{ step = 'outlook-sync'; status = 'ok'; unread_count = $unread; academic_count = $academic }
-    $previous = 0
-    try { $previous = [int]((Get-Content -LiteralPath $outlookStatePath -Raw -Encoding UTF8 | ConvertFrom-Json).academic_count) } catch {}
-    if ($academic -gt $previous) {
-      Send-WindowsToast -Title 'MMU Outlook 有新的学术邮件' -Body "收件箱有 $academic 封学术相关邮件（未读 $unread 封），请打开 Outlook 查看。"
+    $newAcademic = if ($outlook.parsed) { [int]$outlook.parsed.new_academic_count } else { 0 }
+    if ($newAcademic -gt 0) {
+      Send-WindowsToast -Title 'MMU Outlook 有新的学术邮件' -Body "发现 $newAcademic 封新的学术相关邮件（未读 $unread 封），请打开 Outlook 查看。"
     }
-    try { (@{ academic_count = $academic; unread_count = $unread } | ConvertTo-Json -Compress) | Set-Content -LiteralPath $outlookStatePath -Encoding UTF8 } catch {}
   }
 }
 
@@ -150,7 +147,7 @@ $calStatus = if ($cal.parsed -and $cal.parsed.status) { [string]$cal.parsed.stat
 if ($cal.exit_code -ne 0) {
   $errCode = Get-ErrorCode $cal 'calendar_sync_failed'
   $errMsg = if ($cal.parsed -and $cal.parsed.message) { [string]$cal.parsed.message } else { '' }
-  if ($errCode -eq 'gcalendar_unavailable') {
+  if ($errCode -eq 'gcalendar_unavailable' -and $calStatus -ne 'partial_failure' -and $calStatus -ne 'blocked') {
     Write-SyncLog @{ step = 'calendar-write'; status = 'skipped'; reason = 'gcalendar_unavailable' }
     Write-SyncLog @{ step = 'complete'; status = 'ok' }
     exit 0
@@ -158,7 +155,7 @@ if ($cal.exit_code -ne 0) {
   if ($calStatus -eq 'blocked') {
     $reason = [string]$cal.parsed.reason
     Write-SyncLog @{ step = 'calendar-write'; status = 'blocked'; reason = $reason; writes_performed = 0 }
-    Send-WindowsToast -Title 'MMU 日历同步已暂停' -Body "本地数据不可靠 ($reason)，没有写入日历。请重新登录并运行 mmu.cmd refresh。"
+    Send-WindowsToast -Title 'MMU 日历同步已暂停' -Body "日历同步已阻止 ($reason)，没有写入日历。请运行预览并检查原因。"
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'calendar-write' }
     exit 1
   }
@@ -170,7 +167,7 @@ if ($cal.exit_code -ne 0) {
       created_count = $cal.parsed.created_count; updated_count = $cal.parsed.updated_count
       events_may_exist_in_calendar = $cal.parsed.events_may_exist_in_calendar
     }
-    Send-WindowsToast -Title 'MMU 日历同步未完成' -Body '部分事件可能已经写入日历。再运行一次 calendar-sync 是安全的，不会重复创建。'
+    Send-WindowsToast -Title 'MMU 日历同步未完成' -Body '部分事件可能已经写入日历。重试前请先预览并检查日历。'
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = $loggedStage }
     exit 1
   }

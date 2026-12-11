@@ -136,6 +136,22 @@ def test_outlook_sync_fail_closed_and_dry_run(monkeypatch):
     assert not saved
 
 
+def test_new_academic_mail_uses_message_identity_and_suppresses_first_run(monkeypatch):
+    monkeypatch.setattr(outlook_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(outlook_sync, "load_pin", lambda: "42")
+    monkeypatch.setattr(outlook_sync, "save_outlook_cache", lambda pin, payload: None)
+    monkeypatch.setattr(outlook_sync, "_run_outlook_browser", lambda **kwargs: {
+        "status": "ok", "url": "https://outlook.office.com/mail/",
+        "messages": [{"message_id": "new", "subject": "Quiz", "sender_email": "x@mmu.edu.my"}],
+    })
+    monkeypatch.setattr(outlook_sync, "load_outlook_cache", lambda *args, **kwargs: {"messages": [{"message_id": "old"}]})
+    assert outlook_sync.sync_outlook(now=1780000000)["new_academic_count"] == 1
+    def no_cache(*args, **kwargs):
+        raise FileNotFoundError()
+    monkeypatch.setattr(outlook_sync, "load_outlook_cache", no_cache)
+    assert outlook_sync.sync_outlook(now=1780000000)["new_academic_count"] == 0
+
+
 def test_mcp_get_outlook_messages_mock_and_filtering(monkeypatch):
     monkeypatch.delenv("MMU_BACKEND", raising=False)
     monkeypatch.delenv("MMU_ALLOW_REAL_DATA", raising=False)

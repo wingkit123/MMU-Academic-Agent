@@ -287,12 +287,9 @@ def test_announcement_parser_extracts_weeks_exams_quizzes_and_skips_noise():
     assert "notice:96236:blended-w5:20261207" in keys
     assert "notice-remind-1d:96236:blended-w5:20261207" in keys
     assert keys["notice-remind-1d:96236:blended-w5:20261207"]["start"].startswith("2026-12-06T09:00:00+08:00")
-    # Assessments use a stable per-course key so a later correction moves the same event;
-    # the previous per-announcement key is kept as a legacy key for in-place migration.
-    assert "notice:16564:test" in keys
-    assert "notice:91648:test-40:20270129" in keys["notice:16564:test"]["legacy_keys"]
-    assert "notice-remind-14d:16564:test" in keys
-    assert "notice-remind-14d:91648:test-40:20270129" in keys["notice-remind-14d:16564:test"]["legacy_keys"]
+    # Unnumbered assessments retain their own announcement identity.
+    assert "notice:91648:test-40:20270129" in keys
+    assert "notice-remind-14d:91648:test-40:20270129" in keys
     assert "notice:16572:quiz-2" in keys
     assert "notice-remind-7d:16572:quiz-2" in keys
 
@@ -401,3 +398,6 @@ def test_build_timetable_plan_recurring_events():
     assert by_key["class:2630:TUE:CDS6214:Tutorial:10:00"]["color"] == "1"
     assert by_key["class:2630:FRI:CDS6214:Lecture:15:00"]["color"] == "9"
     assert by_key["class:2630:FRI:CDS6214:Lecture:15:00"]["rrule"] == "RRULE:FREQ=WEEKLY;UNTIL=20270214T155959Z"
+    next_week = calendar_sync.build_timetable_plan(clic, courses_map={"CDS6214": "Data Science Fundamentals"},
+        start_date=date(2026, 12, 15), term_end_date=date(2027, 2, 14), duration_minutes=120)
+    assert {e["sync_key"]: e["fingerprint"] for e in plan} == {e["sync_key"]: e["fingerprint"] for e in next_week}

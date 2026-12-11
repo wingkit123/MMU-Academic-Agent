@@ -29,27 +29,43 @@ if ($RunNow) {
     Write-Json @{ status = 'not_found'; task_name = $TaskName; hint = 'Install it first: .\scripts\install-schedule.ps1' }
     exit 1
   }
-  $logPath = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime\scheduled-sync.log'
-  $before = if (Test-Path -LiteralPath $logPath) { @(Get-Content -LiteralPath $logPath -Encoding UTF8).Count } else { 0 }
-  Start-ScheduledTask -TaskName $TaskName
-  $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
-  Start-Sleep -Seconds 3
-  while ((Get-ScheduledTask -TaskName $TaskName).State -eq 'Running' -and (Get-Date) -lt $deadline) {
-    Start-Sleep -Seconds 5
+  if ([string]$task.State -in @('Running', 'Queued')) {
+    Write-Json @{ status = 'already_running'; task_name = $TaskName; hint = 'Wait for the existing run to finish before starting another.' }
+    exit 1
   }
-  $state = [string](Get-ScheduledTask -TaskName $TaskName).State
-  $info = Get-ScheduledTaskInfo -TaskName $TaskName
-  $steps = @()
+  $logPath = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime\scheduled-sync.log'
+  $before = @()
   if (Test-Path -LiteralPath $logPath) {
-    $new = @(Get-Content -LiteralPath $logPath -Encoding UTF8) | Select-Object -Skip $before
-    foreach ($line in $new) {
-      try { $steps += ($line | ConvertFrom-Json) } catch {}
+    foreach ($line in @(Get-Content -LiteralPath $logPath -Encoding UTF8)) {
+      try { $entry = $line | ConvertFrom-Json; if ($entry.run_id) { $before += $entry.run_id } } catch {}
     }
   }
-  $complete = $steps | Where-Object { $_.step -eq 'complete' } | Select-Object -Last 1
-  $verdict = if ($state -eq 'Running') { 'still_running' }
+  Start-ScheduledTask -TaskName $TaskName
+  $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+  $steps = @()
+  $complete = $null
+  $finishedPolls = 0
+  do {
+    Start-Sleep -Seconds 3
+    $entries = @()
+    if (Test-Path -LiteralPath $logPath) {
+      foreach ($line in @(Get-Content -LiteralPath $logPath -Encoding UTF8)) {
+        try { $entries += ($line | ConvertFrom-Json) } catch {}
+      }
+    }
+    $start = $entries | Where-Object { $_.step -eq 'start' -and $_.run_id -and $_.run_id -notin $before } | Select-Object -Last 1
+    if ($start) {
+      $steps = @($entries | Where-Object { $_.run_id -eq $start.run_id })
+      $complete = $steps | Where-Object { $_.step -eq 'complete' } | Select-Object -Last 1
+      if ([string](Get-ScheduledTask -TaskName $TaskName).State -notin @('Running', 'Queued')) { $finishedPolls++ } else { $finishedPolls = 0 }
+    }
+  } while (-not $complete -and $finishedPolls -lt 2 -and (Get-Date) -lt $deadline)
+  $state = [string](Get-ScheduledTask -TaskName $TaskName).State
+  $info = Get-ScheduledTaskInfo -TaskName $TaskName
+  $verdict = if ($complete -and $complete.status -eq 'ok') { 'ok' }
+             elseif ($complete) { 'failed' }
+             elseif ($state -in @('Running', 'Queued')) { 'still_running' }
              elseif (-not $steps) { 'no_log_written' }
-             elseif ($complete -and $complete.status -eq 'ok') { 'ok' }
              else { 'failed' }
   Write-Json @{
     status = $verdict
@@ -71,6 +87,13 @@ if ($RunNow) {
     }
   }
   if ($verdict -eq 'ok') { exit 0 } else { exit 1 }
+}
+
+$existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+if ($existingTask -and $existingTask.Actions) {
+  $existingArgs = [string]$existingTask.Actions[0].Arguments
+  if (-not $PSBoundParameters.ContainsKey('IncludeOutlook') -and $existingArgs -match '(?:^|\s)-IncludeOutlook(?:\s|$)') { $IncludeOutlook = $true }
+  if (-not $PSBoundParameters.ContainsKey('SkipCalendar') -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|$)') { $SkipCalendar = $true }
 }
 
 $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue

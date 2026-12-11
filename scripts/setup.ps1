@@ -83,7 +83,7 @@ if ($account.status -ne 'ok') {
   # Interactive: run directly on the console so the input prompt shows immediately.
   & $agent enroll -CdpPort $CdpPort
   if ($LASTEXITCODE -ne 0) { $results['enroll'] = "failed (exit $LASTEXITCODE)"; Stop-Setup 'Account binding did not finish (see the message above).' }
-  $results['enroll'] = 'ok
+  $results['enroll'] = 'ok'
 } else {
   $results['enroll'] = 'ok (already bound)'
   Write-Host 'An account is already bound.'

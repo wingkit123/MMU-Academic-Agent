@@ -16,7 +16,7 @@ import pytest
     ("enroll", "data", 0), ("profile_key_mismatch", "session_changed", 0), ("card_hidden", "data", 2), ("card_oversize", "data", 2),
     ("forum_metadata", "data", 1),
     ("course_only", "data", 1), ("course_only_mismatch", "account_mismatch", 0),
-    ("course_conflict", "account_unverified", 0), ("no_identity_links", "account_unverified", 0),
+    ("course_conflict", "account_unverified", 0), ("malformed_course", "account_unverified", 0), ("no_identity_links", "account_unverified", 0),
 ])
 def test_bridge_loads_pin_before_moodle_fetch(tmp_path, scenario, expected, calls):
     root = Path(__file__).resolve().parents[1] / "mmu_agent"
@@ -58,7 +58,7 @@ globalThis.fetch=async(url, options)=>{
     const courseOnly = ['course_only', 'course_only_mismatch', 'no_identity_links'].includes(scenario);
     return fakeProfileResponse({id, otherId:scenario==='inconsistent'?765432:id, forum:!courseOnly,
       courseIds:scenario==='no_identity_links'?[]:courseOnly?[id, id]:scenario==='course_conflict'?[765432]:[id],
-      key:scenario==='profile_key_mismatch'?'other_private_session':'private_session', duplicate:scenario==='duplicate',
+      key:scenario==='profile_key_mismatch'?'other_private_session':'private_session', duplicate:scenario==='duplicate', malformedCourse:scenario==='malformed_course',
       url:scenario==='other_profile'?url+'?id=765432':url});
   }
   fetches++;

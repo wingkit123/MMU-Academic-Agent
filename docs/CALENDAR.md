@@ -61,8 +61,12 @@ Every event description ends with `[MMU-SYNC-KEY: ...]`. On each run the agent s
 
 - **Assessments** use a stable key per course and assessment (`notice:<course id>:quiz-1`). If a newer announcement moves Quiz 1, the same calendar event moves.
 - **Upgrading from older versions:** events created under the old per-announcement key are found through a legacy-key lookup and re-keyed in place.
-- **More than 250 MMU events:** if the search returns 250 events (its limit), the agent also uses the event IDs it saved locally, so events past the limit are updated, not duplicated. If a saved event was deleted in Google Calendar, it is created again.
+- **More than 250 MMU events:** the agent uses saved event IDs for events outside the search results. If a planned event cannot be matched, it stops with `gcalendar_search_incomplete`. An update failure does not prove deletion, so the agent stops rather than creating another event. Check the calendar and restore the local state or resolve the affected event before retrying.
 - **Unreadable search output:** the run stops with `gcalendar_invalid_response` instead of assuming "no events" and creating duplicates.
+- **Recurring timetable changes:** existing series are not automatically changed when the proposed schedule differs, because the CLI update path does not verify recurrence changes. The run stops with `timetable_update_requires_review`; inspect and update the series manually. Set a fixed teaching end date or week 1 so the proposed term does not slide each day. Existing state from an older version may also require review once.
+- **Windows command shims:** if a calendar field contains shell metacharacters, sync stops with `gcalendar_unsafe_argument` rather than passing potentially unsafe text to a `.cmd`/`.bat` launcher.
+- **Ambiguous assessment notices:** when multiple notices cannot be matched safely, preview reports `review_required` and live sync is blocked until the announcements and existing calendar are reviewed. This includes repeated unnumbered assessments and multiple follow-ups that could refer to separate events.
+  There is no manual override for an unresolved match; use the preview and maintain the affected calendar entries manually until the source data can be disambiguated.
 
 ## 4. When the agent refuses to write (degraded-cache rules)
 
@@ -85,7 +89,11 @@ If some events were written and then something failed, the output is:
 {"status": "partial_failure", "failed_stage": "calendar-write", "events_may_exist_in_calendar": true, "safe_retry": "..."}
 ```
 
-`failed_stage` is `calendar-write` (Google stopped answering) or `state-save` (the local state file could not be saved). In both cases, **running `.\mmu.cmd calendar-sync` again is safe**: events are matched by their sync key and updated, not duplicated.
+`failed_stage` is `calendar-write` (Google stopped answering) or `state-save` (the local state file could not be saved). A timed-out write may have succeeded. Preview and inspect the affected events before retrying; do not assume that an interrupted run wrote nothing.
+
+### Upgrading an earlier ICS export
+
+Assessment identifiers changed between versions. Re-importing a newer `.ics` into a calendar that already contains the old export can leave duplicate entries, because an import cannot safely remove previously imported events. Inspect the old imported events and remove them manually only after identifying them, or import the new file into a separate calendar. Calendar applications differ in how they handle repeated imports; verify their behavior before replacing anything.
 
 ## 6. Date types
 

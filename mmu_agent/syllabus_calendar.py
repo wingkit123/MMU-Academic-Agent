@@ -275,16 +275,23 @@ def _read_pdf_text(path):
         raise MoodleError("pdf_too_large", "The PDF is larger than 16 MB.")
     if not data.startswith(b"%PDF-"):
         raise MoodleError("invalid_pdf", "The file is not a PDF.")
-    process = subprocess.run([sys.executable, "-I", "-m", "mmu_agent.pdf_extract", "--max-bytes", str(_MAX_PDF_BYTES)],
-                             input=data, capture_output=True, timeout=60, check=False)
+    try:
+        process = subprocess.run([sys.executable, "-I", "-m", "mmu_agent.pdf_extract", "--max-bytes", str(_MAX_PDF_BYTES)],
+                                 input=data, capture_output=True, timeout=60, check=False)
+    except subprocess.TimeoutExpired:
+        raise MoodleError("pdf_timeout", "PDF extraction timed out.") from None
     try:
         result = json.loads(process.stdout)
     except ValueError:
         raise MoodleError("invalid_pdf", "The PDF could not be read.") from None
+    if not isinstance(result, dict):
+        raise MoodleError("invalid_pdf", "The PDF extractor returned an invalid response.")
     if result.get("status") != "parsed":
         raise MoodleError(result.get("status") if result.get("status") in {
             "invalid_pdf", "encrypted_pdf", "page_limit_exceeded", "text_limit_exceeded", "no_text", "parser_not_installed"
         } else "invalid_pdf", "The PDF has no extractable text." if result.get("status") == "no_text" else "The PDF could not be read.")
+    if not isinstance(result.get("text"), str):
+        raise MoodleError("invalid_pdf", "The PDF extractor returned invalid text.")
     return data, result["text"]
 
 
