@@ -165,6 +165,48 @@ class MockBackend:
                     }
                 ],
             }
+        if kind == "teams_updates":
+            return {
+                "synthetic": True,
+                "source_system": "mmu_teams",
+                "status": "available",
+                "teams_origin": "https://teams.cloud.microsoft",
+                "synced_at": current["synced_at"],
+                "freshness": "synthetic",
+                "untrusted_data": True,
+                "items": [
+                    {
+                        "item_id": "synthetic-teams-post-1",
+                        "kind": "channel_post",
+                        "team_name": "CDS1014 Data Structures",
+                        "channel_name": "General",
+                        "author": "Synthetic Lecturer",
+                        "title": "CDS1014 Replacement Lecture Announcement",
+                        "timestamp": "2026-12-09T10:00:00+08:00",
+                        "due_at": "",
+                        "preview": "Friday tutorial moved to online Teams meeting at 14:00.",
+                        "web_link": "https://teams.cloud.microsoft/",
+                        "is_academic": True,
+                        "academic_signals": ["course:CDS1014", "kw:announcement", "kw:lecture", "kw:meeting", "kw:replacement", "kw:tutorial"],
+                        "untrusted_data": True,
+                    },
+                    {
+                        "item_id": "synthetic-teams-assign-1",
+                        "kind": "assignment",
+                        "team_name": "CDS1014 Data Structures",
+                        "channel_name": "Assignments",
+                        "author": "",
+                        "title": "Lab 3 Binary Trees",
+                        "timestamp": "",
+                        "due_at": "2026-12-14 23:59",
+                        "preview": "Lab 3 Binary Trees Due 2026-12-14 23:59",
+                        "web_link": "https://teams.cloud.microsoft/",
+                        "is_academic": True,
+                        "academic_signals": ["kind:assignment", "course:CDS1014", "kw:due", "kw:lab"],
+                        "untrusted_data": True,
+                    },
+                ],
+            }
         changes = change_records(compare(previous, current))
         return {"synthetic": True, "changes": changes, "snapshot_status": status,
                 "continuity": change_continuity(changes, last_observed_at)}

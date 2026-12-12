@@ -41,5 +41,6 @@ Reload the client. Check for `health_check`, then try a prompt below. For synthe
 - “Call health_check. Show how old the cached data is before listing this week's deadlines in Malaysia time. Identify missing dates.”
 - “Use get_attendance and get_class_schedule. Flag recorded rates below 80% and show the course codes. Do not infer university decisions.”
 - “Use plan_timetable with preferences `{"day_off":["FRI"],"no_early_before":"09:00","top":3}` on my cached sections. Compare free days, room changes and gaps. Explain any conflicts.”
+- “Use get_teams_updates with `academic_only=true` to summarize recent course channel announcements, Teams assignments, and online class meetings.”
 
 Run `.\mmu.cmd capture-offered-classes` yourself first for cached planning, or supply structured `sections` directly. The MCP tool accepts no file paths and cannot submit an enrollment.

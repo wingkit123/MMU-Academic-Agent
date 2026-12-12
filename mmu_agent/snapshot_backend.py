@@ -7,6 +7,7 @@ from .announcements_store import cache_freshness, load_deep_cache
 from .clic_store import clic_freshness, load_clic_cache
 from .client import MoodleError
 from .outlook_store import load_outlook_cache, outlook_freshness
+from .teams_store import load_teams_cache, teams_freshness
 from .snapshot_codec import snapshot_status
 from .snapshot_store import _read_snapshot, _set_paused
 
@@ -205,6 +206,22 @@ class SnapshotBackend:
                 "synced_at": outlook["synced_at"],
                 "freshness": outlook_freshness(outlook["synced_at"]),
                 "messages": outlook["messages"],
+                "untrusted_data": True,
+            }
+        if kind == "teams_updates":
+            try:
+                teams = load_teams_cache(pin)
+            except FileNotFoundError:
+                raise MoodleError("teams_snapshot_unavailable", "No local Teams snapshot is available. Run teams-sync after logging into Teams Web.") from None
+            except ValueError:
+                raise MoodleError("teams_snapshot_invalid", "The local Teams snapshot could not be validated.") from None
+            return {
+                "status": "available",
+                "source_system": "mmu_teams",
+                "teams_origin": teams["teams_origin"],
+                "synced_at": teams["synced_at"],
+                "freshness": teams_freshness(teams["synced_at"]),
+                "items": teams["items"],
                 "untrusted_data": True,
             }
         raise MoodleError("unsupported", "This snapshot does not support the requested projection.")

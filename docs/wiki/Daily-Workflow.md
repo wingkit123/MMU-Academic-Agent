@@ -25,6 +25,6 @@ This installs or updates the current user's task for **09:00 and 21:00 local tim
 .\mmu.cmd weekly-digest
 ```
 
-Sign in after launching the browser. Refresh reads eBwise. Deep sync adds announcement and activity details. To check attendance or your enrolled timetable, sign in to CLIC and immediately run `.\mmu.cmd clic-sync`. PeopleSoft expires quickly, so CLIC stays on demand. Keep exactly one CLIC tab. Use `.\mmu.cmd outlook-sync` for an optional signed-in Outlook tab.
+Sign in after launching the browser. Refresh reads eBwise. Deep sync adds announcement and activity details. To check attendance or your enrolled timetable, sign in to CLIC and immediately run `.\mmu.cmd clic-sync`. PeopleSoft expires quickly, so CLIC stays on demand. Keep exactly one CLIC tab. Use `.\mmu.cmd outlook-sync` for an optional signed-in Outlook tab, and `.\mmu.cmd start-browser -IncludeTeams` followed by `.\mmu.cmd teams-sync` for read-only Microsoft Teams Web course channel posts, assignments and online class meetings (private chats are excluded).
 
 For offered sections, use the separate [planner](Timetable-Planner.md) after opening Class Search results yourself.

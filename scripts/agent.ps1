@@ -59,6 +59,7 @@ param(
   [string]$Scope = 'all',
   [string]$OutputPath,
   [switch]$IncludeOutlook,
+  [switch]$IncludeTeams,
   [switch]$Json,
   [string]$PdfPath,
   [ValidatePattern('^[A-Za-z]{2,5}[0-9]{3,5}[A-Za-z]?$')]
@@ -74,7 +75,7 @@ param(
   [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
+$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -85,6 +86,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
+    '  .\mmu.cmd teams-sync               Pull read-only Teams Web channel posts, assignments & meetings',
     '  .\mmu.cmd plan-timetable -FromPlanner Read My Planner and compare classes (Alpha)',
     '  .\mmu.cmd plan-timetable -SearchCourses "AAA1234,BBB1234" -Term "selected term" (Alpha)',
     '  .\mmu.cmd plan-timetable -FromClic Rank visible Class Search sections without enrolling (Alpha)',
@@ -149,6 +151,7 @@ if ($Action -in 'start-browser','browser-status') {
   $launchArgs = @('-Port', $CdpPort)
   if ($Action -eq 'browser-status') { $launchArgs += '-Status' }
   if ($IncludeOutlook -and $Action -eq 'start-browser') { $launchArgs += '-IncludeOutlook' }
+  if ($IncludeTeams -and $Action -eq 'start-browser') { $launchArgs += '-IncludeTeams' }
   $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
   $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $launcher @launchArgs
@@ -183,7 +186,7 @@ if (($Action -in 'ego-resume','ego-claim') -ne [bool]$UserFinished) {
   throw 'Use -UserFinished only with ego-resume or ego-claim, after explicit handoff.'
 }
 if (($WaitForSyncMinutes -or $Fast) -and $Action -ne 'verify-local') { throw 'Verification options apply only to verify-local.' }
-if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','export-ics','syllabus-import') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, export-ics, or syllabus-import.' }
+if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','teams-sync','export-ics','syllabus-import') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, teams-sync, export-ics, or syllabus-import.' }
 if ($PdfPath -and $Action -ne 'syllabus-import') { throw 'Use -PdfPath only with syllabus-import.' }
 if ($CourseCode -and $Action -notin 'syllabus-import','syllabus-remove') { throw 'Use -CourseCode only with syllabus-import or syllabus-remove.' }
 if ($Action -eq 'syllabus-import' -and (-not $PdfPath -or -not $CourseCode)) { throw 'syllabus-import needs -PdfPath <file.pdf> and -CourseCode <e.g. MESF6223>.' }
@@ -192,8 +195,9 @@ if (($Action -eq 'set-week1') -ne [bool]$Week1Monday) { throw 'Use -Week1Monday 
 if (($Action -eq 'set-language') -ne [bool]$Language) { throw 'Use -Language zh or -Language en with set-language.' }
 if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
 if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
+if ($IncludeTeams -and $Action -ne 'start-browser') { throw 'Use -IncludeTeams only with start-browser.' }
 if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
-if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync') { throw 'This action does not support -LocalContent.' }
+if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync','teams-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
 if ($AssignmentId -and $Action -notin 'probe-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle') { throw 'Use -AssignmentId only with assignment content commands.' }
 if ($Action -in 'capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle' -and -not $AssignmentId) { throw 'Content commands require -AssignmentId.' }
@@ -297,6 +301,7 @@ switch ($Action) {
   'deep-sync' { $backend = 'ego'; $command = @('-m', 'mmu_agent.deep_sync'); if ($CourseId) { $command += '--course-id', $CourseId } }
   'clic-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.clic_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'outlook-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.outlook_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
+  'teams-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.teams_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'capture-offered-classes' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.timetable_planner', 'capture') }
   'plan-timetable' {
     $backend = 'snapshot'
