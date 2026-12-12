@@ -1,20 +1,24 @@
-<img src="docs/assets/hero-banner.png" alt="MMU Academic Agent connects local academic snapshots to MCP" width="100%">
+<img src="docs/assets/hero-v2.jpg" alt="MMU Academic Agent for Windows with eBwise, CLiC, MCP and optional Google Calendar sync" width="100%">
 
 # MMU Academic Agent
 
 Check eBwise deadlines, review CLIC attendance and compare class sections on Windows, with optional calendar sync and AI assistance.
 
-![Tests](https://img.shields.io/badge/pytest-610%20passed-176947)
+[![Offline tests](https://img.shields.io/badge/tests-pytest-176947)](#quick-start-on-windows)
 ![Windows](https://img.shields.io/badge/Windows-Python%203.11%2B%20%7C%20Node%2018%2B-174BE9)
 ![License](https://img.shields.io/badge/license-MIT-091B3B)
 
 ## Preview
 
-[![MMU Academic Agent walkthrough poster](docs/assets/preview-poster.png)](scripts/preview-video/README.md)
+**What happens when a lecturer changes a deadline?** Follow one report from eBwise to a calendar update in this 110-second film with English narration and optional Chinese subtitles.
+
+[![Two dates for the same report, 13 December on eBwise and 10 December on Google Calendar](docs/assets/film-poster.jpg)](scripts/film/README.md)
 
 <!-- After an approved upload, put the generated https://github.com/user-attachments/assets/... MP4 URL on its own line here. Keep the poster as a fallback. -->
 
-[Render the 42-second walkthrough locally](scripts/preview-video/README.md). It uses illustrated examples and contains no student records.
+[Build the narrated film locally](scripts/film/README.md) · [Original 42-second teaser](scripts/preview-video/README.md) · [Original banner](docs/assets/hero-banner.png)
+
+All examples are fictional. **Timetable Planner · Alpha** has been tested on simulated pages only. Live CLiC compatibility is unverified. Confirm components, linked sections and available seats in CLiC before you enroll.
 
 ## What can I do?
 
@@ -22,7 +26,7 @@ Check eBwise deadlines, review CLIC attendance and compare class sections on Win
 | --- | --- |
 | Check deadlines | eBwise assignments, announcement dates, optional syllabus imports and a weekly digest |
 | Review enrolled classes | CLIC timetable, recorded attendance and exam information when available |
-| Plan before registration | Ranked section combinations, conflict explanations and a local HTML weekly grid |
+| Plan before registration (Alpha) | Read My Planner or enter course codes, rank options and lock sections in an offline weekly grid |
 | Stay up to date | ICS export, optional Google Calendar writes, Windows recovery actions and optional Outlook Web checks |
 | Ask an AI assistant | 15 read-only MCP tools using local snapshots or synthetic practice data |
 
@@ -59,7 +63,7 @@ Run `.\.venv\Scripts\python.exe -m pytest -q` for the offline test suite. See [i
 
 - **AI assistant** — [Connect a local MCP client](docs/wiki/AI-Agents-MCP.md) with [.mcp.json.example](.mcp.json.example) or [config.example.toml](config.example.toml). Ask “Which assignments are due this week, and how fresh is the data?”
 - **Calendar** — `.\mmu.cmd export-ics` creates a file you can import without an AI client. For direct Google sync, [configure a Desktop OAuth client](docs/CALENDAR.md), run `.\mmu.cmd calendar-auth` and review `.\mmu.cmd calendar-sync -Preview` before writing. The legacy `gcalendar` CLI remains optional.
-- **Timetable** — Open one CLIC Class Search results tab and run `.\mmu.cmd plan-timetable -FromClic -DayOff FRI -HtmlOut "$env:TEMP\week.html"`. For unsupported table layouts use [offline JSON, CSV or pasted text](docs/wiki/Timetable-Planner.md). Check the course list and seat availability before enrolling yourself.
+- **Timetable Planner · Alpha** — In the dedicated Chrome or Edge window, open one CLiC tab and select your term in My Planner. Try `.\mmu.cmd plan-timetable -FromPlanner -DayOff FRI -HtmlOut "$env:TEMP\week.html"`. See [course search and offline alternatives](docs/wiki/Timetable-Planner.md). No automatic enrollment.
 
 ## Daily workflow
 
@@ -76,3 +80,9 @@ For automatic updates, `.\mmu.cmd schedule -RunNow` installs the 09:00 and 21:00
 University access is read-only. The agent never submits assignments, enrolls students, accesses finances or stores MMU passwords. Windows DPAPI protects academic snapshots and native Calendar tokens. Keep exports and client configuration private. An AI client may send selected data to its provider. See [security and privacy](SECURITY.md).
 
 This independent student project is unaffiliated with Multimedia University. [MIT license](LICENSE).
+
+## Acknowledgements
+
+The pre-enrollment timetable planning feature draws inspiration from [SassyNic](https://github.com/FramedStone/SassyNic) by FramedStone, an open-source project developed for the MMU community.
+
+MMU Academic Agent implements its own read-only planning workflow, with offline imports, constraint-based scheduling and MCP integration.

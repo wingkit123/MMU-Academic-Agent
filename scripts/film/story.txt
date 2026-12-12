@@ -1,0 +1,26 @@
+dates|Your lecturer just changed the deadline.|老师刚刚改了截止日期。|Thursday or Sunday?
+dates|eBwise knows. Your Google Calendar doesn't.|eBwise 更新了，你的 Google 日历还没变。|Two different dates
+sources|And you've got three other assignments due this week.|这周还有三份作业要交。|Three more assignments
+sources|Your classes are in CLiC. An update might be sitting in Outlook.|课表在 CLiC，通知又可能在 Outlook。|One busy week
+sources|What if your academic tools could actually talk to each other?|这些工具能不能互相配合？|One busy week
+hero|Meet MMU Academic Agent.|认识一下 MMU Academic Agent。|MMU Academic Agent
+hero|It brings your academic snapshots together on your Windows PC.|它把学习资料快照汇集到你的 Windows 电脑。|One local snapshot
+ask|Connect an AI assistant you trust through MCP.|通过 MCP 接入你信任的 AI 助手。|Ask about your week
+ask|Ask it, what's due this week? And what's changed since yesterday?|问问它，这周要交什么？从昨天起又有哪些变化？|What changed?
+ask|Check the latest snapshot. That report moved from Thursday to Sunday.|查看最新快照。报告截止日期从周四延到了周日。|The report moved
+calendar|Now, preview the change before you sync.|同步之前，先预览变动。|Preview the change
+calendar|With your permission, calendar sync moves the original event to Sunday.|获得授权后，日历同步会把原来的事件移到周日。|Update the same event
+calendar|Run it again. If nothing changed, that event gets skipped.|再运行一次。内容没变，就跳过这条事件。|No duplicate
+calendar|Prefer a file? Export an I C S calendar instead.|也可以直接导出 ICS 日历文件。|Export an .ics file
+classes|Heading to campus? Check your next class and the room.|准备去学校？先查下一堂课和教室。|Where is my class?
+classes|Review recorded attendance, or see whether your exam timetable is available.|查看出勤记录，或确认考试时间表是否已经公布。|Attendance and exams
+login|A scheduled refresh can run while you work.|你忙别的事时，系统可以定时刷新。|Scheduled refresh
+login|If your session expires, open the notification and sign in again.|登录过期时，点开通知，重新登录。|Sign in again
+login|You still approve the sign-in yourself.|登录验证始终由你亲自完成。|You approve access
+planner|Planning next term? Can you keep Friday free?|在安排下学期吗？能把周五空出来吗？|Keep Friday free?
+planner|Compare different tutorial groups and check for clashes.|比较不同辅导班，检查时间冲突。|Compare sections
+planner|The planner is in alpha. Verify sections and seats in CLiC before you enroll yourself.|排课器仍在 Alpha 阶段。请在 CLiC 核对班次和名额后自行选课。|Check before enrolling
+privacy|Campus access is read only. Your snapshots are encrypted on this PC.|校园系统只读访问，快照在本机加密。|Encrypted snapshots
+privacy|Choose which assistant you trust, and whether to sync your calendar.|由你选择信任的助手，并决定是否同步日历。|Your choice
+end|One deadline changed. Now your week makes sense.|截止日期改了，这周的安排也理清了。|Sunday, confirmed
+end|Explore MMU Academic Agent on GitHub.|在 GitHub 探索 MMU Academic Agent。|MMU Academic Agent
