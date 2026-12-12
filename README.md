@@ -178,6 +178,10 @@ flowchart LR
 
 ---
 
+## Documentation / Wiki
+
+Open the [student Wiki](docs/wiki/Home.md) for installation, calendar setup, read-only scheduling, AI clients and troubleshooting.
+
 ## Manual Setup & Local Sync
 
 **Recommended** — Extract the repository ZIP to a normal folder, open PowerShell there and run `.\bootstrap.cmd` (or double-click it). Review the missing tools before agreeing to winget installation. Finish sign-in in the dedicated browser. Run again to resume. Use `.\bootstrap.cmd -CheckOnly` for a read-only preview, `-SkipSetup` for dependencies only, or follow the manual steps below.
