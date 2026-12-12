@@ -120,7 +120,10 @@ $global:triggers = @()
 Write-Output "CAPTURED:$script:captured"
 Write-Output "TRIGGERS:$($global:triggers -join ',')"
 '''
-    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SCHEDULE": str(ROOT / "scripts/install-schedule.ps1")}
+    for name in ("install-schedule.ps1", "scheduled-sync.ps1"):
+        shutil.copy(ROOT / "scripts" / name, tmp_path / name)
+    (tmp_path / "toast-protocol.ps1").write_text("function Set-MmuToastProtocol {}", encoding="ascii")
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SCHEDULE": str(tmp_path / "install-schedule.ps1")}
     result = subprocess.run([shutil.which(shell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", runner], env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr
     payload = json.loads(result.stdout.splitlines()[0])
@@ -243,3 +246,36 @@ def test_setup_does_not_contradict_scheduled_browser_requirement():
     setup = (ROOT / "scripts/setup.ps1").read_text(encoding="utf-8")
     assert "Close the dedicated browser window when you are done syncing." not in setup
     assert "minimized" in setup and "schedule" in setup
+
+
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_toast_allowlist(shell):
+    if not shutil.which(shell):
+        pytest.skip("shell missing")
+    runner = r"""
+foreach ($action in 'open-ebwise','open-clic','open-outlook','open-log','start-browser') {
+  foreach ($suffix in '','/') {
+    $result = & $env:HANDLER "mmu-agent://action/$action$suffix" -ValidateOnly
+    if ($LASTEXITCODE -or $result -cne $action) {exit 11}
+  }
+}
+foreach ($bad in 'calc','open-ebwise;whoami','open-ebwise&calc','open-log//','open-log?x','open-log%00') {
+  & $env:HANDLER "mmu-agent://action/$bad" -ValidateOnly
+  if (-not $LASTEXITCODE) {exit 12}
+}
+foreach ($uri in 'https://evil.com','') {
+  & $env:HANDLER -Uri $uri -ValidateOnly
+  if (-not $LASTEXITCODE) {exit 13}
+}
+exit 0
+"""
+    result = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", runner],
+        env={**os.environ, "HANDLER": str(ROOT / "scripts/toast-action.ps1")}, capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+
+
+def test_protocol_registration_uses_fixed_file_and_per_user_key():
+    text = (ROOT / "scripts/toast-protocol.ps1").read_text()
+    assert r"HKCU:\Software\Classes\mmu-agent" in text
+    assert '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}" -Uri "%1"' in text
+    assert "URL Protocol" in text and "$owner -ne $handler" in text

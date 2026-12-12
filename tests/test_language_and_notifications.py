@@ -39,3 +39,36 @@ def test_notifications_follow_language_and_name_the_command():
     assert 'activationType="protocol"' in text  # clicking opens scheduled-sync.log
     assert text.count(".\\mmu.cmd calendar-sync -Preview") >= 4  # blocked + incomplete, zh and en
     assert "请运行预览并检查原因" not in text
+
+
+def test_toast_xml_without_delivery(tmp_path):
+    import subprocess
+    import xml.etree.ElementTree as ET
+
+    source = (ROOT / "scripts/scheduled-sync.ps1").read_text(encoding="utf-8-sig")
+    functions = source[source.index("function L("):source.index("function Send-WindowsToast")]
+    runner = tmp_path / "xml.ps1"
+    runner.write_text(functions + r"""
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$logPath = 'C:\MMU & local\scheduled-sync.log'
+foreach ($notifyLang in 'zh','en') {
+  foreach ($action in 'open-ebwise','start-browser','open-outlook','open-log') {
+    Build-ToastXml "title & <ok>" "body > test" $action $true
+  }
+  Build-ToastXml "fallback" "message" 'open-ebwise' $false
+}
+""", encoding="utf-8-sig")
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(runner)],
+                            capture_output=True, timeout=15, check=True)
+    rows = [ET.fromstring(line) for line in result.stdout.decode().splitlines()]
+    assert len(rows) == 10
+    for group, login, log in [(rows[:5], "打开专用浏览器登录 eBwise", "查看日志"),
+                              (rows[5:], "Open eBwise Login", "View Log")]:
+        assert group[0].find(".//text").text == "title & <ok>"
+        assert group[0].find(".//action").get("content") == login
+        for row, action in zip(group, ("open-ebwise", "start-browser", "open-outlook", "open-log")):
+            buttons = row.findall(".//action")
+            assert len(buttons) == (1 if action == "open-log" else 2)
+            assert row.get("launch") == buttons[0].get("arguments") == "mmu-agent://action/" + action
+            assert buttons[-1].get("content") == log
+        assert group[-1].get("launch").startswith("file:///")

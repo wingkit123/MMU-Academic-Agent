@@ -24,21 +24,39 @@ try {
 } catch {}
 function L([string]$Zh, [string]$En) { if ($notifyLang -eq 'en') { $En } else { $Zh } }
 
+function Build-ToastXml {
+  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [bool]$Registered = $false)
+  $labels = @{
+    'open-ebwise' = L '打开专用浏览器登录 eBwise' 'Open eBwise Login'
+    'start-browser' = L '启动专用浏览器' 'Start Dedicated Browser'
+    'open-outlook' = L '打开 Outlook' 'Open Outlook'
+    'open-clic' = L '打开 CLIC' 'Open CLIC'
+    'open-log' = L '查看日志' 'View Log'
+  }
+  if (-not $Registered -or -not $labels.ContainsKey($Action)) { $Action = 'open-log' }
+  $launch = if ($Registered) { "mmu-agent://action/$Action" } else { ([uri]$logPath).AbsoluteUri }
+  $safeLaunch = [Security.SecurityElement]::Escape($launch)
+  $safeTitle = [Security.SecurityElement]::Escape($Title)
+  $safeBody = [Security.SecurityElement]::Escape($Body)
+  $buttons = '<action activationType="protocol" content="{0}" arguments="{1}"/>' -f $labels[$Action],$safeLaunch
+  if ($Action -ne 'open-log') {
+    $buttons += '<action activationType="protocol" content="{0}" arguments="mmu-agent://action/open-log"/>' -f $labels['open-log']
+  }
+  return '<toast activationType="protocol" launch="{0}"><visual><binding template="ToastGeneric"><text>{1}</text><text>{2}</text></binding></visual><actions>{3}</actions></toast>' -f $safeLaunch,$safeTitle,$safeBody,$buttons
+}
+
 function Send-WindowsToast {
-  param(
-    [Parameter(Mandatory = $true)][string]$Title,
-    [Parameter(Mandatory = $true)][string]$Body
-  )
+  param([string]$Title, [string]$Body, [string]$Action = 'open-log')
   try {
-    $safeTitle = [System.Security.SecurityElement]::Escape($Title)
-    $safeBody = [System.Security.SecurityElement]::Escape($Body)
-    # Clicking the notification opens scheduled-sync.log. Protocol activation needs no registered AppId.
-    $safeLaunch = [System.Security.SecurityElement]::Escape(([Uri]$logPath).AbsoluteUri)
+    $base = 'HKCU:\Software\Classes\mmu-agent'
+    $registered = (Test-Path -LiteralPath "$base\shell\open\command") -and
+      ((Get-ItemPropertyValue -LiteralPath $base -Name MMUHandler -ErrorAction SilentlyContinue) -eq (Join-Path $PSScriptRoot 'toast-action.ps1'))
+    $toastXml = Build-ToastXml -Title $Title -Body $Body -Action $Action -Registered $registered
     $toastScript = @"
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-`$xml.LoadXml('<toast activationType="protocol" launch="$safeLaunch"><visual><binding template="ToastGeneric"><text>$safeTitle</text><text>$safeBody</text></binding></visual></toast>')
+`$xml.LoadXml('$toastXml')
 `$toast = [Windows.UI.Notifications.ToastNotification]::new(`$xml)
 `$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(`$appId).Show(`$toast)
@@ -99,11 +117,11 @@ if ($refresh.exit_code -ne 0) {
   $errCode = Get-ErrorCode $refresh 'refresh_failed'
   Write-SyncLog @{ step = 'refresh'; status = 'error'; error = $errCode }
   if ($errCode -eq 'login_required') {
-    Send-WindowsToast -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.')
+    Send-WindowsToast -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.')
   } elseif ($errCode -eq 'user_control') {
     Send-WindowsToast -Title (L 'MMU 自动同步已暂停' 'MMU background sync paused') -Body (L 'Ego Space 当前由你手动占用，用完归还后会自动恢复同步。' 'You are using the Ego Space; sync resumes after you hand it back.')
   } elseif ($errCode -eq 'cdp_unavailable') {
-    Send-WindowsToast -Title (L 'MMU 专用浏览器未启动' 'MMU browser is not running') -Body (L '无法连接 Chrome/Edge (127.0.0.1:9224)。请在 PowerShell 运行：.\mmu.cmd start-browser' 'Cannot reach Chrome/Edge (127.0.0.1:9224). In PowerShell run: .\mmu.cmd start-browser')
+    Send-WindowsToast -Action 'start-browser' -Title (L 'MMU 专用浏览器未启动' 'MMU browser is not running') -Body (L '无法连接 Chrome/Edge (127.0.0.1:9224)。请在 PowerShell 运行：.\mmu.cmd start-browser' 'Cannot reach Chrome/Edge (127.0.0.1:9224). In PowerShell run: .\mmu.cmd start-browser')
   } elseif ($errCode -eq 'app_data_redirected') {
     Send-WindowsToast -Title (L 'MMU 同步无法写入本地数据' 'MMU sync cannot save local data') -Body (L '应用数据目录被重定向 (WinError 17)。请从普通 PowerShell 或计划任务运行同步。' 'App data folder is redirected (WinError 17). Run sync from a normal PowerShell window or the scheduled task.')
   } else {
@@ -120,7 +138,9 @@ if ($deep.exit_code -ne 0) {
   $errCode = Get-ErrorCode $deep 'deep_sync_failed'
   Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = $errCode }
   if ($errCode -eq 'login_required') {
-    Send-WindowsToast -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '抓取公告时会话已过期，请在专用浏览器窗口重新登录。' 'The session expired while reading announcements. Sign in again in the dedicated browser window.')
+    Send-WindowsToast -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '抓取公告时会话已过期，请在专用浏览器窗口重新登录。' 'The session expired while reading announcements. Sign in again in the dedicated browser window.')
+  } elseif ($errCode -eq 'cdp_unavailable') {
+    Send-WindowsToast -Action 'start-browser' -Title 'MMU' -Body (L '请启动专用浏览器。' 'Start the dedicated browser.')
   } else {
     Send-WindowsToast -Title (L 'MMU 公告抓取异常' 'MMU announcement sync failed') -Body (L "deep-sync 失败 ($errCode)，下次计划运行会自动重试。" "deep-sync failed ($errCode); the next scheduled run retries automatically.")
   }
@@ -140,7 +160,7 @@ if ($IncludeOutlook) {
     Write-SyncLog @{ step = 'outlook-sync'; status = 'ok'; unread_count = $unread; academic_count = $academic }
     $newAcademic = if ($outlook.parsed) { [int]$outlook.parsed.new_academic_count } else { 0 }
     if ($newAcademic -gt 0) {
-      Send-WindowsToast -Title (L 'MMU Outlook 有新的学术邮件' 'MMU new academic emails in Outlook') -Body (L "发现 $newAcademic 封新的学术相关邮件（未读 $unread 封），请打开 Outlook 查看。" "$newAcademic new academic emails ($unread unread). Open Outlook to read them.")
+      Send-WindowsToast -Action 'open-outlook' -Title (L 'MMU Outlook 有新的学术邮件' 'MMU new academic emails in Outlook') -Body (L "发现 $newAcademic 封新的学术相关邮件（未读 $unread 封），请打开 Outlook 查看。" "$newAcademic new academic emails ($unread unread). Open Outlook to read them.")
     }
   }
 }
