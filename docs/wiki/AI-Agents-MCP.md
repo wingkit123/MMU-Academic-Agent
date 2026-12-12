@@ -1,5 +1,7 @@
 # Connect a local AI client
 
+**Timetable Planner · Alpha.** `plan_timetable` ranks supplied sections or the last authorized local cache. It cannot browse CLiC. Check `completeness`, `unverified_courses` and the per-course capture times before using a result. Live CLiC compatibility is unverified.
+
 Complete [setup](Installation.md) first. Use the same Windows account as the encrypted snapshot. The stdio server can return private academic text to the client and its model provider. Choose a client you trust. Never paste passwords, session cookies or OAuth files into chat.
 
 ## JSON clients

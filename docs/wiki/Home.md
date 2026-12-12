@@ -9,7 +9,7 @@ Get deadlines, check attendance and compare sections on your Windows PC. Sign in
 | Set up a new PC | [Installation](Installation.md) |
 | Ask an AI assistant about my week | [AI agents and MCP](AI-Agents-MCP.md) |
 | Use a calendar without any AI client | [Google Calendar and ICS](Google-Calendar-and-ICS.md) |
-| Compare tutorial groups before enrollment | [Timetable planner](Timetable-Planner.md) |
+| Compare tutorial groups before enrollment | [Timetable Planner · Alpha](Timetable-Planner.md) · Live CLiC compatibility unverified |
 | Automate refreshes or work manually | [Daily workflow](Daily-Workflow.md) |
 | Resolve an error | [Troubleshooting](Troubleshooting.md) |
 | Understand what leaves my PC | [Security and privacy](Security-and-Privacy.md) |

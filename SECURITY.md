@@ -2,7 +2,7 @@
 
 ## University access
 
-MMU Academic Agent reads academic information. It does not submit assignments, post to forums, change grades, enroll, drop or swap classes, or access financial records. Class Search capture reads visible tables in one matching CLIC tab. It does not navigate, click enrollment controls or reserve seats. Incomplete, paginated or changed result layouts may require manual offline import.
+MMU Academic Agent reads academic information. It does not submit assignments, post to forums, change grades, enroll, drop or swap classes, or access financial records. The passive Class Search reader only reads visible tables. Timetable Planner (Alpha) adds explicit CLI modes for navigating My Planner, searching, expanding class details and paging through results in the dedicated CLiC tab. The MCP tool cannot navigate. Unsupported pages require offline import. The automated reader checks a stable CLiC identity within the session and against that term's existing cache. A Moodle account pin alone cannot prove the identity of a CLiC student. Check the signed-in account before the first capture. Do not share plaintext HTML exports.
 
 The dedicated browser profile keeps its own cookies. Finish login and MFA directly in the browser. Never expose its loopback debugging port, share the profile or save your password in it. Check the account displayed in CLIC and Outlook. The pinned Moodle identifier protects local snapshot access but cannot independently establish the identity of those other sessions.
 
