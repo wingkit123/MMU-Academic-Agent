@@ -27,8 +27,8 @@ All examples are fictional. **Timetable Planner · Alpha** has been tested on si
 | Check deadlines | eBwise assignments, announcement dates, optional syllabus imports and a weekly digest |
 | Review enrolled classes | CLIC timetable, recorded attendance and exam information when available |
 | Plan before registration (Alpha) | Read My Planner or enter course codes, rank options and lock sections in an offline weekly grid |
-| Stay up to date | ICS export, optional Google Calendar writes, Windows recovery actions and optional Outlook Web checks |
-| Ask an AI assistant | 15 read-only MCP tools using local snapshots or synthetic practice data |
+| Stay up to date | ICS export, optional Google Calendar writes, Windows recovery actions and optional Outlook / Teams Web checks |
+| Ask an AI assistant | 16 read-only MCP tools using local snapshots or synthetic practice data |
 
 ## Quick start on Windows
 

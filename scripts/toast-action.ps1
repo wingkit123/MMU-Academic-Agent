@@ -4,7 +4,7 @@ param(
   [switch]$ValidateOnly
 )
 $ErrorActionPreference = 'Stop'
-if ($Uri -cnotmatch '\Ammu-agent://action/(open-ebwise|open-clic|open-outlook|start-browser|open-log)/?\z') {
+if ($Uri -cnotmatch '\Ammu-agent://action/(open-ebwise|open-clic|open-outlook|open-teams|start-browser|open-log)/?\z') {
   [Console]::Error.WriteLine('Unsupported MMU notification action.')
   exit 2
 }
@@ -22,11 +22,13 @@ $targets = @{
   'open-ebwise' = 'https://ebwise.mmu.edu.my/login/index.php'
   'open-clic' = 'https://clic.mmu.edu.my'
   'open-outlook' = 'https://outlook.office.com/mail/'
+  'open-teams' = 'https://teams.cloud.microsoft/'
 }
 $endpoint = 'http://127.0.0.1:9224'
 $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
 $include = $action -eq 'open-outlook'
-& $launcher -IncludeOutlook:$include | Out-Null
+$includeTeams = $action -eq 'open-teams'
+& $launcher -IncludeOutlook:$include -IncludeTeams:$includeTeams | Out-Null
 if ($LASTEXITCODE) { exit 1 }
 
 # A different browser can occupy the port. Only operate on our own profile and listener.
@@ -51,7 +53,7 @@ if ($targets.ContainsKey($action)) {
       Invoke-RestMethod -Method Put -Uri "$endpoint/json/new?$([Uri]::EscapeDataString($target))" -TimeoutSec 3 -MaximumRedirection 0 | Out-Null
     }
   } catch {
-    & $launcher -IncludeOutlook:$include | Out-Null
+    & $launcher -IncludeOutlook:$include -IncludeTeams:$includeTeams | Out-Null
   }
 }
 $window = (Get-Process -Id $browser.ProcessId).MainWindowHandle

@@ -5,6 +5,7 @@ param(
   [int]$Port = 9224,
   [string]$ProfileDir = (Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'),
   [switch]$IncludeOutlook,
+  [switch]$IncludeTeams,
   [switch]$Status
 )
 
@@ -84,6 +85,9 @@ $argList = @(
 )
 if ($IncludeOutlook) {
   $argList += 'https://outlook.office.com/mail/'
+}
+if ($IncludeTeams) {
+  $argList += 'https://teams.cloud.microsoft/'
 }
 
 Start-Process -FilePath $exe -ArgumentList $argList | Out-Null
