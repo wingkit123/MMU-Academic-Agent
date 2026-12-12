@@ -1,5 +1,7 @@
 """Read-only section planning, with exact top-K ranking and local HTML export."""
 import argparse
+import base64
+import hashlib
 from collections import defaultdict, Counter
 from html import escape
 import json
@@ -9,9 +11,12 @@ from . import offered_classes as offered
 from .local_fs import emit, failure
 from .offered_classes import DAYS, clash, day_name, minutes, normalize
 
-WEIGHTS = dict(days=180, gap=1, early=50, late=50, transfer=35, morning=0, afternoon=0)
+ALPHA = "Timetable Planner · Alpha. Live CLiC compatibility unverified. Check components, linked sections and seats in CLiC."
+WEIGHTS = dict(days=180, gap=1, early=50, late=50, transfer=35, morning=0, afternoon=0,
+               lecturer=45, avoid=90, building=25)
 OPTIONS = {"courses", "day_off", "no_early_before", "no_late_after", "include_full", "required", "excluded",
-           "weights", "top"}
+           "weights", "top", "required_components", "preferred_lecturers", "avoid_lecturers",
+           "preferred_buildings", "travel_buffer"}
 
 
 def _list(value):
@@ -26,13 +31,22 @@ def _key(section):
     return section["course"], section["component"]
 
 
-def _compatible(a, b):
+def _compatible(a, b, buffer=0):
     if a["course"] == b["course"]:
         for one, other in ((a, b), (b, a)):
             allowed = one["linked"].get(other["component"])
             if allowed is not None and other["section"] not in allowed:
                 return False
-    return not any(clash(x, y) for x in a["slots"] for y in b["slots"])
+    return all(_transition(x, y, buffer) for x in a["slots"] for y in b["slots"])
+
+
+def _transition(x, y, buffer):
+    if clash(x, y):
+        return False
+    if not buffer or x["day"] != y["day"] or not x["building"] or not y["building"]:
+        return True
+    gap = max(x["start_min"] - y["end_min"], y["start_min"] - x["end_min"])
+    return x["building"].upper() == y["building"].upper() or gap >= buffer
 
 
 def _intrinsic(section, weights):
@@ -56,7 +70,7 @@ def _metrics(plan):
     return dict(free_days=7 - len(days), gap_minutes=gaps, venue_changes=moves)
 
 
-def solve(rows, preferences=None):
+def solve(rows, preferences=None, *, coverage=None):
     prefs = {} if preferences is None else preferences
     if not isinstance(prefs, dict) or set(prefs) - OPTIONS:
         raise ValueError("invalid_preferences")
@@ -67,18 +81,55 @@ def solve(rows, preferences=None):
             or type(prefs.get("include_full", False)) is not bool):
         raise ValueError("invalid_preferences")
     weights = WEIGHTS | custom
+    buffer = prefs.get("travel_buffer", 0)
+    if type(buffer) is not int or not 0 <= buffer <= 180:
+        raise ValueError("invalid_travel_buffer")
+    teachers = _list(prefs.get("preferred_lecturers", []))
+    avoid = _list(prefs.get("avoid_lecturers", []))
+    buildings = _list(prefs.get("preferred_buildings", []))
+    wanted = prefs.get("required_components", {})
+    if not isinstance(wanted, dict) or any(not isinstance(k, str) or not v for k, v in wanted.items()):
+        raise ValueError("invalid_components")
+
+    def components(values):
+        return {offered.COMPONENTS.get(c.lower(), c.lower()) for c in _list(values)}
+
+    expected = {k.strip().upper(): components(v) for k, v in wanted.items()}
     off = {day_name(d) for d in _list(prefs.get("day_off", []))}
     start = minutes(prefs.get("no_early_before", 0))
     end = minutes(prefs.get("no_late_after", 1440))
     courses = _list(prefs.get("courses", []))
     required, excluded = (_list(prefs.get(k, [])) for k in ("required", "excluded"))
-    sections = [s for s in normalize(rows) if not courses or s["course"] in courses]
+    sections = [s for s in ([] if coverage and rows == [] else normalize(rows)) if not courses or s["course"] in courses]
     domains = defaultdict(list)
     for i, section in enumerate(sections):
         domains[_key(section)].append(i)
     if len(domains) > 48:
         raise ValueError("select_fewer_courses")
     reasons = Counter()
+    supplied = {s["course"] for s in sections}
+    coverage = coverage or {}
+    target = courses or (supplied | set(coverage) | set(expected))
+    unknown, missing = [], []
+    for course in sorted(target):
+        record = coverage.get(course, {})
+        needed = expected.get(course, set()) | components(record.get("required", []))
+        if course not in supplied:
+            missing.append(f"{course}: {record.get('status', 'not queried or missing')}")
+            continue
+        if not needed:
+            unknown.append(course)
+        needed = needed | {c for s in sections if s["course"] == course for c in s["linked"]}
+        missing.extend(f"{course}: missing {component}" for component in sorted(needed)
+                       if (course, component) not in domains)
+    course_records = {k: coverage.get(k, {"status": "provided" if k in supplied else "not_queried"})
+                      for k in sorted(target)}
+    meta = dict(stage="alpha", warning=ALPHA, unverified_courses=unknown,
+                coverage=course_records, courses_supplied=len(supplied), courses_requested=len(target),
+                travel_unverified=bool(buffer and any(not t["building"] for s in sections for t in s["slots"])),
+                completeness="incomplete" if missing else "unverified" if unknown else "declared_components_present")
+    if missing:
+        return dict(status="incomplete_data", schedules=[], conflicts=missing, **meta)
 
     def names(i):
         s = sections[i]
@@ -94,8 +145,6 @@ def solve(rows, preferences=None):
             if key in pinned and hits[0] != pinned[key]:
                 reasons[f"{key[0]} {key[1]}: more than one required section"] += 1
             pinned[key] = hits[0]
-    for course in sorted(courses - {s["course"] for s in sections}):
-        reasons[f"{course}: no sections supplied"] += 1
 
     def reject(i):
         s = sections[i]
@@ -103,6 +152,9 @@ def solve(rows, preferences=None):
             return "excluded or pinned"
         if any((s["course"], component) not in domains or component == s["component"] for component in s["linked"]):
             return "linked component missing or invalid"
+        if buffer and any(not _transition(a, b, buffer)
+                          for n, a in enumerate(s["slots"]) for b in s["slots"][:n]):
+            return "travel buffer"
         for slot in s["slots"]:
             if slot["seats_open"] == 0 and not prefs.get("include_full"):
                 return "full"
@@ -112,7 +164,19 @@ def solve(rows, preferences=None):
                 return "time window"
         return None
 
-    costs = [_intrinsic(s, weights) for s in sections]
+    def cost_for(section):
+        cost = _intrinsic(section, weights)
+        for slot in section["slots"]:
+            teacher = slot["lecturer"].strip().upper()
+            if teachers and teacher not in teachers:
+                cost += weights["lecturer"]
+            if teacher in avoid:
+                cost += weights["avoid"]
+            if buildings and slot["building"].strip().upper() not in buildings:
+                cost += weights["building"]
+        return cost
+
+    costs = [cost_for(s) for s in sections]
     days = [frozenset(slot["day"] for slot in s["slots"]) for s in sections]
     for key, choices in domains.items():
         rejected = {i: reject(i) for i in choices}
@@ -127,7 +191,7 @@ def solve(rows, preferences=None):
     def fits(i, j):
         pair = (min(i, j), max(i, j))
         if pair not in conflicts:
-            conflicts[pair] = _compatible(sections[i], sections[j])
+            conflicts[pair] = _compatible(sections[i], sections[j], buffer)
         return conflicts[pair]
 
     def visit(remaining, chosen, used, cost):
@@ -143,7 +207,9 @@ def solve(rows, preferences=None):
             plan = [sections[i] for i in chosen]
             stats = _metrics(plan)
             score = bound + stats["gap_minutes"] * weights["gap"] + stats["venue_changes"] * weights["transfer"]
-            best.append(dict(penalty=score, sections=plan, **stats))
+            breakdown = dict(days=len(used)*weights["days"], gaps=stats["gap_minutes"]*weights["gap"],
+                             transfers=stats["venue_changes"]*weights["transfer"], preferences=cost)
+            best.append(dict(penalty=score, sections=plan, breakdown=breakdown, **stats))
             best.sort(key=lambda item: item["penalty"])
             del best[top:]
             return
@@ -155,7 +221,7 @@ def solve(rows, preferences=None):
                     continue
                 reduced[other] = [j for j in choices if fits(i, j)]
                 if not reduced[other]:
-                    reasons[f"{key[0]} {key[1]} / {other[0]} {other[1]}: time clash or incompatible link"] += 1
+                    reasons[f"{key[0]} {key[1]} / {other[0]} {other[1]}: time clash, travel buffer or incompatible link"] += 1
                     break
             else:
                 visit(reduced, chosen + [i], used | days[i], cost + costs[i])
@@ -163,7 +229,12 @@ def solve(rows, preferences=None):
     if not reasons:
         visit(domains, [], frozenset(), 0)
     return dict(status="ok" if best else "no_solution", schedules=best,
-                conflicts=[] if best else [text for text, _ in reasons.most_common(12)])
+                conflicts=[] if best else [text for text, _ in reasons.most_common(12)], **meta)
+
+
+def plan_payload(payload, prefs):
+    return dict(solve(payload["sections"], prefs, coverage=payload.get("coverage")),
+                captured_at=payload.get("captured_at"), term=payload.get("term"), source=payload.get("source"))
 
 
 def _clock(n):
@@ -171,24 +242,47 @@ def _clock(n):
 
 
 def render_html(result):
-    out = ["""<!doctype html><html lang="en"><meta charset="utf-8">
+    script = Path(__file__).with_name("weekly.mjs").read_text(encoding="utf8")
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    css = Path(__file__).with_name("weekly.css").read_text(encoding="utf8")
+    out = [f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
-<title>MMU | Weekly options</title><style>
-*{box-sizing:border-box}body{font:16px/1.5 system-ui;color:#132340;margin:auto;max-width:1440px;padding:4vw}
-h1{letter-spacing:-.04em}p{color:#405175}section{margin:40px 0}p{overflow-wrap:anywhere}article{min-width:0}
-.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
-h3{border-bottom:2px solid #2256b7;font-size:.85rem;letter-spacing:.1em;padding:8px 0}
-div.card{border-left:4px solid #2463d4;border-radius:5px;background:#eef4ff;padding:12px;margin:8px 0;overflow-wrap:anywhere}
-time{display:block;color:#174591;font-weight:650}small{display:block}
-@media(max-width:1050px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:640px){.grid{grid-template-columns:1fr}h3{margin:0}}
-</style><h1>Weekly options</h1><p>Planning only · Malaysia time · Check seats and linked sections in CLIC before enrolling.</p>"""]
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'sha256-{digest}';base-uri 'none';form-action 'none'">
+<title>MMU | Weekly options</title><style>{css}</style>
+<header>MMU Academic Agent <span>Timetable Planner · Alpha</span></header>
+<main><h1>Compare your week</h1><p>Malaysia time · Live CLiC compatibility unverified. Check seats and linked sections before enrolling.</p>"""]
+    if result.get("term"):
+        out.append(f'<p>Term · {escape(result["term"])}</p>')
+    if result.get("unverified_courses"):
+        out.append("<aside>Required components unverified for " + escape(", ".join(result["unverified_courses"])) + ".</aside>")
+    if result.get("travel_unverified"):
+        out.append("<aside>Some meetings have no building. Verify travel time for these meetings.</aside>")
+    if result.get("coverage"):
+        from datetime import datetime, timezone
+        out.append(f'<details><summary>Course coverage · {result["courses_supplied"]} of {result["courses_requested"]}</summary>')
+        for code, record in result["coverage"].items():
+            label = f'{code} · {record["status"]}'
+            if record.get("captured_at"):
+                stamp = datetime.fromtimestamp(record["captured_at"], timezone.utc).strftime("%d %b %Y %H:%M UTC")
+                label += f' · {record["source"]} · {stamp}'
+            out.append("<p>" + escape(label) + "</p>")
+        out.append("</details>")
     for reason in result["conflicts"]:
-        out.append("<p>" + escape(reason) + "</p>")
+        out.append("<aside>" + escape(reason) + "</aside>")
+    if result["schedules"]:
+        out.append("""<nav><label>View <select id="view"><option value="">Compare all</option>""")
+        for rank, plan in enumerate(result["schedules"], 1):
+            out.append(f'<option value="{rank}">Option {rank} · {plan["penalty"]} pts</option>')
+        out.append("""</select></label><button id="reset">Clear locks</button></nav>
+<p>Lock a section to filter these ranked options. Lower penalties rank first.</p>
+<div id="locks"></div><p role="status" id="status"></p>""")
     for rank, plan in enumerate(result["schedules"], 1):
-        out.append(f'<section><h2>Option {rank}</h2><p>{plan["free_days"]} free days · '
-                   f'{plan["gap_minutes"]} min between classes · {plan["venue_changes"]} immediate room changes</p><div class="grid">')
+        out.append(f'<section data-rank="{rank}"><h2>Option {rank} <span>{plan["penalty"]} pts</span></h2>'
+                   f'<p>{plan["free_days"]} free days · {plan["gap_minutes"]} min between classes · '
+                   f'{plan["venue_changes"]} immediate room changes</p>')
+        out.append("<details><summary>Why this score?</summary><p>" + " · ".join(
+            f"{k.capitalize()} {v}" for k, v in plan["breakdown"].items()) + "</p></details>")
+        out.append('<div class="grid">')
         for day in DAYS:
             out.append(f"<article><h3>{day}</h3>")
             slots = [(t, s) for s in plan["sections"] for t in s["slots"] if t["day"] == day]
@@ -196,13 +290,15 @@ time{display:block;color:#174591;font-weight:650}small{display:block}
                 out.append("<p>Free</p>")
             for t, s in sorted(slots, key=lambda pair: pair[0]["start_min"]):
                 title = escape(f'{s["course"]} · {s["section"]}')
-                detail = escape(" · ".join(v for v in (s["component"], t["room"], t["lecturer"]) if v))
+                detail = escape(" · ".join(v for v in (s["component"], t["building"], t["room"], t["lecturer"]) if v))
                 seats = "Full" if t["seats_open"] == 0 else "Seats unknown" if t["seats_open"] is None else "Open"
+                key = escape(json.dumps([s["course"], s["component"], s["section"]]))
                 out.append(f'<div class="card"><time>{_clock(t["start_min"])}–{_clock(t["end_min"])}</time>'
-                           f'<b>{title}</b><small>{detail}</small><small>{seats}</small></div>')
+                           f'<b>{title}</b><small>{detail}</small><small>{seats}</small>'
+                           f'<button data-key="{key}" aria-pressed="false">Lock {escape(s["section"])}</button></div>')
             out.append("</article>")
         out.append("</div></section>")
-    return "".join(out) + "</html>"
+    return "".join(out) + f'</main><script type="module">{script}</script></html>'
 
 
 def main(argv=None):
@@ -210,6 +306,9 @@ def main(argv=None):
     parser.add_argument("action", choices=("capture", "plan"))
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--from-clic", action="store_true")
+    source.add_argument("--from-planner", action="store_true")
+    source.add_argument("--search-courses")
+    parser.add_argument("--term")
     source.add_argument("--input-path", type=Path)
     parser.add_argument("--preferences-path", type=Path)
     parser.add_argument("--html-out", type=Path)
@@ -222,25 +321,30 @@ def main(argv=None):
     try:
         if args.action == "capture":
             payload = offered.capture()
-            emit(dict(status="ok", sections=len(payload["sections"]), captured_at=payload["captured_at"]))
+            emit(dict(status="ok", sections=len(payload["sections"]), captured_at=payload["captured_at"],
+                      stage="alpha", warning=ALPHA))
             return
         prefs = json.loads(args.preferences_path.read_text(encoding="utf-8-sig")) if args.preferences_path else {}
         if not isinstance(prefs, dict):
             raise ValueError("invalid_preferences")
         prefs.update({key: value for key, value in vars(args).items() if key in OPTIONS and value is not None})
-        if args.input_path:
+        if args.term and (args.from_clic or args.input_path):
+            raise ValueError("invalid_term_source")
+        if args.from_planner or args.search_courses is not None:
+            payload = offered.search(planner=args.from_planner, courses=args.search_courses, term=args.term)
+        elif args.input_path:
             payload = {"sections": offered.import_file(args.input_path)}
         else:
-            payload = offered.capture() if args.from_clic else offered.cached()
-        result = solve(payload["sections"], prefs)
+            payload = offered.capture() if args.from_clic else offered.cached(args.term)
+        result = plan_payload(payload, prefs)
         if args.html_out:
             if args.html_out.suffix.lower() not in (".html", ".htm"):
                 raise ValueError("html_extension_required")
             with args.html_out.open("x", encoding="utf-8") as file:
                 file.write(render_html(result))
-        emit(dict(result, captured_at=payload.get("captured_at")))
+        emit(result)
     except Exception as exc:
-        emit(failure(exc))
+        emit(failure(exc, stage="alpha", warning=ALPHA))
         raise SystemExit(1) from None
 
 

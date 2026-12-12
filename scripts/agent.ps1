@@ -43,6 +43,9 @@ param(
   [switch]$Logout,
   [string]$ClientSecretsPath,
   [switch]$FromClic,
+  [switch]$FromPlanner,
+  [string]$SearchCourses,
+  [string]$Term,
   [string]$InputPath,
   [string]$PreferencesPath,
   [ValidatePattern('^\d{2}:\d{2}$')][string]$NoEarlyBefore,
@@ -82,7 +85,9 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
-    '  .\mmu.cmd plan-timetable -FromClic Rank visible Class Search sections without enrolling',
+    '  .\mmu.cmd plan-timetable -FromPlanner Read My Planner and compare classes (Alpha)',
+    '  .\mmu.cmd plan-timetable -SearchCourses "AAA1234,BBB1234" -Term "selected term" (Alpha)',
+    '  .\mmu.cmd plan-timetable -FromClic Rank visible Class Search sections without enrolling (Alpha)',
     '  .\mmu.cmd calendar-auth            Connect Google Calendar (-Status or -Logout)',
     '  .\mmu.cmd calendar-sync -Preview   Show what would be written to Google Calendar (no writes)',
     '  .\mmu.cmd calendar-sync            Write deadlines and notices to Google Calendar',
@@ -110,10 +115,13 @@ if ($Action -notin $knownActions) {
 }
 if (($Status -or $Logout -or $ClientSecretsPath) -and $Action -ne 'calendar-auth') { throw 'Use -Status, -Logout and -ClientSecretsPath only with calendar-auth.' }
 if ($Logout -and ($Status -or $ClientSecretsPath)) { throw 'Use -Logout alone.' }
-foreach ($key in 'FromClic','InputPath','PreferencesPath','NoEarlyBefore','NoLateAfter','DayOff','Top','IncludeFull','HtmlOut') {
+foreach ($key in 'FromClic','FromPlanner','SearchCourses','Term','InputPath','PreferencesPath','NoEarlyBefore','NoLateAfter','DayOff','Top','IncludeFull','HtmlOut') {
   if ($PSBoundParameters.ContainsKey($key) -and $Action -ne 'plan-timetable') { throw "Use -$key only with plan-timetable." }
 }
 if ($FromClic -and $InputPath) { throw 'Choose -FromClic or -InputPath.' }
+if (([int][bool]$FromClic + [int][bool]$FromPlanner + [int][bool]$SearchCourses + [int][bool]$InputPath) -gt 1) { throw 'Choose one timetable source.' }
+if ($SearchCourses -and !$Term) { throw 'Specify -Term exactly as displayed in CLiC.' }
+if ($Term -and ($InputPath -or $FromClic)) { throw 'Use -Term with -SearchCourses, -FromPlanner or cached data.' }
 if ($All) { throw 'Use -All only with help.' }
 if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow and -Uninstall only with schedule.' }
 if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
@@ -294,6 +302,9 @@ switch ($Action) {
     $backend = 'snapshot'
     $command = @('-m','mmu_agent.timetable_planner','plan')
     if ($FromClic) { $command += '--from-clic' }
+    if ($FromPlanner) { $command += '--from-planner' }
+    if ($SearchCourses) { $command += @('--search-courses',$SearchCourses) }
+    if ($Term) { $command += @('--term',$Term) }
     if ($InputPath) { $command += @('--input-path',$InputPath) }
     if ($PreferencesPath) { $command += @('--preferences-path',$PreferencesPath) }
     if ($NoEarlyBefore) { $command += @('--no-early-before',$NoEarlyBefore) }

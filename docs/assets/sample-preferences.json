@@ -1,0 +1,9 @@
+{
+  "required_components": {
+    "DEMO1010": ["lecture", "tutorial"],
+    "DEMO2020": ["lab"]
+  },
+  "travel_buffer": 10,
+  "preferred_buildings": ["North"],
+  "top": 5
+}

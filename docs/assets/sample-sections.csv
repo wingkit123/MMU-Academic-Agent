@@ -1,0 +1,7 @@
+course,component,section,day,start,end,building,room,lecturer,seats_open
+DEMO1010,Lecture,TC1,MON,09:00,11:00,North,N-02,A. Lee,8
+DEMO1010,Tutorial,TT1,TUE,10:00,11:00,North,N-11,P. Ray,5
+DEMO1010,Tutorial,TT2,FRI,09:00,10:00,South,S-12,P. Ray,4
+DEMO2020,Lab,TL1,WED,10:00,12:00,South,Lab 04,T. Chan,7
+DEMO2020,Lab,TL2,MON,11:00,13:00,South,Lab 06,T. Chan,3
+DEMO2020,Lab,TL3,TUE,09:00,11:00,South,Lab 08,T. Chan,7

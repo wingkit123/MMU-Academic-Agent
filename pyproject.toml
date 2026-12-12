@@ -16,4 +16,4 @@ testpaths = ["tests"]
 # Explicit package list: `npm install` creates node_modules/, which breaks flat-layout auto-discovery.
 packages = ["mmu_agent"]
 [tool.setuptools.package-data]
-mmu_agent = ["*.mjs"]
+mmu_agent = ["*.mjs", "weekly.css"]
