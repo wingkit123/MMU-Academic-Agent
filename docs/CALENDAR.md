@@ -4,13 +4,26 @@ Two ways to get MMU dates into a calendar:
 
 | | `.\mmu.cmd export-ics` | `.\mmu.cmd calendar-sync` |
 |---|---|---|
-| Needs | nothing extra | the optional `gcalendar` CLI, signed in to Google |
+| Needs | nothing extra | Desktop OAuth or optional CLI |
 | Works with | Google, Apple, Outlook (import the file) | Google Calendar directly |
 | Updates | re-import the file | events updated in place on every run |
 
 Run every command below from a **normal PowerShell window** in the repo folder (`cd D:\path\to\MMU-Academic-Agent`), not from an AI app's built-in terminal (see the README note about `WinError 17`).
 
-## 1. Install and sign in to `gcalendar` (only for `calendar-sync`)
+## 1. Connect Google Calendar
+
+Enable the Calendar API in your Google Cloud project and download a **Desktop app** OAuth client from [Google Auth Platform](https://console.cloud.google.com/auth/clients). If testing, add your Google account as a test user. Keep the file outside this repository.
+
+```powershell
+.\mmu.cmd calendar-auth -ClientSecretsPath "D:\private\desktop.json"
+.\mmu.cmd calendar-auth -Status
+```
+
+Alternatively place the file at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\gcal-client-secrets.json` and run `.\mmu.cmd calendar-auth`. Explicit path takes priority over `MMU_GCAL_CLIENT_ID` with optional `MMU_GCAL_CLIENT_SECRET`, then the local file. No client ships in this repository. [Google desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app) uses a temporary loopback callback and PKCE. Approve only Calendar events access. The local DPAPI token includes refresh credentials for subsequent runs. Status checks local expiry, not server revocation. Reconnect on `gcalendar_auth_required`. Use `.\mmu.cmd calendar-auth -Logout` to forget the local token and remove access separately in your Google account.
+
+### Optional CLI fallback
+
+`MMU_CALENDAR_PROVIDER` accepts `native`, `gcalendar_cli` or `auto` (default). Auto prefers a stored native token, otherwise tries the CLI. After logout an authenticated CLI may still sync. Set native explicitly to prevent fallback.
 
 `gcalendar` is a separate command-line tool from Antigravity's `gcalendar` plugin (installed via the Agent Marketplace). This project does not ship or install it. `calendar-sync` looks for it in two places:
 

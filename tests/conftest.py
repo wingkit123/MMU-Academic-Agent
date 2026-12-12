@@ -14,4 +14,6 @@ def isolated_app_data(monkeypatch, tmp_path_factory):
     # LOCALAPPDATA environment variable, so both have to be redirected.
     monkeypatch.setattr(snapshot_store, "shell", SimpleNamespace(SHGetFolderPath=lambda *args: str(base)))
     monkeypatch.setenv("LOCALAPPDATA", str(base))
+    for key in ("MMU_GCAL_CLIENT_ID", "MMU_GCAL_CLIENT_SECRET", "MMU_CALENDAR_PROVIDER"):
+        monkeypatch.delenv(key, raising=False)
     return base

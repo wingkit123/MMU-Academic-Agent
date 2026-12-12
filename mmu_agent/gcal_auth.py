@@ -1,0 +1,185 @@
+"""Google Desktop OAuth. Only the local browser receives the consent URL."""
+import argparse
+import base64
+import hashlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import secrets
+import time
+from urllib.parse import parse_qs, urlencode, urlsplit
+import webbrowser
+
+import httpx
+
+from .client import MoodleError
+from .gcal_oauth_config import credentials, CONFIG_HINT
+from .local_fs import emit, failure
+from .private_runtime import private_path, load_private, save_private
+
+TOKEN = "gcal-oauth-token.dpapi"
+ENTROPY = b"MMU Google Calendar v1"
+SCOPE = "https://www.googleapis.com/auth/calendar.events"
+
+
+def auth_error():
+    return MoodleError("gcalendar_auth_required", r"Run .\mmu.cmd calendar-auth to connect Google Calendar.")
+
+
+def load_token():
+    try:
+        value = load_private(TOKEN, ENTROPY)
+        if (isinstance(value, dict) and isinstance(value.get("expires"), (int, float))
+                and all(isinstance(value.get(k), str) and value[k] for k in ("access_token", "client_id"))):
+            return value
+    except (ValueError, FileNotFoundError):
+        pass
+    raise auth_error()
+
+
+def exchange(client, secret, **grant):
+    data = {"client_id": client, **grant}
+    if secret:
+        data["client_secret"] = secret
+    try:
+        result = httpx.post("https://oauth2.googleapis.com/token", data=data, timeout=20)
+        obj = result.json()
+        if not isinstance(obj, dict):
+            raise ValueError()
+        if result.status_code == 401 or obj.get("error") in ("invalid_grant", "invalid_client"):
+            raise auth_error()
+        result.raise_for_status()
+        if not isinstance(obj.get("access_token"), str) or not obj["access_token"]:
+            raise ValueError()
+        if "scope" in obj and SCOPE not in obj["scope"].split():
+            raise auth_error()
+        token = {"client_id": client, "client_secret": secret, "access_token": obj["access_token"],
+                 "refresh_token": obj.get("refresh_token") or grant.get("refresh_token"),
+                 "expires": time.time() + int(obj["expires_in"])}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        raise MoodleError("gcalendar_token_error", "Google token exchange failed. Check the connection and client.") from None
+    try:
+        save_private(TOKEN, token, ENTROPY)
+    except OSError:
+        raise
+    except Exception:
+        raise MoodleError("gcalendar_storage_error", "Could not secure the local authorization.") from None
+    return token
+
+
+def access_token(force=False):
+    token = load_token()
+    if force or token["expires"] <= time.time() + 60:
+        if not token.get("refresh_token"):
+            raise auth_error()
+        token = exchange(token["client_id"], token.get("client_secret"),
+                         grant_type="refresh_token", refresh_token=token["refresh_token"])
+    return token["access_token"]
+
+
+def connect(path=None):
+    _, client, secret = credentials(path)
+    if not client:
+        raise MoodleError("gcalendar_config_missing", CONFIG_HINT)
+    verifier, state = secrets.token_urlsafe(64), secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    outcome = []
+
+    class Callback(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            url = urlsplit(self.path)
+            query = parse_qs(url.query)
+            if url.path != "/callback" or query.get("state") != [state]:
+                self.send_error(400)
+                return
+            try:
+                if len(query.get("code", [])) != 1 or "error" in query:
+                    raise auth_error()
+                exchange(client, secret, grant_type="authorization_code", code=query["code"][0],
+                         redirect_uri=redirect, code_verifier=verifier)
+            except Exception as exc:
+                outcome.append(exc)
+                body = "Connection failed. Return to PowerShell."
+            else:
+                outcome.append(None)
+                body = "Google Calendar connected! You can close this tab and return to PowerShell."
+            self.send_response(400 if outcome[0] else 200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(("<!doctype html><title>MMU Academic Agent</title>"
+                              "<main style='font:20px system-ui;margin:12% auto;max-width:32em'>" + body + "</main>").encode())
+
+    class Listener(HTTPServer):
+        def get_request(self):
+            sock, address = super().get_request()
+            sock.settimeout(3)
+            return sock, address
+
+        def handle_error(self, *args):
+            # Never print a callback request, including on a disconnected socket.
+            pass
+
+    with Listener(("127.0.0.1", 0), Callback) as server:
+        redirect = f"http://127.0.0.1:{server.server_port}/callback"
+        params = dict(client_id=client, redirect_uri=redirect, response_type="code", scope=SCOPE,
+                      prompt="consent", access_type="offline", state=state,
+                      code_challenge_method="S256", code_challenge=challenge)
+        if not webbrowser.open("https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params)):
+            raise MoodleError("gcalendar_browser_error", "Could not open the default browser.")
+        server.timeout = 1
+        deadline = time.monotonic() + 180
+        while not outcome and time.monotonic() < deadline:
+            server.handle_request()
+        if not outcome:
+            raise auth_error()
+        if outcome[0]:
+            raise outcome[0]
+    return {"status": "connected"}
+
+
+def status(path=None):
+    from .calendar_sync import _find_gcalendar
+    from .gcal_provider import mode
+    source = credentials(path)[0]
+    try:
+        _find_gcalendar()
+        cli = True
+    except MoodleError:
+        cli = False
+    stored = private_path(TOKEN).exists()
+    try:
+        token = load_token() if stored else {}
+    except MoodleError:
+        token = {}
+    choice = mode()
+    selected = choice if choice != "auto" else ("native" if stored else "gcalendar_cli" if cli else "none")
+    return dict(status="ok", mode=choice, provider=selected, credentials_source=source,
+                stored=stored, valid=token.get("expires", 0) > time.time(),
+                refreshable=bool(token.get("refresh_token")), cli_available=cli)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--status", action="store_true")
+    group.add_argument("--logout", action="store_true")
+    parser.add_argument("--client-secrets-path")
+    args = parser.parse_args(argv)
+    try:
+        if args.logout:
+            private_path(TOKEN).unlink(missing_ok=True)
+            emit({"status": "logged_out"})
+        elif args.status:
+            emit(status(args.client_secrets_path))
+        else:
+            emit(connect(args.client_secrets_path))
+    except Exception as exc:
+        emit(failure(exc))
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    main()

@@ -16,3 +16,8 @@ MOODLE_API_DISCOVERY.md
 TUNNEL_PREPARATION.md
 config.tunnel.mock.example.yaml
 docs/archive/
+
+gcal-client-secrets.json
+client_secret*.json
+*.dpapi
+.mcp.json

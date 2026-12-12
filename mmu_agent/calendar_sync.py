@@ -12,6 +12,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from . import gcal_provider
 from .account_identity import load_pin
 from .announcement_parser import extract_announcement_notices, load_calendar_config
 from .announcements_store import load_deep_cache
@@ -689,30 +690,7 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
             if remote is not None:
                 skipped.append({"sync_key": key, "event_id": remote["id"], "summary": ev["summary"]})
                 continue
-            out = _run_gcal([
-                "mutate", "recurring",
-                ev["summary"],
-                "--cal", calendar_id,
-                "--start", ev["start"],
-                "--end", ev["end"],
-                "--rrule", ev["rrule"],
-                "--description", ev["description"],
-                "--send-updates", "none",
-                "--json",
-            ])
-            event_id = None
-            try:
-                event_id = json.loads(out).get("id")
-            except (json.JSONDecodeError, AttributeError):
-                for line in out.splitlines():
-                    if "ID:" in line:
-                        event_id = line.split("ID:", 1)[1].strip().rstrip(")")
-            if not event_id:
-                raise MoodleError("gcalendar_invalid_response", "Created event ID was not returned; check the calendar before retrying.")
-            patch_args = ["mutate", "update", event_id, "--cal", calendar_id, "--color", ev["color"], "--send-updates", "none"]
-            if ev.get("location"):
-                patch_args.extend(["--location", ev["location"]])
-            _run_gcal(patch_args)
+            event_id = existing.provider.create_recurring_event(calendar_id, ev)["id"]
             state[key] = {"event_id": event_id, "fingerprint": ev["fingerprint"], "summary": ev["summary"], "synced_at": int(time.time())}
             created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"]})
     return {
@@ -789,7 +767,7 @@ def _find_gcalendar():
     fallback = Path.home() / ".gemini" / "config" / "plugins" / "gcalendar" / "skills" / "gcalendar" / "scripts" / "gcalendar.cmd"
     if fallback.is_file():
         return _resolve_gcalendar_exe(fallback) or [str(fallback)]
-    raise MoodleError("gcalendar_unavailable", "gcalendar CLI was not found on PATH.")
+    raise MoodleError("gcalendar_unavailable", "No Google Calendar provider. Run .\\mmu.cmd calendar-auth or .\\mmu.cmd export-ics (zero setup).")
 
 
 def _sanitize_for_cmd_shim(args):
@@ -821,20 +799,17 @@ def _run_gcal(args):
 
 
 def _fetch_existing_mmu_events(calendar_id="primary"):
-    raw = _run_gcal(["readonly", "search", "MMU-SYNC-KEY", "--cal", calendar_id, "--max", str(SEARCH_LIMIT), "--json"])
-    try:
-        rows = json.loads(raw)
-    except json.JSONDecodeError:
-        # Treating unreadable output as "no events" would create duplicates on the next write.
-        raise MoodleError("gcalendar_invalid_response", "gcalendar search did not return JSON.") from None
     existing = _ExistingEvents()
+    existing.provider = gcal_provider.select(_run_gcal, _find_gcalendar)
+    rows = existing.provider.search_events(calendar_id, max_results=SEARCH_LIMIT)
+    more = isinstance(rows, dict) and bool(rows.get("nextPageToken"))
     if isinstance(rows, dict):
         rows = rows.get("items", rows.get("events"))
     if not isinstance(rows, list):
         raise MoodleError("gcalendar_invalid_response", "gcalendar search returned an invalid event list.")
-    existing.truncated = len(rows) >= SEARCH_LIMIT
+    existing.truncated = more or len(rows) >= SEARCH_LIMIT
     for row in rows:
-        if not isinstance(row, dict) or not row.get("id"):
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"].strip():
             raise MoodleError("gcalendar_invalid_response", "gcalendar search returned an invalid event.")
         desc = row.get("description") or ""
         if not isinstance(desc, str):
@@ -1083,19 +1058,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                 if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
                     skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
                     continue
-                update_args = [
-                    "mutate", "update", remote_id,
-                    "--cal", calendar_id,
-                    "--summary", ev["summary"],
-                    "--start", ev["start"],
-                    "--end", ev["end"],
-                    "--description", ev["description"],
-                    "--color", ev["color"],
-                    "--send-updates", "none",
-                ]
-                if ev.get("location"):
-                    update_args.extend(["--location", ev["location"]])
-                _run_gcal(update_args)
+                existing.provider.update_event(calendar_id, remote_id, ev)
                 if remote is not None:
                     state[key] = {
                         "event_id": remote_id,
@@ -1108,34 +1071,8 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                     }
                     updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"], "link": remote.get("htmlLink")})
             if remote is None:
-                create_args = [
-                    "mutate", "create",
-                    "--cal", calendar_id,
-                    "--summary", ev["summary"],
-                    "--start", ev["start"],
-                    "--end", ev["end"],
-                    "--description", ev["description"],
-                    "--color", ev["color"],
-                    "--send-updates", "none",
-                    "--json",
-                ]
-                if ev.get("location"):
-                    create_args.extend(["--location", ev["location"]])
-                out = _run_gcal(create_args)
-                event_id = None
-                link = None
-                try:
-                    parsed = json.loads(out)
-                    event_id = parsed.get("id")
-                    link = parsed.get("htmlLink")
-                except (json.JSONDecodeError, AttributeError):
-                    for line in out.splitlines():
-                        if line.startswith("ID:"):
-                            event_id = line.split(":", 1)[1].strip()
-                        elif line.startswith("Link:"):
-                            link = line.split(":", 1)[1].strip()
-                if not event_id:
-                    raise MoodleError("gcalendar_invalid_response", "Created event ID was not returned; check the calendar before retrying.")
+                row = existing.provider.create_event(calendar_id, ev)
+                event_id, link = row["id"], row.get("htmlLink")
                 state[key] = {
                     "event_id": event_id,
                     "fingerprint": ev["fingerprint"],
