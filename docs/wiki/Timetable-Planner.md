@@ -90,3 +90,7 @@ Instructor and building names match exactly, ignoring case. Each meeting adds a 
 Open the HTML file to switch between ranked options. Locking sections filters the exported shortlist. Clear locks to recover all options. For combinations outside this shortlist, use `required` and rerun the command. Expand **Why this score?** for the penalty breakdown.
 
 Lower penalties rank first. Weights charge per occupied day, idle minute, start before 09:00, finish after 18:00 and immediate room change. A positive morning preference penalizes afternoon starts and vice versa. For `no_solution` check the conflicts, loosen one constraint at a time and recheck linked groups. For `planner_search_limit` narrow your courses or pin sections. An AI client can use [plan_timetable](AI-Agents-MCP.md) with the same preferences.
+
+## Next enrollment window roadmap (Alpha to Beta)
+
+Live CLiC calibration is scheduled for the next MMU enrollment window using sanitized read-only DOM captures (never touching shopping cart or enrollment actions). The primary target is adding read-only support for **Enroll by My Requirements** alongside calibrated **My Planner** and **Class Search** selectors before promoting Timetable Planner from Alpha to Beta.
