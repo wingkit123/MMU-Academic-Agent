@@ -39,6 +39,9 @@ param(
   [long]$LastObservedAt,
   [switch]$FirstVisibleAnnouncement,
   [switch]$AnnouncementCandidates,
+  [switch]$Status,
+  [switch]$Logout,
+  [string]$ClientSecretsPath,
   [switch]$Preview,
   [ValidateSet('all','deadlines','timetable')]
   [string]$Scope = 'all',
@@ -59,7 +62,7 @@ param(
   [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
+$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -70,6 +73,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
+    '  .\mmu.cmd calendar-auth            Connect Google Calendar (-Status or -Logout)',
     '  .\mmu.cmd calendar-sync -Preview   Show what would be written to Google Calendar (no writes)',
     '  .\mmu.cmd calendar-sync            Write deadlines and notices to Google Calendar',
     '  .\mmu.cmd calendar-sync -Timetable Write weekly CLIC classes to Google Calendar',
@@ -94,6 +98,8 @@ if ($Action -notin $knownActions) {
   [Console]::Error.WriteLine("Unknown command '$Action'. Run .\mmu.cmd help to see the commands.")
   exit 2
 }
+if (($Status -or $Logout -or $ClientSecretsPath) -and $Action -ne 'calendar-auth') { throw 'Use -Status, -Logout and -ClientSecretsPath only with calendar-auth.' }
+if ($Logout -and ($Status -or $ClientSecretsPath)) { throw 'Use -Logout alone.' }
 if ($All) { throw 'Use -All only with help.' }
 if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow and -Uninstall only with schedule.' }
 if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
@@ -269,6 +275,12 @@ switch ($Action) {
   'deep-sync' { $backend = 'ego'; $command = @('-m', 'mmu_agent.deep_sync'); if ($CourseId) { $command += '--course-id', $CourseId } }
   'clic-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.clic_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'outlook-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.outlook_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
+  'calendar-auth' {
+    $command = @('-m', 'mmu_agent.gcal_auth')
+    if ($Status) { $command += '--status' }
+    if ($Logout) { $command += '--logout' }
+    if ($ClientSecretsPath) { $command += @('--client-secrets-path', $ClientSecretsPath) }
+  }
   'calendar-sync' {
     $backend = 'snapshot'
     $calendarAction = if ($Timetable -or $AcceptTimetable) { 'timetable' } else { 'sync' }

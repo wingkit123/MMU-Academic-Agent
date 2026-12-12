@@ -205,15 +205,16 @@ def check_snapshot():
 
 
 def check_gcalendar():
-    """Optional Google Calendar push: only reports whether the gcalendar CLI can be found."""
-    from .calendar_sync import _find_gcalendar
-    from .client import MoodleError
+    from .gcal_auth import status
     try:
-        _find_gcalendar()
-    except MoodleError:
-        return _check("gcalendar", INFO, "gcalendar CLI not found (optional: only needed for calendar-sync; "
-                      "export-ics works without it)", "See docs/CALENDAR.md")
-    return _check("gcalendar", INFO, "gcalendar CLI found. Check sign-in with: mmu.cmd calendar-sync -Preview (or run: gcalendar auth login)")
+        info = status()
+    except Exception:
+        return _check("gcalendar", WARN, "Check Google Calendar configuration.", r".\mmu.cmd calendar-auth -Status")
+    native = "connected locally" if info["valid"] or info["refreshable"] else "not connected"
+    cli = "found" if info["cli_available"] else "not found"
+    return _check("gcalendar", INFO,
+                  f"Native OAuth: {native} ({info['credentials_source']}). Optional gcalendar CLI: {cli}.",
+                  r".\mmu.cmd calendar-auth or .\mmu.cmd export-ics")
 
 
 def check_schedule():

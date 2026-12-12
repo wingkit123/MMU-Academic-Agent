@@ -182,8 +182,8 @@ if ($cal.exit_code -ne 0) {
     exit 1
   }
   Write-SyncLog @{ step = 'calendar-write'; status = 'error'; error = $errCode }
-  if ($errMsg -match 'no credentials found|auth login|unauthorized|invalid_grant') {
-    Send-WindowsToast -Title (L 'Google Calendar 需要授权' 'Google Calendar needs sign-in') -Body (L '请在 PowerShell 运行一次 gcalendar auth login，之后后台同步才能写入日历。' 'Run gcalendar auth login once in PowerShell so background sync can write to your calendar.')
+  if ($errCode -eq 'gcalendar_auth_required' -or $errMsg -match 'no credentials found|auth login|unauthorized|invalid_grant') {
+    Send-WindowsToast -Title (L 'Google Calendar 需要授权' 'Google Calendar needs sign-in') -Body (L '请在 PowerShell 运行一次 .\mmu.cmd calendar-auth，之后后台同步才能写入日历。' 'Run .\mmu.cmd calendar-auth once in PowerShell so background sync can write to your calendar.')
   } else {
     Send-WindowsToast -Title (L 'MMU 日历同步失败' 'MMU calendar sync failed') -Body (L "Google Calendar 同步出错 ($errCode)。点击通知查看 scheduled-sync.log。" "Google Calendar sync failed ($errCode). Click to open scheduled-sync.log.")
   }

@@ -261,13 +261,13 @@ cd D:\path\to\MMU-Academic-Agent    # the folder you cloned into
 .\mmu.cmd export-ics -Preview
 .\mmu.cmd export-ics
 
-# 6) [Optional] Direct Google Calendar push (requires optional Antigravity `gcalendar` plugin via Agent Marketplace;
-#    skipping this does not affect eBwise, CLIC, .ics export, or MCP tools)
+# 6) [Optional] Direct Google Calendar push (Desktop OAuth client, see docs/CALENDAR.md)
+.\mmu.cmd calendar-auth
 .\mmu.cmd calendar-sync -Preview   # read-only: shows would_create / would_update / would_skip
 .\mmu.cmd calendar-sync
 ```
 
-**More calendar options** (gcalendar install and sign-in, what the preview shows, when writes are refused, syllabus PDF import, background sync with `-RunNow` and notifications): see [docs/CALENDAR.md](docs/CALENDAR.md).
+**More calendar options** (Google OAuth and optional CLI fallback, what the preview shows, when writes are refused, syllabus PDF import, background sync with `-RunNow` and notifications): see [docs/CALENDAR.md](docs/CALENDAR.md).
 
 ```powershell
 .\mmu.cmd syllabus-import -PdfPath "<teaching plan>.pdf" -CourseCode MESF6223 -Preview
