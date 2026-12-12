@@ -88,7 +88,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd calendar-sync            Write deadlines and notices to Google Calendar',
     '  .\mmu.cmd calendar-sync -Timetable Write weekly CLIC classes to Google Calendar',
     '  .\mmu.cmd export-ics               Save an .ics file for Google/Apple/Outlook calendar',
-    '  .\mmu.cmd schedule -RunNow         Install the daily 09:00/21:00 background sync and test it once',
+    '  .\mmu.cmd schedule -RunNow         Install 09:00/21:00 sync and run now (can write to Google)',
     '  .\mmu.cmd set-language -Language en Switch calendar & notification text to English (default: zh)',
     '',
     'All commands: .\mmu.cmd help -All     Calendar details: docs\CALENDAR.md'

@@ -55,12 +55,12 @@ It always passes `--send-updates none`. It never deletes events.
 .\mmu.cmd calendar-sync -Preview
 ```
 
-The preview reads your calendar but never writes to it. It shows:
+Preview makes no event writes. Check remote_comparison before trusting the counts. A local plan can still be shown when Google is unavailable. It shows:
 
 - `remote_comparison`: how many events would be created, updated, or skipped (`would_create` / `would_update` / `would_skip`).
 - `write_gate`: whether a real run is allowed (see section 4).
 - `undated_items`: assessments found without a usable date. These are listed but never written.
-- `remote_search_truncated`: `true` when the calendar search hit its 250-event limit (see section 3).
+- `remote_search_truncated`: `true` when the search reached 250 events or Google returned a next-page token (see section 3).
 
 Then run it for real:
 
@@ -93,7 +93,7 @@ Every event description ends with `[MMU-SYNC-KEY: ...]`. On each run the agent s
 
 - **Assessments** use a stable key per course and assessment (`notice:<course id>:quiz-1`). If a newer announcement moves Quiz 1, the same calendar event moves.
 - **Upgrading from older versions:** events created under the old per-announcement key are found through a legacy-key lookup and re-keyed in place.
-- **More than 250 MMU events:** the agent uses saved event IDs for events outside the search results. If a planned event cannot be matched, it stops with `gcalendar_search_incomplete`. An update failure does not prove deletion, so the agent stops rather than creating another event. Check the calendar and restore the local state or resolve the affected event before retrying.
+- **Incomplete result page:** the agent uses saved event IDs for events outside the search results. If a planned event cannot be matched, it stops with `gcalendar_search_incomplete`. An update failure does not prove deletion, so the agent stops rather than creating another event. Check the calendar and restore the local state or resolve the affected event before retrying.
 - **Unreadable search output:** the run stops with `gcalendar_invalid_response` instead of assuming "no events" and creating duplicates.
 - **Recurring timetable changes:** existing series are not automatically changed when the proposed schedule differs, because the CLI update path does not verify recurrence changes. The run writes nothing and stops with `timetable_update_requires_review`, listing the affected classes. Check those series in Google Calendar (fix them by hand if your timetable really changed), then run `.\mmu.cmd calendar-sync -AcceptTimetable`: it records the series already in your calendar as current and writes nothing to Google Calendar. This also clears the one-time stop after upgrading from an older version or after `set-language`.
 - **Term end date:** set Week 1 (`.\mmu.cmd set-week1`) so class series end 14 weeks later. Without it, the first run guesses an end date (97 days ahead) and saves it, so later runs reuse the same date instead of moving it every day.

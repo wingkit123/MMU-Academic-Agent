@@ -17,7 +17,7 @@ def test_wiki_pages_links_and_wrapper_commands():
     script = (ROOT / "scripts/agent.ps1").read_text(encoding="utf-8-sig")
     actions = set(re.findall("'([^']+)'", next(s for s in script.splitlines() if s.startswith("$knownActions"))))
     flags = set(re.findall(r"\$(\w+)", script.split("$ErrorActionPreference")[0]))
-    for page in [ROOT / "README.md", ROOT / "docs/CALENDAR.md", *WIKI.glob("*.md")]:
+    for page in [ROOT / "README.md", ROOT / "docs/CALENDAR.md", ROOT / "SECURITY.md", *(ROOT / "scripts/preview-video").glob("*.md"), *WIKI.glob("*.md")]:
         content = page.read_text(encoding="utf-8")
         assert r".\scripts\install-schedule.ps1" not in content
         for target in re.findall(r"\]\(([^)]+)\)", content):

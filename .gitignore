@@ -21,3 +21,12 @@ gcal-client-secrets.json
 client_secret*.json
 *.dpapi
 .mcp.json
+
+# Private exports, media inputs and generated preview files
+dist/preview/
+*.raw.mp4
+*.ics
+*.wav
+*.mp3
+*.m4a
+*.log
