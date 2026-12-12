@@ -279,3 +279,22 @@ def test_protocol_registration_uses_fixed_file_and_per_user_key():
     assert r"HKCU:\Software\Classes\mmu-agent" in text
     assert '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}" -Uri "%1"' in text
     assert "URL Protocol" in text and "$owner -ne $handler" in text
+
+
+@pytest.mark.parametrize("shell,flag", [("powershell.exe", "-CheckOnly"), ("pwsh", "-DryRun")])
+def test_bootstrap_dry_run(tmp_path, shell, flag):
+    if not shutil.which(shell):
+        pytest.skip("shell missing")
+    wrapper = (ROOT / "bootstrap.cmd").read_text()
+    assert "pwsh" in wrapper and "powershell.exe" in wrapper
+    assert wrapper.count("-NoProfile -ExecutionPolicy Bypass") == 2
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    path = scripts / "bootstrap.ps1"
+    shutil.copy(ROOT / "scripts/bootstrap.ps1", path)
+    before = set(tmp_path.rglob("*"))
+    result = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(path), flag],
+                            env={**os.environ, "LOCALAPPDATA": str(tmp_path)}, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert b"Check only. No changes" in result.stdout and b"Create venv: True" in result.stdout
+    assert set(tmp_path.rglob("*")) == before

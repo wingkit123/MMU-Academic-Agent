@@ -180,6 +180,8 @@ flowchart LR
 
 ## Manual Setup & Local Sync
 
+**Recommended** — Extract the repository ZIP to a normal folder, open PowerShell there and run `.\bootstrap.cmd` (or double-click it). Review the missing tools before agreeing to winget installation. Finish sign-in in the dedicated browser. Run again to resume. Use `.\bootstrap.cmd -CheckOnly` for a read-only preview, `-SkipSetup` for dependencies only, or follow the manual steps below.
+
 **4-step roadmap:** `1. Install dependencies` → `2. Run .\mmu.cmd setup` → `3. Connect MCP to your AI assistant` → `4. Optional: Calendar & daily background sync`
 
 ### 1. Install & Run Tests (Windows, Python 3.11+ & Node.js 18+)
