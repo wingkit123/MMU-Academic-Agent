@@ -1,5 +1,6 @@
 """Normalize offline files and visible Class Search results, never enrollment forms."""
 import csv
+import hashlib
 from html.parser import HTMLParser
 import io
 import json
@@ -52,6 +53,9 @@ def _seats(value):
         return 0
     if status == "open":
         return "open"
+    count = re.fullmatch(r"(\d+)\s*(?:of|/)\s*\d+(?:\s*(?:seats?|available))*", status)
+    if count:
+        return int(count[1])
     if not status.isdecimal():
         raise ValueError("invalid_seats")
     return int(status)
@@ -93,6 +97,7 @@ def normalize(rows):
             if start >= end:
                 raise ValueError("invalid_interval")
             meeting = dict(day=day_name(slot.get("day")), start_min=start, end_min=end,
+                           building=str(slot.get("building") or "")[:100],
                            room=str(slot.get("room") or "")[:200], lecturer=str(slot.get("lecturer") or "")[:200],
                            seats_open=_seats(slot.get("seats_open", slot.get("status"))))
             if meeting not in section["slots"]:
@@ -111,16 +116,20 @@ def _header(cell):
     return {"course_code": "course", "subject": "course", "class_section": "section", "section_code": "section",
             "instructor": "lecturer", "venue": "room", "type": "component", "class_type": "component",
             "start_time": "start", "end_time": "end", "days_times": "meeting",
-            "days_and_times": "meeting", "available_seats": "seats_open"}.get(name, name)
+            "days_and_times": "meeting", "available_seats": "seats_open", "seats_available": "seats_open",
+            "linked_sections": "linked", "linked_section": "linked", "component_type": "component",
+            "required_components": "requirements"}.get(name, name)
 
 
-def parse_tables(tables):
+def parse_tables(tables, *, course=None, requirements=None):
     rows = []
     for table in tables:
         headers = None
         for cells in table:
             names = [_header(c) for c in cells]
-            if {"course", "component", "section"} <= set(names):
+            if {"component", "section"} <= set(names) and ("course" in names or course):
+                if any(names.count(k) > 1 for k in ("course", "component", "section", "meeting", "linked")):
+                    raise ValueError("ambiguous_headers")
                 headers = names
                 continue
             if not headers or not any(cells):
@@ -128,6 +137,20 @@ def parse_tables(tables):
             if len(cells) != len(headers):
                 raise ValueError("invalid_class_search_row")
             row = dict(zip(headers, cells))
+            if course and "course" not in row:
+                row["course"] = course
+            if re.fullmatch(r"[A-Za-z]{2,8}\s+\d{3,6}[A-Za-z]?", row["course"]):
+                row["course"] = "".join(row["course"].split())
+            if requirements is not None and row.get("requirements"):
+                requirements.update(c.strip().lower() for c in re.split(r"[,/+&]", row["requirements"]) if c.strip())
+            if row.get("linked") and not row["linked"].lstrip().startswith("{"):
+                links = {}
+                for part in row["linked"].split(";"):
+                    m = re.fullmatch(r"\s*(lecture|lec|tutorial|tut|lab|laboratory|practical)\s*:\s*([\w, /-]+)", part, re.I)
+                    if not m:
+                        raise ValueError("invalid_links")
+                    links.setdefault(m[1].lower(), []).extend(re.split(r"[, /]+", m[2].strip()))
+                row["linked"] = links
             if "meeting" in row:
                 if not row["meeting"].strip():
                     raise ValueError("invalid_class_search_row")
@@ -230,12 +253,92 @@ def capture():
     sections = parse_tables(result["tables"])
     if _account() != pin:
         raise ValueError("account_mismatch")
-    payload = dict(sections=sections, captured_at=int(time.time()))
+    payload = dict(sections=sections, captured_at=int(time.time()), source="visible")
     save_private(CACHE, payload, f"MMU offerings v1:{pin}".encode())
     return payload
 
 
-def cached():
+def _catalog_key(pin, term):
+    digest = hashlib.sha256(f"{pin}\n{term}".encode()).hexdigest()
+    return f"offered-{digest}.dpapi", f"MMU offerings v2:{digest}".encode()
+
+
+def search(*, planner=False, courses=None, term=None):
+    if not planner and (not courses or not term):
+        raise ValueError("courses_and_term_required")
+    codes = list(dict.fromkeys(c.strip().upper() for c in courses.split(","))) if courses else []
+    if len(codes) > 16 or any(not re.fullmatch(r"[A-Z]{2,8}\d{3,6}[A-Z]?", c) for c in codes):
+        raise ValueError("invalid_courses")
     pin = _account()
-    payload = load_private(CACHE, f"MMU offerings v1:{pin}".encode())
-    return dict(sections=normalize(payload["sections"]), captured_at=payload["captured_at"])
+    try:
+        proc = subprocess.run([node_executable(), str(Path(__file__).with_name("planner_search.mjs")), resolve_cdp_url()],
+                              input=json.dumps(dict(planner=planner, courses=codes, term=term)), capture_output=True,
+                              timeout=220, encoding="utf8", check=True)
+        result = json.loads(proc.stdout)
+    except (subprocess.SubprocessError, OSError, json.JSONDecodeError) as exc:
+        raise MoodleError("collection_failed", "Previous cache retained. Check the CLiC tab and retry.") from exc
+    if result.get("status") != "ok":
+        raise MoodleError(result["status"], "Capture stopped. Previous cache retained. Check the selected term and session.")
+    if term and term != result["term"]:
+        raise ValueError("term_mismatch")
+    if not result["results"] or (codes and codes != [r["course"] for r in result["results"]]):
+        raise ValueError("incomplete_page")
+    return merge_catalog(pin, result, "planner" if planner else "search")
+
+
+def merge_catalog(pin, result, source):
+    term = result["term"]
+    name, entropy = _catalog_key(pin, term)
+    try:
+        old = load_private(name, entropy)
+    except FileNotFoundError:
+        old = {}
+    if old and old["identity"] != result["identity"]:
+        raise ValueError("account_mismatch")
+    entries = {} if source == "planner" else old.get("entries", {}).copy()
+    now = int(time.time())
+    for batch in result["results"]:
+        code, status = batch["course"], batch["status"]
+        rows = []
+        if status == "ok":
+            try:
+                declared = set(batch.get("required", []))
+                rows = parse_tables(batch["tables"], course=batch.get("detail"), requirements=declared)
+            except ValueError as exc:
+                if str(exc) not in ("invalid_time", "invalid_class_search_row", "invalid_day") or not re.search(
+                        r"\b(?:TBA|TBD|To be announced)\b", str(batch["tables"]), re.I):
+                    raise
+                status = "time_pending"
+            if any(s["course"] != code for s in rows):
+                raise ValueError("course_mismatch")
+            if rows and all(any(t["seats_open"] == 0 for t in s["slots"]) for s in rows):
+                status = "full"
+        elif status != "no_offering":
+            raise ValueError("incomplete_page")
+        entries[code] = dict(status=status, captured_at=now, source=source, sections=rows,
+                             required=sorted(declared) if rows else [])
+    if _account() != pin:
+        raise ValueError("account_mismatch")
+    record = dict(identity=result["identity"], term=term, entries=entries, captured_at=now)
+    payload = _project(record)
+    save_private(name, record, entropy)
+    save_private(CACHE, {"term": term}, f"MMU offerings v1:{pin}".encode())
+    return payload
+
+
+def _project(record):
+    entries = record["entries"]
+    rows = [s for item in entries.values() for s in item["sections"]]
+    return dict(sections=normalize(rows) if rows else [], term=record["term"], captured_at=record["captured_at"],
+                coverage={k: {f: v[f] for f in ("status", "captured_at", "source", "required")}
+                          for k, v in entries.items()})
+
+
+def cached(term=None):
+    pin = _account()
+    if term is None:
+        payload = load_private(CACHE, f"MMU offerings v1:{pin}".encode())
+        if "term" not in payload:
+            return dict(sections=normalize(payload["sections"]), captured_at=payload["captured_at"], source="visible")
+        term = payload["term"]
+    return _project(load_private(*_catalog_key(pin, term)))

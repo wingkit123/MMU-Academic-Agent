@@ -1,0 +1,28 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fc;color:#102448;font:16px/1.5 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+header{background:#091b38;color:#fff;display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:18px 5vw;font-weight:650}
+header span{color:#ffdf98}
+main{margin:auto;max-width:1500px;padding:26px 4vw 60px}
+h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.04em;margin:0}
+p{color:#3c5273;margin:8px 0 16px}
+aside{padding:12px 18px;background:#fff3d6;color:#704200;border-left:4px solid #b8770a;margin:14px 0}
+section{padding:20px;background:#fff;border:1px solid #d2dded;border-radius:18px;margin:22px 0}
+h2{margin:0;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between}
+h2 span,time{color:#1648a0;font-weight:650}
+nav,#locks{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px}
+button,select,summary{font:inherit;color:#113e86;border-radius:9px;min-height:44px;max-width:100%;cursor:pointer;font-weight:600}
+button,select{border:1px solid #8ca4c6;background:#fff;padding:9px 12px;transition:background-color .18s,transform .18s}
+summary{padding:10px 0}
+button[aria-pressed=true],#locks button{background:#164aab;color:white}
+:focus-visible{outline:3px solid #105ee6;outline-offset:3px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+article,nav label{min-width:0}
+h3{border-bottom:2px solid #adc2e5;letter-spacing:.08em;font-size:.9rem;padding:10px 0;margin:0}
+.card{background:#eef4ff;border-left:4px solid #2463d4;padding:12px;border-radius:7px;margin:10px 0}
+time,b,small{display:block;margin-bottom:7px}
+small{font-size:.9rem;color:#324970}
+.card button{font-size:.88rem;padding:7px;width:100%}
+@media(hover:hover){button:hover{background:#dbe8ff;transform:translateY(-1px)}button[aria-pressed=true]:hover{background:#123b88}}
+@media(max-width:1190px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.grid{grid-template-columns:1fr}section{padding:14px}header{font-size:.9rem}main{padding-top:18px}}
+@media(prefers-reduced-motion:reduce){button,select{transition:none;transform:none!important}}
