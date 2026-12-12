@@ -12,9 +12,9 @@ Check eBwise deadlines, review CLIC attendance and compare class sections on Win
 
 **What happens when a lecturer changes a deadline?** Follow one report from eBwise to a calendar update in this 110-second film with English narration and optional Chinese subtitles.
 
-[![Two dates for the same report, 13 December on eBwise and 10 December on Google Calendar](docs/assets/film-poster.jpg)](scripts/film/README.md)
+https://github.com/user-attachments/assets/20196d5c-6c67-4d55-ac87-aaf999f4df9b
 
-<!-- After an approved upload, put the generated https://github.com/user-attachments/assets/... MP4 URL on its own line here. Keep the poster as a fallback. -->
+[![Two dates for the same report, 13 December on eBwise and 10 December on Google Calendar](docs/assets/film-poster.jpg)](scripts/film/README.md)
 
 [Build the narrated film locally](scripts/film/README.md) · [Original 42-second teaser](scripts/preview-video/README.md) · [Original banner](docs/assets/hero-banner.png)
 

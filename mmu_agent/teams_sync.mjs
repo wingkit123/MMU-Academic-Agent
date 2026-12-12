@@ -24,17 +24,24 @@ async function runTeamsExtract(page, { isCdp, spaceId, maxItems, finishPage }) {
       return "";
     };
 
-    const teamName = firstText([
+    let teamName = firstText([
       '[data-tid="channel-header-team-name"]',
       '[data-tid="team-name"]',
       '[data-tid="entity-header-subtitle"]',
     ]);
-    const channelName = firstText([
+    let channelName = firstText([
+      '[data-tid="channelTitle-text"]',
       '[data-tid="channel-header-title"]',
       '[data-tid="channel-name"]',
       'main h1',
       '[role="main"] h1',
     ]);
+    // New Teams Web puts "Teams and Channels | <Team> | <Channel> | Microsoft Teams" in document.title
+    const titleParts = title.split("|").map((s) => clean(s)).filter(Boolean);
+    if (!teamName && titleParts.length >= 4 && /teams/i.test(titleParts[titleParts.length - 1])) {
+      teamName = titleParts[1];
+      if (!channelName) channelName = titleParts[2];
+    }
 
     const items = [];
     const seen = new Set();
@@ -56,11 +63,23 @@ async function runTeamsExtract(page, { isCdp, spaceId, maxItems, finishPage }) {
     for (const node of postNodes) {
       if (items.length >= limit) break;
       const container = node.closest('[data-tid="channel-pane-message"], [role="listitem"], article') || node;
-      const author = firstText(['[data-tid="message-author-name"]', '[data-tid="post-author"]'], container);
-      const timeNode = container.querySelector('time, [data-tid="message-timestamp"]');
+      if (container.querySelector('[data-tid="message-tombstone"]')) continue;
+      const author = firstText([
+        '[data-tid="message-author-name"]',
+        '[data-tid="post-author"]',
+        '[data-tid="post-message-subheader"] span',
+        '[data-tid="post-message-subheader"]',
+      ], container);
+      const timeNode = container.querySelector('time, [data-tid="timestamp"], [data-tid="message-timestamp"]');
       const timestamp = clean(timeNode?.getAttribute("datetime") || timeNode?.getAttribute("title") || timeNode?.innerText || "");
-      const heading = firstText(['[data-tid="announcement-header"]', '[data-tid="subject-line"]', 'h2', 'h3'], container);
-      const body = firstText(['[data-tid="messageBodyContent"]', '[data-tid="message-body"]'], container) || clean(container.innerText);
+      const heading = firstText([
+        '[data-tid="announcement-header-box"]',
+        '[data-tid="announcement-header"]',
+        '[data-tid="subject-line"]',
+        'h2',
+        'h3',
+      ], container);
+      const body = firstText(['[data-tid="message-body"]', '[data-tid="messageBodyContent"]'], container) || clean(container.innerText);
       if (!heading && !body) continue;
       pushItem({
         item_id: container.getAttribute("data-mid") || container.getAttribute("id") || "",
