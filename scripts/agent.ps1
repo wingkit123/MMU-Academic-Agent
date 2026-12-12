@@ -42,6 +42,15 @@ param(
   [switch]$Status,
   [switch]$Logout,
   [string]$ClientSecretsPath,
+  [switch]$FromClic,
+  [string]$InputPath,
+  [string]$PreferencesPath,
+  [ValidatePattern('^\d{2}:\d{2}$')][string]$NoEarlyBefore,
+  [ValidatePattern('^\d{2}:\d{2}$')][string]$NoLateAfter,
+  [ValidateSet('MON','TUE','WED','THU','FRI','SAT','SUN')][string[]]$DayOff,
+  [ValidateRange(1,20)][int]$Top,
+  [switch]$IncludeFull,
+  [string]$HtmlOut,
   [switch]$Preview,
   [ValidateSet('all','deadlines','timetable')]
   [string]$Scope = 'all',
@@ -62,7 +71,7 @@ param(
   [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','outlook-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
+$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -73,6 +82,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
+    '  .\mmu.cmd plan-timetable -FromClic Rank visible Class Search sections without enrolling',
     '  .\mmu.cmd calendar-auth            Connect Google Calendar (-Status or -Logout)',
     '  .\mmu.cmd calendar-sync -Preview   Show what would be written to Google Calendar (no writes)',
     '  .\mmu.cmd calendar-sync            Write deadlines and notices to Google Calendar',
@@ -100,6 +110,10 @@ if ($Action -notin $knownActions) {
 }
 if (($Status -or $Logout -or $ClientSecretsPath) -and $Action -ne 'calendar-auth') { throw 'Use -Status, -Logout and -ClientSecretsPath only with calendar-auth.' }
 if ($Logout -and ($Status -or $ClientSecretsPath)) { throw 'Use -Logout alone.' }
+foreach ($key in 'FromClic','InputPath','PreferencesPath','NoEarlyBefore','NoLateAfter','DayOff','Top','IncludeFull','HtmlOut') {
+  if ($PSBoundParameters.ContainsKey($key) -and $Action -ne 'plan-timetable') { throw "Use -$key only with plan-timetable." }
+}
+if ($FromClic -and $InputPath) { throw 'Choose -FromClic or -InputPath.' }
 if ($All) { throw 'Use -All only with help.' }
 if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow and -Uninstall only with schedule.' }
 if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
@@ -275,6 +289,20 @@ switch ($Action) {
   'deep-sync' { $backend = 'ego'; $command = @('-m', 'mmu_agent.deep_sync'); if ($CourseId) { $command += '--course-id', $CourseId } }
   'clic-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.clic_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
   'outlook-sync' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.outlook_sync', 'sync'); if ($Preview) { $command += '--dry-run' }; if ($LocalContent) { $command += '--local-content' } }
+  'capture-offered-classes' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.timetable_planner', 'capture') }
+  'plan-timetable' {
+    $backend = 'snapshot'
+    $command = @('-m','mmu_agent.timetable_planner','plan')
+    if ($FromClic) { $command += '--from-clic' }
+    if ($InputPath) { $command += @('--input-path',$InputPath) }
+    if ($PreferencesPath) { $command += @('--preferences-path',$PreferencesPath) }
+    if ($NoEarlyBefore) { $command += @('--no-early-before',$NoEarlyBefore) }
+    if ($NoLateAfter) { $command += @('--no-late-after',$NoLateAfter) }
+    foreach ($day in $DayOff) { $command += @('--day-off',$day) }
+    if ($Top) { $command += @('--top',"$Top") }
+    if ($IncludeFull) { $command += '--include-full' }
+    if ($HtmlOut) { $command += @('--html-out',$HtmlOut) }
+  }
   'calendar-auth' {
     $command = @('-m', 'mmu_agent.gcal_auth')
     if ($Status) { $command += '--status' }
