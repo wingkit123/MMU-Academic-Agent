@@ -20,7 +20,7 @@ _LOGIN_TEXT_RE = re.compile(
     r"(sign in to your account|pick an account|enter password|stay signed in\?)",
     re.IGNORECASE,
 )
-_COURSE_CODE_RE = re.compile(r"\b[A-Z]{2,4}\d{4}\b")
+_COURSE_CODE_RE = re.compile(r"(?<![A-Z0-9])[A-Z]{2,4}\d{4}(?![A-Z0-9])")
 _ACADEMIC_KW_RE = re.compile(
     r"\b(ebwise|clic|mmu|announcement|assignment|deadline|due|submit|submission|quiz|test|midterm|exam|final|timetable|attendance|replacement|reschedule|cancel(?:led)?|fyp|capstone|project|lecture|tutorial|lab|trimester|class|meeting|recording)\b",
     re.IGNORECASE,
