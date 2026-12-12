@@ -411,6 +411,24 @@ def get_outlook_messages(
         "untrusted_data": True,
     }
 
+@mcp.tool(annotations=READ_ONLY)
+def plan_timetable(sections: list[dict] | None = None, preferences: dict | None = None) -> dict:
+    """Rank clash-free combinations from supplied sections or the local Class Search cache. Never enrolls or opens files by path."""
+    from .timetable_planner import solve
+    try:
+        if sections is not None:
+            return solve(sections, preferences)
+        if (os.getenv("MMU_BACKEND") != "snapshot" or
+                any(os.getenv(k) != "yes" for k in ("MMU_ALLOW_REAL_DATA", "MMU_ALLOW_MCP_LIVE_OUTPUT", "MMU_ALLOW_LOCAL_SNAPSHOT_MCP"))):
+            return {"error": {"code": "snapshot_output_not_authorized"}}
+        from .offered_classes import cached
+        payload = cached()
+        return dict(solve(payload["sections"], preferences), captured_at=payload["captured_at"])
+    except (MoodleError, ValueError, OSError) as exc:
+        from .local_fs import error_code
+        return {"error": {"code": error_code(exc)}}
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser()
