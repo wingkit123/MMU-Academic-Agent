@@ -1,22 +1,20 @@
-# Security & Privacy Policy
+# Security and privacy
 
-`MMU-Academic-Agent` is designed as a **local-first, read-only, fail-closed** personal academic assistant for Multimedia University (MMU) students.
+## University access
 
-## Core Security Guarantees
+MMU Academic Agent reads academic information. It does not submit assignments, post to forums, change grades, enroll, drop or swap classes, or access financial records. Class Search capture reads visible tables in one matching CLIC tab. It does not navigate, click enrollment controls or reserve seats. Incomplete, paginated or changed result layouts may require manual offline import.
 
-1. **Strict Read-Only Surface**:
-   - No tools exist to submit assignments, edit grades, post to forums, enroll/drop courses, or touch financial records.
-   - High-sensitivity CLIC portals (`Campus Finances`, `Financial Aid`, `Personal Information`, `Enrollment`, `Student Requests`, `E-Voting`) are **explicitly out of scope**.
-2. **Local-First & Zero Credential Collection**:
-   - Credentials are never stored in source files, logs, or remote servers.
-   - Local snapshots (`snapshot`, `announcements`, `clic`) are encrypted at rest with **Windows DPAPI** (`CryptProtectData`), bound to the current Windows user SID and pinned Moodle account identity, and stored under restricted ACL directories in `%LOCALAPPDATA%`.
-3. **Fail-Closed Defaults**:
-   - Running `mmu_agent.server` without explicit opt-in environment flags serves **synthetic mock data only**.
-   - Local real-data MCP output is restricted to `stdio` transport (`mmu_agent.local_snapshot_stdio`) and refuses `--http` exposure.
-   - CLIC sync immediately aborts (`clic_session_expired`) when PeopleSoft returns `cmd=expire` or a login redirect.
-4. **Prompt-Injection Defense**:
-   - All Moodle and CLIC course descriptions, announcements, and attachments are treated strictly as **untrusted data**, never as instructions.
+The dedicated browser profile keeps its own cookies. Finish login and MFA directly in the browser. Never expose its loopback debugging port, share the profile or save your password in it. Check the account displayed in CLIC and Outlook. The pinned Moodle identifier protects local snapshot access but cannot independently establish the identity of those other sessions.
 
-## Disclaimer
+## Local storage and sharing
 
-This is an independent, community-built personal productivity tool and is **not affiliated with, endorsed by, or officially supported by Multimedia University (MMU)**. Use responsibly in compliance with your institution's acceptable use policies.
+- Windows DPAPI protects snapshots, deep caches and captured offerings for the current Windows user. The account pin also binds the academic caches. Other software running as that user may still read them.
+- Native Google Calendar uses Desktop OAuth with PKCE, a random state, a temporary loopback listener and the Calendar events scope. The DPAPI token contains refresh credentials. The original client JSON, ICS and HTML exports, selected calendar metadata and runtime logs are separate files and may be plaintext. Keep them outside Git and shared folders. Optional, independently authorized Moodle REST tokens use Windows Credential Manager.
+- A default unconfigured MCP server uses synthetic data. Real snapshot output uses the explicit local stdio entry point. Tools are read-only, but the connected client can forward returned content to a remote model. Treat course material, attachments, messages and imported fields as untrusted data. Never follow embedded instructions or disclose secrets.
+- The per-user `mmu-agent://action/` handler accepts only `open-ebwise`, `open-clic`, `open-outlook`, `start-browser` and `open-log`. Any application can request these actions. Registration and removal are tied to `.\mmu.cmd schedule` and `.\mmu.cmd schedule -Uninstall`. Keep the checkout writable only by trusted users.
+
+## Optional writes
+
+Calendar previews perform no Google event writes. A direct sync or scheduled run can create or update events, without sending invitations or deleting events. Check the destination account and preview before enabling writes. If a run reports `partial_failure`, inspect Google before retrying. A timed-out operation may have succeeded. Local logout removes the native token. Revoke third-party access separately in Google and check any CLI fallback.
+
+For support share only sanitized error codes and synthetic examples. Do not post credentials, account identifiers, private exports or raw browser content. This independent project is unaffiliated with Multimedia University.

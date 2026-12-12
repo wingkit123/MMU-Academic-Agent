@@ -1,0 +1,92 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "palette": {
+    "ink": "#091B3B",
+    "blue": "#174BE9",
+    "paper": "#F2F6FF",
+    "mint": "#B9FF77",
+    "sky": "#8FCFFF",
+    "white": "#FFFFFF",
+    "muted": "#4B6081"
+  },
+  "scenes": [
+    {
+      "id": "cover",
+      "seconds": 4,
+      "key": 0,
+      "label": "MMU Academic Agent",
+      "caption": "Your read-only MMU academic copilot",
+      "detail": "eBwise, CLIC, Calendar & Timetable",
+      "cue": "Zero MMU passwords stored"
+    },
+    {
+      "id": "setup",
+      "seconds": 6,
+      "key": 5.3,
+      "label": "One command to start",
+      "caption": "Sign in yourself. Then check your setup.",
+      "commands": [
+        ".\\bootstrap.cmd",
+        ".\\mmu.cmd doctor"
+      ]
+    },
+    {
+      "id": "sync",
+      "seconds": 7,
+      "key": 5.9,
+      "label": "Your week, in one place",
+      "caption": "Read local snapshots with an MCP client you trust.",
+      "sources": [
+        "eBwise",
+        "CLIC",
+        "Outlook"
+      ],
+      "clients": [
+        "Antigravity",
+        "Claude Code",
+        "Codex",
+        "Cursor",
+        "Kiro"
+      ]
+    },
+    {
+      "id": "calendar",
+      "seconds": 7,
+      "key": 6,
+      "label": "Know what’s due",
+      "caption": "Preview changes before syncing. Or export an .ics file.",
+      "commands": [
+        ".\\mmu.cmd calendar-auth",
+        ".\\mmu.cmd calendar-sync -Preview",
+        ".\\mmu.cmd export-ics"
+      ]
+    },
+    {
+      "id": "toast",
+      "seconds": 6,
+      "key": 2.6,
+      "label": "A shortcut back in",
+      "caption": "Open the dedicated browser and complete MFA yourself."
+    },
+    {
+      "id": "planner",
+      "seconds": 8,
+      "key": 6.6,
+      "label": "Find a week that fits",
+      "caption": "Compare sections before enrollment. You make the final choice.",
+      "commands": [
+        ".\\mmu.cmd plan-timetable -FromClic -DayOff FRI"
+      ]
+    },
+    {
+      "id": "outro",
+      "seconds": 4,
+      "key": 2.6,
+      "label": "MMU Academic Agent",
+      "caption": "Open source for MMU students",
+      "url": "github.com/wingkit123/MMU-Academic-Agent"
+    }
+  ]
+}
