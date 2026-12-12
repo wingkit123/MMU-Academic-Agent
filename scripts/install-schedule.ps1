@@ -10,10 +10,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'toast-protocol.ps1')
 
 function Write-Json($Value) { Write-Output ($Value | ConvertTo-Json -Compress -Depth 6) }
 
 if ($Uninstall) {
+  Set-MmuToastProtocol -Remove
   if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
     Write-Json @{ status = 'uninstalled'; task_name = $TaskName }
@@ -138,6 +140,7 @@ Register-ScheduledTask `
   -Description 'MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (daily 09:00 and 21:00, catches up if the PC was off).' `
   -Force | Out-Null
 
+Set-MmuToastProtocol
 $info = Get-ScheduledTaskInfo -TaskName $TaskName
 Write-Json @{
   status = 'registered'

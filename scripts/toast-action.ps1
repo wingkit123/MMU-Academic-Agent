@@ -1,0 +1,66 @@
+[CmdletBinding()]
+param(
+  [Parameter(Position=0)][AllowEmptyString()][string]$Uri,
+  [switch]$ValidateOnly
+)
+$ErrorActionPreference = 'Stop'
+if ($Uri -cnotmatch '\Ammu-agent://action/(open-ebwise|open-clic|open-outlook|start-browser|open-log)/?\z') {
+  [Console]::Error.WriteLine('Unsupported MMU notification action.')
+  exit 2
+}
+$action = $Matches[1]
+if ($ValidateOnly) { Write-Output $action; exit 0 }
+if ($action -eq 'open-log') {
+  $log = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime\scheduled-sync.log'
+  if (Test-Path -LiteralPath $log -PathType Leaf) {
+    Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $log + '"')
+  }
+  exit 0
+}
+
+$targets = @{
+  'open-ebwise' = 'https://ebwise.mmu.edu.my/login/index.php'
+  'open-clic' = 'https://clic.mmu.edu.my'
+  'open-outlook' = 'https://outlook.office.com/mail/'
+}
+$endpoint = 'http://127.0.0.1:9224'
+$launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
+$include = $action -eq 'open-outlook'
+& $launcher -IncludeOutlook:$include | Out-Null
+if ($LASTEXITCODE) { exit 1 }
+
+# A different browser can occupy the port. Only operate on our own profile and listener.
+$profile = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'
+$listener = Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 9224 -State Listen | Select-Object -First 1
+if (-not $listener) { exit 1 }
+$browser = Get-CimInstance Win32_Process -Filter ("ProcessId = " + [int]$listener.OwningProcess)
+if ($browser.Name -notin 'chrome.exe','msedge.exe' -or
+    $browser.CommandLine -notmatch ('(?:^|\s)--user-data-dir="?' + [regex]::Escape($profile) + '"?(?:\s|$)')) { exit 1 }
+if ($targets.ContainsKey($action)) {
+  $target = $targets[$action]
+  $origin = ([uri]$target).GetLeftPart([UriPartial]::Authority)
+  try {
+    $pages = Invoke-RestMethod -Uri "$endpoint/json/list" -TimeoutSec 3 -MaximumRedirection 0
+    $tab = $pages | Where-Object {
+      $_.type -eq 'page' -and $_.id -match '^[A-Za-z0-9_-]+$' -and
+        $_.url.StartsWith("$origin/", [StringComparison]::OrdinalIgnoreCase)
+    } | Select-Object -First 1
+    if ($tab) {
+      Invoke-RestMethod -Uri "$endpoint/json/activate/$($tab.id)" -TimeoutSec 3 -MaximumRedirection 0 | Out-Null
+    } else {
+      Invoke-RestMethod -Method Put -Uri "$endpoint/json/new?$([Uri]::EscapeDataString($target))" -TimeoutSec 3 -MaximumRedirection 0 | Out-Null
+    }
+  } catch {
+    & $launcher -IncludeOutlook:$include | Out-Null
+  }
+}
+$window = (Get-Process -Id $browser.ProcessId).MainWindowHandle
+if ($window) {
+  Add-Type -Namespace MMU -Name Window -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int cmd);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+"@
+  if ([MMU.Window]::IsIconic($window)) { [MMU.Window]::ShowWindowAsync($window, 9) | Out-Null }
+  [MMU.Window]::SetForegroundWindow($window) | Out-Null
+}
