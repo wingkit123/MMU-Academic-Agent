@@ -14,9 +14,7 @@ Check eBwise deadlines, review CLIC attendance and compare class sections on Win
 
 https://github.com/user-attachments/assets/20196d5c-6c67-4d55-ac87-aaf999f4df9b
 
-[![Two dates for the same report, 13 December on eBwise and 10 December on Google Calendar](docs/assets/film-poster.jpg)](scripts/film/README.md)
-
-[Build the narrated film locally](scripts/film/README.md) · [1080p60 Full Film (Release v0.2.0)](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0) · [Student Overview Website](https://wingkit123.github.io/MMU-Academic-Agent/) · [Original 42-second teaser](scripts/preview-video/README.md) · [Original banner](docs/assets/hero-banner.png)
+**[Student Overview Website (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · [1080p60 Full Film (Release v0.2.0)](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0) · [Build film locally](scripts/film/README.md) · [Original 42-second teaser](scripts/preview-video/README.md) · [Original banner](docs/assets/hero-banner.png)
 
 All examples are fictional. **Timetable Planner · Alpha** has been tested on simulated pages only. Live CLiC compatibility is unverified. Confirm components, linked sections and available seats in CLiC before you enroll.
 
