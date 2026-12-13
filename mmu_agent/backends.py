@@ -1,4 +1,5 @@
 from copy import deepcopy
+import httpx
 from .browser_runtime import browser_runner_command, resolve_browser_backend, resolve_cdp_url, store_cdp_binding, validate_cdp_binding
 from .client import ALLOWED, MoodleError, transport_diagnostics
 from .ego_runtime import browser_lock, runtime_dir, mark_timeout, mark_operation, clear_operation, rate_limit_wait, dedicated_profile_id, user_space_binding, shared_space_binding, hold_user_space2, hold_shared_session, hold_dedicated_space
@@ -320,6 +321,39 @@ class BrowserBackend:
                 raise MoodleError("user_control", "Space 2 is paused until the user explicitly returns control.")
             nonce = None
             cdp_url = resolve_cdp_url() if browser_backend == "cdp" else None
+            if (
+                browser_backend == "cdp"
+                and os.getenv("MMU_HTTP_DIRECT", "1") != "0"
+                and not self.synthetic
+                and not is_health
+                and _enrollment is None
+                and not _summary_only
+                and not _forum_metadata
+                and not _deep_catalog
+                and _deep_fetch is None
+                and _rendered is None
+                and target == "dedicated"
+            ):
+                from .account_identity import load_pin
+                from .http_direct import call_moodle_ajax
+
+                expected_user_id = load_pin()
+                try:
+                    data = call_moodle_ajax(
+                        self.origin,
+                        function,
+                        params,
+                        cdp_url=cdp_url,
+                        expected_user_id=expected_user_id,
+                    )
+                    store_cdp_binding({"backend": "cdp", "cdpUrl": cdp_url, "origin": self.origin}, expected_origin=self.origin)
+                    return data
+                except MoodleError as err:
+                    if err.code in {"account_mismatch", "login_required", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing"}:
+                        raise
+                    # Fall back to browser bridge for unexpected Moodle/HTTP edge cases.
+                except httpx.HTTPError:
+                    pass
             if _enrollment is not None:
                 from secrets import token_hex
                 from .account_identity import canonical_user_id, load_pin

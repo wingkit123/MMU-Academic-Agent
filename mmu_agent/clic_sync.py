@@ -20,6 +20,7 @@ from .clic_parser import (
 )
 from .clic_store import save_clic_cache
 from .client import MoodleError
+from .ego_runtime import load_user_preferences
 from .local_fs import emit, failure
 from .snapshot_backend import _require_local_opt_in
 
@@ -42,7 +43,7 @@ def _extract_json_line(stdout):
     raise MoodleError("clic_sync_invalid_output", "CLIC sync script did not return a valid JSON payload.")
 
 
-def _run_ego_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=None, timeout=90):
+def _run_ego_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=None, timeout=90, sections=None):
     selected_backend = browser_backend or resolve_browser_backend(default_when_unset="cdp")
     if selected_backend not in {"cdp", "ego"}:
         raise MoodleError("invalid_configuration", "Browser backend must be 'cdp' or 'ego'.")
@@ -67,6 +68,8 @@ def _run_ego_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_u
             "homeUrl": CLIC_HOME_URL,
             "urls": CLIC_URLS,
         }
+    if sections is not None:
+        cfg["sections"] = sections
     script_url = _SCRIPT.resolve().as_uri()
     wrapper_src = f"globalThis.__MMU_CLIC_CFG__ = {json.dumps(cfg)};\nawait import({json.dumps(script_url)});\n"
     with tempfile.NamedTemporaryFile("w", suffix=".mjs", encoding="utf-8", delete=False) as tf:
@@ -102,18 +105,60 @@ def sync_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=N
     _require_local_opt_in()
     pin = load_pin()
     now = int(time.time()) if now is None else now
+    clic_sections = load_user_preferences()["clic"]
+    if not any(clic_sections.values()):
+        return {
+            "status": "skipped",
+            "reason": "all_clic_sections_disabled",
+            "synced_at": now,
+            "attendance_count": 0,
+            "at_risk_count": 0,
+            "class_schedule_count": 0,
+            "exam_timetable_status": "disabled",
+            "exam_timetable_count": 0,
+        }
     selected_backend = browser_backend or resolve_browser_backend(default_when_unset="cdp")
     if selected_backend == "ego" and space_id is None and not space_name:
         env_id = os.getenv("MMU_EGO_SPACE_ID")
         space_id = int(env_id) if env_id and env_id.isdigit() else None
         space_name = os.getenv("MMU_EGO_SPACE_NAME") or "MMU Academic"
 
-    run_kwargs = {"space_id": space_id, "space_name": space_name}
-    if browser_backend is not None or cdp_url is not None:
-        run_kwargs["browser_backend"] = selected_backend
-        if cdp_url is not None:
-            run_kwargs["cdp_url"] = cdp_url
-    raw = _run_ego_clic(**run_kwargs)
+    raw = None
+    if selected_backend == "cdp" and os.getenv("MMU_CLIC_FORCE_BROWSER") != "1":
+        try:
+            from .http_direct import fetch_clic_sections
+
+            endpoint = validate_cdp_url(cdp_url) if cdp_url is not None else resolve_cdp_url()
+            http_sections = fetch_clic_sections(CLIC_URLS, clic_sections, cdp_url=endpoint)
+            need_browser = False
+            if clic_sections.get("attendance", True):
+                att_snap = http_sections.get("attendance") or {}
+                if not parse_attendance(att_snap.get("headers", []), att_snap.get("rows", []), body_text=att_snap.get("body_text", "")).get("records"):
+                    need_browser = True
+            if not need_browser and clic_sections.get("class_schedule", True):
+                sch_snap = http_sections.get("class_schedule") or {}
+                if not parse_class_schedule(sch_snap.get("body_text", ""), source_url=sch_snap.get("url") or CLIC_URLS["class_schedule"]).get("records"):
+                    need_browser = True
+            if not need_browser and clic_sections.get("examinations", True):
+                exm_snap = http_sections.get("examinations") or {}
+                parsed_exm = parse_exam_timetable(exm_snap.get("headers", []), exm_snap.get("rows", []), body_text=exm_snap.get("body_text", ""))
+                if parsed_exm.get("status") != "published" and not parsed_exm.get("records"):
+                    need_browser = True
+            if not need_browser:
+                raw = {"status": "ok", **http_sections}
+        except MoodleError as err:
+            if err.code in {"account_not_pinned", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing"}:
+                raise
+        except Exception:
+            raw = None
+
+    if raw is None:
+        run_kwargs = {"space_id": space_id, "space_name": space_name, "sections": clic_sections}
+        if browser_backend is not None or cdp_url is not None:
+            run_kwargs["browser_backend"] = selected_backend
+            if cdp_url is not None:
+                run_kwargs["cdp_url"] = cdp_url
+        raw = _run_ego_clic(**run_kwargs)
     if raw.get("status") == "session_expired":
         raise MoodleError("clic_session_expired", "CLIC session has expired (cmd=expire). Please log in again in your dedicated browser and retry.")
     if raw.get("status") != "ok":
@@ -129,6 +174,8 @@ def sync_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=N
     exm_raw = raw.get("examinations") or {}
 
     for section_name, section in (("attendance", att_raw), ("class_schedule", sch_raw), ("examinations", exm_raw)):
+        if not clic_sections.get(section_name, True):
+            continue
         if is_clic_session_expired(section.get("url", ""), section.get("body_text", "")):
             raise MoodleError("clic_session_expired", f"CLIC session expired while reading {section_name}. Please log in again.")
 

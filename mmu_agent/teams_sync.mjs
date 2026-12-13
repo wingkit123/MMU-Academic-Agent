@@ -298,8 +298,24 @@ if (!cfg) {
         throw err;
       }
     }
+    if (!cdpSession && origins.length) {
+      cdpSession = await acquireCdpPage({
+        cdpUrl: cfg.cdpUrl,
+        origin: origins[0],
+        openUrl: `${origins[0]}/`,
+        notFoundError: "teams_tab_not_found",
+        timeoutMs: 15000,
+      });
+    }
     if (!cdpSession) {
       throw lastErr || new Error("teams_tab_not_found");
+    }
+    if (cdpSession.createdPage && typeof cdpSession.page.waitForSelector === "function") {
+      try {
+        await cdpSession.page.waitForSelector('[data-tid="channel-pane-message"], [role="listitem"], [role="treeitem"]', { timeout: 8000 });
+      } catch (_) {
+        // Proceed even if Teams takes longer or shows empty state.
+      }
     }
 
     await runTeamsExtract(cdpSession.page, {
@@ -326,42 +342,5 @@ if (!cfg) {
     if (cdpSession) await cdpSession.close();
   }
 } else {
-  const spaces = await listTaskSpaces();
-  const entry = spaces.find(
-    (s) =>
-      (cfg.spaceId !== null && s.id === cfg.spaceId) ||
-      (cfg.spaceName && String(s.name || "").includes(cfg.spaceName)),
-  );
-  if (!entry) {
-    emit({ status: "space_not_found" });
-  } else {
-    const space = await getTaskSpace(entry.id);
-    if (space.owner === "user") {
-      emit({ status: "user_control", space_id: entry.id });
-    } else {
-      const pages = await space.pages();
-      const allowed = new Set(cfg.allowedOrigins || ["https://teams.cloud.microsoft", "https://teams.microsoft.com"]);
-      const matching = [];
-      for (const p of pages) {
-        try {
-          const u = new URL(await p.url());
-          if (allowed.has(u.origin)) matching.push(p);
-        } catch {
-          // ignore invalid URLs
-        }
-      }
-      if (matching.length !== 1) {
-        emit({ status: matching.length ? "ambiguous_page" : "teams_tab_not_found", space_id: entry.id });
-      } else {
-        await runTeamsExtract(matching[0], {
-          isCdp: false,
-          spaceId: entry.id,
-          maxItems: Number(cfg.maxItems) || 30,
-          finishPage: async () => {
-            await space.release?.();
-          },
-        });
-      }
-    }
-  }
+  emit({ status: "cdp_only" });
 }
