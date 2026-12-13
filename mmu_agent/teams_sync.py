@@ -16,6 +16,7 @@ from .snapshot_backend import _require_local_opt_in
 from .teams_parser import (
     TEAMS_ALLOWED_ORIGINS,
     is_teams_session_expired,
+    merge_teams_items,
     normalize_teams_items,
 )
 from .teams_store import load_teams_cache, save_teams_cache
@@ -137,10 +138,12 @@ def sync_teams(*, max_items=30, space_id=None, space_name=None, browser_backend=
         except (OSError, ValueError):
             pass
     teams_origin = raw.get("origin") or "https://teams.cloud.microsoft"
+    previous_items = previous.get("items") if isinstance(previous, dict) else []
+    merged_items = merge_teams_items(previous_items, items, max_items=max(150, max_items))
     payload = {
         "synced_at": now_epoch,
         "teams_origin": teams_origin,
-        "items": items,
+        "items": merged_items,
     }
     if not dry_run:
         try:
@@ -152,18 +155,21 @@ def sync_teams(*, max_items=30, space_id=None, space_name=None, browser_backend=
     channel_posts_count = sum(1 for item in items if item.get("kind") == "channel_post")
     assignments_count = sum(1 for item in items if item.get("kind") == "assignment")
     meetings_count = sum(1 for item in items if item.get("kind") == "meeting")
+    teams_scanned = sorted({item.get("team_name") for item in items if item.get("team_name")})
     summary = {
         "status": "dry_run" if dry_run else "ok",
         "browser_backend": raw.get("browser_backend", selected_backend),
         "teams_origin": teams_origin,
         "synced_at": now_epoch,
         "items_count": len(items),
+        "cached_items_count": len(items) if dry_run else len(merged_items),
+        "teams_scanned": teams_scanned,
         "channel_posts_count": channel_posts_count,
         "assignments_count": assignments_count,
         "meetings_count": meetings_count,
         "academic_count": academic_count,
         "new_academic_count": (sum(1 for item in items if item.get("is_academic") and item.get("item_id") not in
-                                   {old.get("item_id") for old in previous["items"]}) if previous is not None else 0),
+                                   {old.get("item_id") for old in previous_items}) if previous is not None else 0),
     }
     if dry_run:
         summary["items"] = items

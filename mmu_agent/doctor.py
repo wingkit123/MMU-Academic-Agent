@@ -23,6 +23,13 @@ SITES = {
     "ebwise": "https://ebwise.mmu.edu.my",
     "clic": "https://clic.mmu.edu.my",
     "outlook": "https://outlook.office.com",
+    "teams": "https://teams.cloud.microsoft",
+}
+SITE_ORIGINS = {
+    "ebwise": ("https://ebwise.mmu.edu.my",),
+    "clic": ("https://clic.mmu.edu.my",),
+    "outlook": ("https://outlook.office.com", "https://outlook.cloud.microsoft"),
+    "teams": ("https://teams.cloud.microsoft", "https://teams.microsoft.com"),
 }
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
@@ -86,8 +93,8 @@ def count_site_tabs(targets):
             origin = f"{parts.scheme}://{parts.hostname}" if parts.hostname else ""
         except ValueError:
             continue
-        for name, site in SITES.items():
-            if origin == site:
+        for name, origins in SITE_ORIGINS.items():
+            if origin in origins:
                 counts[name] += 1
     return counts
 
@@ -120,6 +127,7 @@ def check_browser(cdp_url):
             checks.append(_check(f"{name}_tab", WARN, f"{n} {name} tabs open",
                                  f"Close extra {name} tabs so exactly one is open (otherwise: ambiguous_page)."))
     checks.append(_check("outlook_tab", INFO, f"{counts['outlook']} Outlook tab(s) open (only needed for outlook-sync)"))
+    checks.append(_check("teams_tab", INFO, f"{counts['teams']} Teams tab(s) open (only needed for teams-sync)"))
     return checks
 
 

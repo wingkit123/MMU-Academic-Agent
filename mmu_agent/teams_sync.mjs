@@ -4,8 +4,8 @@ function emit(obj) {
   console.log("MMU_TEAMS_RESULT:" + JSON.stringify(obj));
 }
 
-async function runTeamsExtract(page, { isCdp, spaceId, maxItems, finishPage }) {
-  const result = await page.evaluate((limit) => {
+async function extractCurrentView(page, maxItems) {
+  return page.evaluate((limit) => {
     const href = location.href || "";
     const title = document.title || "";
     const bodyExcerpt = (document.body?.innerText || "").slice(0, 1200);
@@ -173,6 +173,94 @@ async function runTeamsExtract(page, { isCdp, spaceId, maxItems, finishPage }) {
       items,
     };
   }, maxItems);
+}
+
+async function listGridTeamCards(page, maxTeams = 6) {
+  return page.evaluate((limit) => {
+    const grid = document.querySelector('[data-tid="teams-grid-view"]');
+    if (!grid) return [];
+    const panels = [
+      document.querySelector('[data-tid="ClassTeamsSection-panel"]'),
+      document.querySelector('[data-tid="OtherTeamsSection-panel"]'),
+    ].filter(Boolean);
+    const roots = panels.length ? panels : [grid];
+    const seen = new Set();
+    const cards = [];
+    for (const root of roots) {
+      for (const el of root.querySelectorAll('[data-tid$="-team-card"]')) {
+        if (cards.length >= limit) return cards;
+        const tid = el.getAttribute("data-tid") || "";
+        if (!tid || seen.has(tid)) continue;
+        seen.add(tid);
+        cards.push({
+          tid,
+          name: (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(),
+        });
+      }
+    }
+    return cards;
+  }, maxTeams);
+}
+
+async function runTeamsExtract(page, { isCdp, spaceId, maxItems, maxTeams = 6, finishPage }) {
+  let result = await extractCurrentView(page, maxItems);
+
+  // When resting on the Teams grid overview (All Teams), automatically poll visible course/other teams read-only.
+  if (result.status === "ok" && !result.items.length) {
+    const cards = await listGridTeamCards(page, maxTeams);
+    if (cards.length) {
+      const combined = [];
+      const seen = new Set();
+      const polledTeams = [];
+      for (const card of cards) {
+        if (combined.length >= maxItems) break;
+        const cardLoc = page.locator(`[data-tid="${card.tid.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]`).first();
+        if (!(await cardLoc.count())) continue;
+        await cardLoc.click();
+        try {
+          await page.waitForSelector('[data-tid="channel-pane-message"], [data-tid="channelTitle-text"]', { timeout: 5000 });
+        } catch {
+          // Channel may have no posts yet; continue with whatever rendered.
+        }
+        await page.waitForTimeout(800);
+        const snap = await extractCurrentView(page, Math.max(1, maxItems - combined.length));
+        if (snap.status === "teams_login_required") {
+          result = snap;
+          break;
+        }
+        polledTeams.push(card.name || card.tid);
+        for (const item of snap.items || []) {
+          if (combined.length >= maxItems) break;
+          const fixed = { ...item, team_name: item.team_name || card.name };
+          const key = fixed.item_id || `${fixed.kind}|${fixed.team_name}|${fixed.title}|${fixed.timestamp}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          combined.push(fixed);
+        }
+        const backBtn = page
+          .locator('button[aria-label*="All teams" i], [data-tid="app-layout-area--mid-nav"] button, [data-tid="app-layout-area--mid-nav"] a')
+          .filter({ hasText: /all teams/i })
+          .first();
+        const fallbackBack = (await backBtn.count())
+          ? backBtn
+          : page.locator('button[aria-label="Back to All teams"]').first();
+        if (await fallbackBack.count()) {
+          await fallbackBack.click();
+          try {
+            await page.waitForSelector('[data-tid="teams-grid-view"]', { timeout: 4000 });
+          } catch {
+            break;
+          }
+          await page.waitForTimeout(400);
+        } else {
+          break;
+        }
+      }
+      if (result.status === "ok") {
+        result = { ...result, items: combined, teams_polled: polledTeams };
+      }
+    }
+  }
 
   await finishPage();
   emit({
