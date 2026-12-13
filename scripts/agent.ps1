@@ -12,7 +12,6 @@ param(
   [ValidateRange(0,1455)]
   [int]$WaitForSyncMinutes = 0,
   [switch]$Fast,
-  [switch]$UserFinished,
   [switch]$LocalContent,
   [switch]$TrackChanges,
   [switch]$TrackContent,
@@ -180,9 +179,6 @@ if ($Action -eq 'doctor') {
   if ($Json) { $doctorArgs += '--json' }
   & $python @doctorArgs
   exit $LASTEXITCODE
-}
-if (($Action -in 'ego-resume','ego-claim') -ne [bool]$UserFinished) {
-  throw 'Use -UserFinished only with ego-resume or ego-claim, after explicit handoff.'
 }
 if (($WaitForSyncMinutes -or $Fast) -and $Action -ne 'verify-local') { throw 'Verification options apply only to verify-local.' }
 if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','teams-sync','export-ics','syllabus-import') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, teams-sync, export-ics, or syllabus-import.' }

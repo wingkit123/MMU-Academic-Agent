@@ -399,7 +399,7 @@ def main():
 
     def publish(state):
         if state["status"] == "auth_required":
-            state = {**state, "user_action": "Complete Moodle SSO/MFA in designated Ego Space 2, then run ego-resume -UserFinished."}
+            state = {**state, "user_action": "Please log in to MMU eBwise (Moodle SSO/MFA) in the dedicated Chrome window, then retry refresh."}
         print(json.dumps(state, separators=(",", ":")), flush=True)
 
     def append_status(state):

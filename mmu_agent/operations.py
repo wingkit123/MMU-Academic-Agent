@@ -113,7 +113,7 @@ def main():
     elif args.action == "stop":
         print("Stop the foreground server with Ctrl+C in the terminal that started it, or stop it from its MCP client. No other process was touched.")
     elif args.action == "relogin":
-        print("Use ego-handoff in the dedicated Space, finish Moodle SSO manually, then run ego-resume -UserFinished. No browser was started by this command.")
+        print("Log in to MMU eBwise / CLIC manually in the dedicated browser window, then retry refresh or clic-sync. No browser was started by this command.")
     else:
         print("Set MMU_BACKEND=mock and MMU_ALLOW_REAL_DATA=no, then restart the service. Browser state, credentials, recovery markers and other processes were not changed.")
 
