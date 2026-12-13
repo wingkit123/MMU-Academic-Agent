@@ -65,6 +65,7 @@ export async function acquireCdpPage({
   cdpUrl = "http://127.0.0.1:9224",
   origin,
   allowBlank = false,
+  openUrl = null,
   notFoundError = "login_required",
   connectOverCDP = null,
   timeoutMs = 10000,
@@ -80,9 +81,18 @@ export async function acquireCdpPage({
   }
 
   let closed = false;
+  let createdPage = false;
+  let selectedPage = null;
   async function close() {
     if (closed) return;
     closed = true;
+    if (createdPage && selectedPage && typeof selectedPage.close === "function") {
+      try {
+        await selectedPage.close();
+      } catch (_) {
+        // Best-effort cleanup of ephemeral tab.
+      }
+    }
     try {
       await browser.close();
     } catch (_) {
@@ -131,11 +141,36 @@ export async function acquireCdpPage({
       }
     }
 
+    if (!matches.length && typeof openUrl === "string" && openUrl.trim()) {
+      const contexts = typeof browser.contexts === "function" ? browser.contexts() : [];
+      const ctx = contexts.find((c) => c && typeof c.newPage === "function");
+      if (ctx) {
+        const ephemeralPage = await ctx.newPage();
+        try {
+          await ephemeralPage.goto(openUrl.trim(), { waitUntil: "domcontentloaded", timeout: timeoutMs });
+          const landedUrl = await ephemeralPage.url();
+          if (isMatchingOrigin(landedUrl, origin)) {
+            createdPage = true;
+            matches = [ephemeralPage];
+          } else {
+            if (typeof ephemeralPage.close === "function") {
+              await ephemeralPage.close().catch(() => {});
+            }
+          }
+        } catch (navErr) {
+          if (typeof ephemeralPage.close === "function") {
+            await ephemeralPage.close().catch(() => {});
+          }
+          throw navErr;
+        }
+      }
+    }
+
     if (matches.length !== 1) {
       throw new Error(matches.length ? "ambiguous_page" : notFoundError);
     }
 
-    const selectedPage = matches[0];
+    selectedPage = matches[0];
 
     async function verifyControl() {
       if (typeof browser.isConnected === "function" && !browser.isConnected()) {
@@ -157,6 +192,7 @@ export async function acquireCdpPage({
       backend: "cdp",
       cdpUrl: normalizedUrl,
       page: selectedPage,
+      createdPage,
       verifyControl,
       close,
     };

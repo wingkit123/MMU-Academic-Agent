@@ -4,6 +4,7 @@ param(
   [ValidateRange(1024,65535)]
   [int]$Port = 9224,
   [string]$ProfileDir = (Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'),
+  [switch]$IncludeClic,
   [switch]$IncludeOutlook,
   [switch]$IncludeTeams,
   [switch]$Status
@@ -53,11 +54,11 @@ if ($existing) {
 
 $chromeCandidates = @(
   (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
-  (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+  $(if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe' }),
   (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
 )
 $edgeCandidates = @(
-  (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+  $(if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe' }),
   (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
 )
 
@@ -79,10 +80,16 @@ $argList = @(
   '--remote-debugging-address=127.0.0.1',
   '--no-first-run',
   '--no-default-browser-check',
+  '--disable-extensions',
+  '--disable-background-networking',
+  '--disable-sync',
+  '--mute-audio',
   "--user-data-dir=`"$ProfileDir`"",
-  'https://ebwise.mmu.edu.my',
-  'https://clic.mmu.edu.my'
+  'https://ebwise.mmu.edu.my'
 )
+if ($IncludeClic) {
+  $argList += 'https://clic.mmu.edu.my'
+}
 if ($IncludeOutlook) {
   $argList += 'https://outlook.office.com/mail/'
 }

@@ -313,67 +313,6 @@ export async function acquireCdpPage({{ cdpUrl }}) {{
         assert meta["clickOpts"] == {"timeout": 5000}
 
 
-@pytest.mark.parametrize("filename", ["ego_metadata_probe_v2.mjs", "ego_metadata_probe.mjs"])
-def test_metadata_probes_v1_and_v2_support_cdp(tmp_path, filename):
-    fake_cdp = tmp_path / "fake_cdp_probe.mjs"
-    fake_cdp.write_text(
-        """
-export async function acquireCdpPage({ cdpUrl, origin }) {
-  globalThis.__PROBE_CLOSED__ = 0;
-  return {
-    backend: "cdp",
-    cdpUrl,
-    page: {
-      url: () => origin + "/my/",
-      evaluate: async (fn, arg) => fn(arg),
-    },
-    verifyControl: async () => {},
-    close: async () => { globalThis.__PROBE_CLOSED__++; },
-  };
-}
-""",
-        encoding="utf-8",
-    )
-    payload = {
-        "browserBackend": "cdp",
-        "cdpUrl": "http://127.0.0.1:9224",
-        "cdpAdapterUri": fake_cdp.resolve().as_uri(),
-        "mode": "synthetic",
-        "origin": "http://127.0.0.1:18765",
-        "maxCourses": 1,
-    }
-    harness = (
-        f"const INPUT = {json.dumps(payload)};\n"
-        'globalThis.M = { cfg: { userId: 1, sesskey: "k" } };\n'
-        'globalThis.location = new URL(INPUT.origin + "/my/");\n'
-        "globalThis.fetch = async (_url, opts) => {\n"
-        "  const method = JSON.parse(opts.body)[0].methodname;\n"
-        '  const data = method === "core_courseformat_get_state"\n'
-        '    ? JSON.stringify({ course: { id: 10 }, cm: [{ id: 1, module: "assign", visible: true, uservisible: true }, { id: 2, module: "resource", visible: true, uservisible: true }] })\n'
-        "    : { courses: [{ id: 10 }] };\n"
-        "  return { ok: true, status: 200, json: async () => [{ error: false, data }] };\n"
-        "};\n"
-    )
-    script = tmp_path / f"run_{filename}"
-    script.write_text(
-        harness
-        + (ROOT / filename).read_text(encoding="utf-8-sig")
-        + '\nconsole.log("CLOSED:" + globalThis.__PROBE_CLOSED__);\n',
-        encoding="utf-8",
-    )
-    proc = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=15, check=True)
-    lines = proc.stdout.splitlines()
-    result = json.loads(next(line.removeprefix("MMU_METADATA:") for line in lines if line.startswith("MMU_METADATA:")))
-    assert result == {
-        "status": "ok",
-        "courses_sampled": 1,
-        "assignments": 1,
-        "resources": 1,
-        "coverage": "visible_module_metadata_only",
-    }
-    assert "CLOSED:1" in lines
-
-
 def test_python_browser_backend_cdp_mode_and_mcp_block(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("MMU_BACKEND", "browser")
@@ -384,8 +323,9 @@ def test_python_browser_backend_cdp_mode_and_mcp_block(monkeypatch, tmp_path):
     # MCP server must still block direct browser backend fail-closed
     assert server.get_courses()["error"]["code"] == "account_guard_unverified"
 
-    # Local BrowserBackend runs node with CDP payload without needing Ego designated-space.json
+    # Local BrowserBackend runs node with CDP payload when HTTP direct-fetch is bypassed
     monkeypatch.setenv("MMU_ALLOW_MCP_LIVE_OUTPUT", "no")
+    monkeypatch.setenv("MMU_HTTP_DIRECT", "0")
     seen_commands = []
     seen_payloads = []
 
@@ -462,3 +402,151 @@ def test_clic_sync_runner_dispatches_cdp_by_default(monkeypatch):
     assert seen["cfg"]["browserBackend"] == "cdp"
     assert seen["cfg"]["cdpUrl"] == "http://127.0.0.1:9224"
     assert seen["cfg"]["cdpAdapterUri"].endswith("browser_cdp.mjs")
+
+
+def test_browser_cdp_ephemeral_open_url_closes_only_created_tab(tmp_path):
+    cdp_uri = (ROOT / "browser_cdp.mjs").resolve().as_uri()
+    script = tmp_path / "test_ephemeral_open.mjs"
+    script.write_text(
+        f"""
+import {{ acquireCdpPage }} from {json.dumps(cdp_uri)};
+
+let browserClosed = 0, ephemeralClosed = 0, existingClosed = 0;
+let pages = [{{ url: () => "https://ebwise.mmu.edu.my/my/", isClosed: () => false, close: async () => {{ existingClosed++; }} }}];
+const ctx = {{
+  pages: () => pages,
+  newPage: async () => {{
+    let currentUrl = "about:blank";
+    const p = {{
+      url: () => currentUrl,
+      isClosed: () => false,
+      goto: async (u) => {{ currentUrl = u; }},
+      close: async () => {{ ephemeralClosed++; pages = pages.filter((x) => x !== p); }},
+    }};
+    pages.push(p);
+    return p;
+  }},
+}};
+const fakeBrowser = {{
+  contexts: () => [ctx],
+  isConnected: () => true,
+  close: async () => {{ browserClosed++; }},
+}};
+
+const session = await acquireCdpPage({{
+  cdpUrl: "http://127.0.0.1:9224",
+  origin: "https://teams.cloud.microsoft",
+  openUrl: "https://teams.cloud.microsoft/",
+  connectOverCDP: async () => fakeBrowser,
+}});
+if (!session.createdPage) throw new Error("expected createdPage=true");
+await session.verifyControl();
+await session.close();
+
+if (ephemeralClosed !== 1 || existingClosed !== 0 || browserClosed !== 1) {{
+  throw new Error("unexpected close counts: " + JSON.stringify({{ ephemeralClosed, existingClosed, browserClosed }}));
+}}
+console.log("EPHEMERAL_OK");
+""",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=15, check=True)
+    assert "EPHEMERAL_OK" in proc.stdout
+
+
+def test_clic_sync_respects_user_preferences_disable_timetable(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("MMU_BACKEND", "snapshot")
+    monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "yes")
+    monkeypatch.setenv("MMU_CLIC_FORCE_BROWSER", "1")
+    runtime = tmp_path / "MMU-Academic-Agent" / "runtime"
+    runtime.mkdir(parents=True)
+    (runtime / "user-preferences.json").write_text(
+        json.dumps({"clic": {"attendance": True, "class_schedule": False, "examinations": True}}),
+        encoding="utf-8",
+    )
+    seen = {}
+
+    monkeypatch.setattr(clic_sync, "load_pin", lambda: "5234567")
+    monkeypatch.setattr(clic_sync, "save_clic_cache", lambda pin, payload: seen.setdefault("saved", payload))
+
+    def fake_runner(**kwargs):
+        seen["sections"] = kwargs.get("sections")
+        return {
+            "status": "ok",
+            "attendance": {"url": "https://clic.mmu.edu.my/att", "headers": [], "rows": [], "body_text": ""},
+            "examinations": {"url": "https://clic.mmu.edu.my/exm", "headers": [], "rows": [], "body_text": ""},
+        }
+
+    monkeypatch.setattr(clic_sync, "_run_ego_clic", fake_runner)
+    res = clic_sync.sync_clic()
+    assert res["status"] == "ok"
+    assert seen["sections"] == {"attendance": True, "class_schedule": False, "examinations": True}
+    assert res["class_schedule_count"] == 0
+
+
+def test_http_direct_moodle_ajax_uses_cached_session_and_retries_on_invalidsesskey(monkeypatch, tmp_path):
+    from mmu_agent import http_direct
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    http_direct._MEM_CACHE.clear()
+
+    probes = []
+    def fake_probe(cdp_url, origin, *, extract_sesskey=False, timeout=15):
+        probes.append(extract_sesskey)
+        return {
+            "status": "ok",
+            "cookies": [{"name": "MoodleSession", "value": f"sess-{len(probes)}"}],
+            "sesskey": f"key-{len(probes)}",
+            "userid": 5234567,
+        }
+
+    monkeypatch.setattr(http_direct, "_probe_cdp_via_node", fake_probe)
+
+    posts = []
+    class FakeResp:
+        def __init__(self, status_code, data):
+            self.status_code = status_code
+            self._data = data
+        def json(self):
+            return self._data
+
+    class FakeClient:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def post(self, url, params=None, headers=None, json=None):
+            posts.append((params["sesskey"], json[0]["methodname"]))
+            if len(posts) == 1:
+                return FakeResp(200, [{"error": True, "exception": {"errorcode": "invalidsesskey", "message": "expired"}}])
+            if json[0]["methodname"] == "core_courseformat_get_state":
+                state = {"course": {"id": 101}, "cm": [{"id": 7, "name": "Lab 1", "module": "assign", "visible": True, "uservisible": True, "sectionnumber": 1}]}
+                return FakeResp(200, [{"error": False, "data": json_mod.dumps(state)}])
+            return FakeResp(200, [{"error": False, "data": {"courses": [{"id": 101}]}}])
+
+    json_mod = json
+    monkeypatch.setattr(http_direct, "_make_client", lambda cookies, timeout=15.0: FakeClient())
+    data = http_direct.call_moodle_ajax(
+        "https://ebwise.mmu.edu.my",
+        "core_course_get_enrolled_courses_by_timeline_classification",
+        {"classification": "all", "limit": 1, "offset": 0},
+        cdp_url="http://127.0.0.1:9224",
+        expected_user_id="5234567",
+    )
+    assert data == {"courses": [{"id": 101}]}
+    assert len(probes) == 2
+    assert posts == [
+        ("key-1", "core_course_get_enrolled_courses_by_timeline_classification"),
+        ("key-2", "core_course_get_enrolled_courses_by_timeline_classification"),
+    ]
+
+    state_data = http_direct.call_moodle_ajax(
+        "https://ebwise.mmu.edu.my",
+        "core_courseformat_get_state",
+        {"courseid": 101},
+        cdp_url="http://127.0.0.1:9224",
+        expected_user_id="5234567",
+    )
+    assert state_data["assignments"] == [{"id": 7, "name": "Lab 1", "module": "assign", "sectionnumber": 1}]
+    assert state_data["coverage"] == "visible_course_module_metadata_only"

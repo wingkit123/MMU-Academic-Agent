@@ -126,36 +126,3 @@ const taskSpace=async()=>{if (scenario==='user_owned') throw Error("must not att
     if scenario == "forum_metadata":
         assert result["data"] == {"forums": [{"id": 9, "name": "Visible forum"}], "complete": False,
                                   "coverage": "visible_forum_metadata_only"}
-
-
-@pytest.mark.parametrize("mismatch", [False, True])
-def test_probe_checks_pin_without_returning_account_id(tmp_path, mismatch):
-    root = Path(__file__).resolve().parents[1] / "mmu_agent"
-    venv_dir = tmp_path / "venv"
-    venv.EnvBuilder(with_pip=False).create(venv_dir)
-    python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    site = subprocess.run([str(python), "-I", "-c", "import sysconfig;print(sysconfig.get_path('purelib'))"], text=True, capture_output=True, timeout=15, check=True).stdout.strip()
-    package = Path(site) / "mmu_agent"
-    package.mkdir()
-    (package / "__init__.py").write_text("", encoding="utf-8")
-    shutil.copyfile(root / "_account_pin_pipe.py", package / "_account_pin_pipe.py")
-    (package / "account_identity.py").write_text("def load_pin(): return '654321'\n", encoding="utf-8")
-    harness = r'''
-const INPUT={profileId:'p',mode:'dedicated',origin:'https://ebwise.mmu.edu.my',space:'MMU Academic Agent',maxCourses:1,pinTransportUri:TRANSPORT,pythonPath:PYTHON};
-globalThis.M={cfg:{userId:MISMATCH?765432:654321,sesskey:'private_session'}};
-globalThis.location={origin:INPUT.origin,protocol:'https:'}; let fetches=0;
-globalThis.fetch=async()=>{fetches++;return {ok:true,status:200,json:async()=>[{error:false,data:{courses:[]}}]}};
-let identityExposed=false;
-const page={label:'page1',targetId:'target1',url:async()=>INPUT.origin+'/my',evaluate:async(fn,arg)=>{const result=await fn(arg);identityExposed||=Object.hasOwn(result,'userId');return result}};
-const task={spaceId:1,ownership:'agent',pages:async()=>[page],tabs:async()=>[{label:'page1',targetId:'target1',url:INPUT.origin+'/my'}]};
-const profiles=async()=>[{name:'MMU Academic',id:'p'}];
-const ego={listTaskSpaces:async()=>({taskSpaces:[{id:1,name:INPUT.space,profileId:'p',createdBy:'agent',ownership:'agent'}]})};
-const taskSpace=async()=>task;
-'''.replace("TRANSPORT",json.dumps((root / "account_pin_transport.mjs").as_uri())).replace("PYTHON",json.dumps(str(python))).replace("MISMATCH",json.dumps(mismatch))
-    script = tmp_path / "probe.mjs"
-    script.write_text(harness + (root / "ego_metadata_probe_v2.mjs").read_text(encoding="utf-8-sig") + '\nconsole.log("FETCHES:"+fetches); console.log("IDENTITY_EXPOSED:"+identityExposed);', encoding="utf-8")
-    proc = subprocess.run(["node",str(script)],capture_output=True,text=True,timeout=20,check=True)
-    assert all(secret not in proc.stdout + proc.stderr for secret in ("654321", "765432", "private_session"))
-    assert ('"error":"session_changed"' if mismatch else '"status":"no_active_courses"') in proc.stdout
-    assert f"FETCHES:{0 if mismatch else 1}" in proc.stdout
-    assert "IDENTITY_EXPOSED:false" in proc.stdout

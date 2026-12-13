@@ -58,8 +58,10 @@ param(
   [ValidateSet('all','deadlines','timetable')]
   [string]$Scope = 'all',
   [string]$OutputPath,
+  [switch]$IncludeClic,
   [switch]$IncludeOutlook,
   [switch]$IncludeTeams,
+  [switch]$SkipCalendar,
   [switch]$Json,
   [string]$PdfPath,
   [ValidatePattern('^[A-Za-z]{2,5}[0-9]{3,5}[A-Za-z]?$')]
@@ -75,7 +77,7 @@ param(
   [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','ego-status','ego-handoff','ego-resume','ego-claim','ego-recover','verify-account', 'help', 'schedule')
+$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -138,10 +140,11 @@ if ($Action -eq 'schedule') {
     & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
     exit $LASTEXITCODE
   }
-  $installArgs = @()
-  if ($IncludeOutlook) { $installArgs += '-IncludeOutlook' }
-  if ($IncludeTeams) { $installArgs += '-IncludeTeams' }
-  # Registering is idempotent and keeps the options of an existing task, so -RunNow also installs or updates it first.
+  $installArgs = @{}
+  if ($PSBoundParameters.ContainsKey('IncludeOutlook')) { $installArgs['IncludeOutlook'] = [bool]$IncludeOutlook }
+  if ($PSBoundParameters.ContainsKey('IncludeTeams')) { $installArgs['IncludeTeams'] = [bool]$IncludeTeams }
+  if ($PSBoundParameters.ContainsKey('SkipCalendar')) { $installArgs['SkipCalendar'] = [bool]$SkipCalendar }
+  # Registering is idempotent and keeps the options of an existing task unless explicitly passed.
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
   if ($LASTEXITCODE -ne 0 -or -not $RunNow) { exit $LASTEXITCODE }
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -RunNow
@@ -151,6 +154,7 @@ if ($Action -in 'start-browser','browser-status') {
   $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
   $launchArgs = @('-Port', $CdpPort)
   if ($Action -eq 'browser-status') { $launchArgs += '-Status' }
+  if ($IncludeClic -and $Action -eq 'start-browser') { $launchArgs += '-IncludeClic' }
   if ($IncludeOutlook -and $Action -eq 'start-browser') { $launchArgs += '-IncludeOutlook' }
   if ($IncludeTeams -and $Action -eq 'start-browser') { $launchArgs += '-IncludeTeams' }
   $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
@@ -164,12 +168,6 @@ $effectiveBrowser = if ($PSBoundParameters.ContainsKey('Browser')) {
   $env:MMU_BROWSER_BACKEND
 } else {
   'cdp'
-}
-if ($Action -in 'ego-status','ego-handoff','ego-resume','ego-claim','ego-recover') {
-  if ($PSBoundParameters.ContainsKey('Browser') -and $Browser -eq 'cdp') {
-    throw 'Ego Space actions require -Browser ego; Chrome/Edge CDP uses direct login in the isolated browser profile.'
-  }
-  $effectiveBrowser = 'ego'
 }
 $python = Join-Path (Split-Path $PSScriptRoot -Parent) '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Project virtual environment not found. See README.md.' }
@@ -195,8 +193,10 @@ if ($Action -eq 'syllabus-remove' -and -not $CourseCode) { throw 'syllabus-remov
 if (($Action -eq 'set-week1') -ne [bool]$Week1Monday) { throw 'Use -Week1Monday YYYY-MM-DD with set-week1.' }
 if (($Action -eq 'set-language') -ne [bool]$Language) { throw 'Use -Language zh or -Language en with set-language.' }
 if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
+if ($IncludeClic -and $Action -ne 'start-browser') { throw 'Use -IncludeClic only with start-browser.' }
 if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
 if ($IncludeTeams -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeTeams only with start-browser or schedule.' }
+if ($SkipCalendar -and $Action -ne 'schedule') { throw 'Use -SkipCalendar only with schedule.' }
 if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync','teams-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
@@ -346,12 +346,6 @@ switch ($Action) {
   'forums' { $backend = 'ego'; $command = @('-m', 'mmu_agent.forum_catalog'); if ($LocalContent) { $command += '--local-content' }; if ($CourseId) { $command += '--course-id', $CourseId }; if ($CourseOffset) { $command += '--course-offset', $CourseOffset }; if ($AnnouncementCandidates) { $command += '--announcement-candidates' } }
   'verify-account' { $backend = 'ego'; $command = @('-m', 'mmu_agent.account_enroll', '--verify-existing') }
   'enroll' { $backend = 'ego'; $command = @('-m', 'mmu_agent.account_enroll') }
-  'ego-handoff' { $backend = 'ego'; $command = @('-m', 'mmu_agent.ego_session', 'prepare') }
-  { $_ -in 'ego-status','ego-resume','ego-claim','ego-recover' } {
-    $backend = 'ego'
-    $command = @('-m', 'mmu_agent.ego_session', $Action.Substring(4))
-    if ($UserFinished) { $command += '--user-finished' }
-  }
 }
 $previous = @{}
 try {

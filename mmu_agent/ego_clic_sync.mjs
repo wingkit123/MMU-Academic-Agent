@@ -37,32 +37,42 @@ async function runClicSync(page, { isCdp, spaceId, finishPage }) {
     return;
   }
 
-  await page.goto(cfg.urls.attendance);
-  await page.waitForTimeout(2500);
-  const attendance = await extractPage();
-  if (isExpired(attendance)) {
-    await finishPage();
-    emit({ status: "session_expired", url: attendance.url, ...(spaceId != null ? { space_id: spaceId } : {}) });
-    return;
-  }
-
-  await page.goto(cfg.urls.class_schedule);
-  await page.waitForTimeout(2500);
-  try {
-    if (isCdp) {
-      await page.click('text="View My Classes/Schedule"', { timeout: 5000 });
-    } else {
-      await page.click('text="View My Classes/Schedule"', { label: "Open View My Classes/Schedule" });
+  const sections = cfg.sections || { attendance: true, class_schedule: true, examinations: true };
+  let attendance = null;
+  if (sections.attendance !== false) {
+    await page.goto(cfg.urls.attendance);
+    await page.waitForTimeout(2500);
+    attendance = await extractPage();
+    if (isExpired(attendance)) {
+      await finishPage();
+      emit({ status: "session_expired", url: attendance.url, ...(spaceId != null ? { space_id: spaceId } : {}) });
+      return;
     }
-    await page.waitForTimeout(3000);
-  } catch {
-    // Keep current schedule view if already open
   }
-  const class_schedule = await extractPage();
 
-  await page.goto(cfg.urls.examinations);
-  await page.waitForTimeout(2500);
-  const examinations = await extractPage();
+  let class_schedule = null;
+  if (sections.class_schedule !== false) {
+    await page.goto(cfg.urls.class_schedule);
+    await page.waitForTimeout(2500);
+    try {
+      if (isCdp) {
+        await page.click('text="View My Classes/Schedule"', { timeout: 5000 });
+      } else {
+        await page.click('text="View My Classes/Schedule"', { label: "Open View My Classes/Schedule" });
+      }
+      await page.waitForTimeout(3000);
+    } catch {
+      // Keep current schedule view if already open
+    }
+    class_schedule = await extractPage();
+  }
+
+  let examinations = null;
+  if (sections.examinations !== false) {
+    await page.goto(cfg.urls.examinations);
+    await page.waitForTimeout(2500);
+    examinations = await extractPage();
+  }
 
   await page.goto(cfg.homeUrl || startUrl);
   await page.waitForTimeout(1000);
@@ -88,6 +98,7 @@ if (!cfg) {
     cdpSession = await acquireCdpPage({
       cdpUrl: cfg.cdpUrl,
       origin: "https://clic.mmu.edu.my",
+      openUrl: cfg.homeUrl || "https://clic.mmu.edu.my/",
       notFoundError: "clic_tab_not_found",
     });
     await runClicSync(cdpSession.page, {
@@ -111,36 +122,5 @@ if (!cfg) {
     if (cdpSession) await cdpSession.close();
   }
 } else {
-  const spaces = await listTaskSpaces();
-  const entry = spaces.find(
-    (s) =>
-      (cfg.spaceId !== null && s.id === cfg.spaceId) ||
-      (cfg.spaceName && String(s.name || "").includes(cfg.spaceName)),
-  );
-  if (!entry) {
-    emit({ status: "space_not_found" });
-  } else {
-    const task =
-      entry.ownership === "user"
-        ? await claimTaskSpace(entry.id)
-        : entry.ownership === "agentDelegatedToUser"
-          ? await takeOverTaskSpace(entry.id)
-          : await taskSpace(entry.id);
-
-    const tabs = await task.tabs();
-    const clicTab = tabs.find((t) => /clic\.mmu\.edu\.my/i.test(t.url || ""));
-    if (!clicTab) {
-      await task.finish({ keep: tabs.filter((t) => t.label).map((t) => t.label) });
-      emit({ status: "clic_tab_not_found", space_id: task.spaceId });
-    } else {
-      const page = clicTab.label ? task.page(clicTab.label) : await task.adopt(clicTab.page);
-      await runClicSync(page, {
-        isCdp: false,
-        spaceId: task.spaceId,
-        finishPage: async () => {
-          await task.finish({ keep: [page.label] });
-        },
-      });
-    }
-  }
+  emit({ status: "cdp_only" });
 }

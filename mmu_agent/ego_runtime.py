@@ -1,5 +1,6 @@
 """Cross-process control for the dedicated local Ego bridge."""
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import time
@@ -179,3 +180,43 @@ def shared_space_binding():
         return item
     except (OSError, ValueError, TypeError, AttributeError):
         raise MoodleError("space_not_configured", "Shared-session task space is not bound locally.") from None
+
+
+DEFAULT_USER_PREFERENCES = {
+    "clic": {
+        "attendance": True,
+        "class_schedule": True,
+        "examinations": True,
+    },
+    "outlook": True,
+    "teams": True,
+    "schedule": True,
+    "calendar_sync": True,
+}
+
+
+def load_user_preferences():
+    """Return user module preferences merged over all-enabled defaults."""
+    prefs = {
+        "clic": dict(DEFAULT_USER_PREFERENCES["clic"]),
+        "outlook": DEFAULT_USER_PREFERENCES["outlook"],
+        "teams": DEFAULT_USER_PREFERENCES["teams"],
+        "schedule": DEFAULT_USER_PREFERENCES["schedule"],
+        "calendar_sync": DEFAULT_USER_PREFERENCES["calendar_sync"],
+    }
+    path = runtime_dir(create=False) / "user-preferences.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, TypeError):
+        return prefs
+    if not isinstance(raw, dict):
+        return prefs
+    clic_raw = raw.get("clic")
+    if isinstance(clic_raw, dict):
+        for key in ("attendance", "class_schedule", "examinations"):
+            if key in clic_raw:
+                prefs["clic"][key] = bool(clic_raw[key])
+    for key in ("outlook", "teams", "schedule", "calendar_sync"):
+        if key in raw:
+            prefs[key] = bool(raw[key])
+    return prefs
