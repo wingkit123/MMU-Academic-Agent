@@ -174,7 +174,7 @@ def test_doctor_counts_tabs_per_site_without_urls():
         {"type": "service_worker", "url": "https://clic.mmu.edu.my/sw.js"},
         {"type": "page", "url": "https://ebwise.mmu.edu.my.evil.example/"},
     ]
-    assert doctor.count_site_tabs(targets) == {"ebwise": 2, "clic": 1, "outlook": 0}
+    assert doctor.count_site_tabs(targets) == {"ebwise": 2, "clic": 1, "outlook": 0, "teams": 0}
 
 
 def test_doctor_report_never_contains_the_account_id(monkeypatch):

@@ -2,6 +2,7 @@ param(
   [string]$TaskName = 'MMU-eBwise-Academic-Sync',
   [switch]$Uninstall,
   [switch]$IncludeOutlook,
+  [switch]$IncludeTeams,
   [switch]$SkipCalendar,
   # Start the registered task now, wait for it to finish, and report each step from its log.
   [switch]$RunNow,
@@ -95,6 +96,7 @@ $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyConti
 if ($existingTask -and $existingTask.Actions) {
   $existingArgs = [string]$existingTask.Actions[0].Arguments
   if (-not $PSBoundParameters.ContainsKey('IncludeOutlook') -and $existingArgs -match '(?:^|\s)-IncludeOutlook(?:\s|$)') { $IncludeOutlook = $true }
+  if (-not $PSBoundParameters.ContainsKey('IncludeTeams') -and $existingArgs -match '(?:^|\s)-IncludeTeams(?:\s|$)') { $IncludeTeams = $true }
   if (-not $PSBoundParameters.ContainsKey('SkipCalendar') -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|$)') { $SkipCalendar = $true }
 }
 
@@ -110,6 +112,7 @@ if (-not (Test-Path -LiteralPath $syncScript -PathType Leaf)) {
 
 $taskArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$syncScript`""
 if ($IncludeOutlook) { $taskArgs += ' -IncludeOutlook' }
+if ($IncludeTeams) { $taskArgs += ' -IncludeTeams' }
 if ($SkipCalendar) { $taskArgs += ' -SkipCalendar' }
 $action = New-ScheduledTaskAction `
   -Execute $pwshPath `
@@ -147,6 +150,7 @@ Write-Json @{
   task_name = $TaskName
   schedule = 'Daily 09:00 and 21:00 local time (StartWhenAvailable)'
   include_outlook = [bool]$IncludeOutlook
+  include_teams = [bool]$IncludeTeams
   skip_calendar = [bool]$SkipCalendar
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
   shell = $pwshPath

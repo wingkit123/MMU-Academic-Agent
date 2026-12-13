@@ -1,7 +1,8 @@
 ﻿param(
   [switch]$NotifyTest,
   [switch]$SkipCalendar,
-  [switch]$IncludeOutlook
+  [switch]$IncludeOutlook,
+  [switch]$IncludeTeams
 )
 # Background sync run by Task Scheduler (see install-schedule.ps1).
 # Every step writes one JSON line to %LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log
@@ -30,6 +31,7 @@ function Build-ToastXml {
     'open-ebwise' = L '打开专用浏览器登录 eBwise' 'Open eBwise Login'
     'start-browser' = L '启动专用浏览器' 'Start Dedicated Browser'
     'open-outlook' = L '打开 Outlook' 'Open Outlook'
+    'open-teams' = L '打开 Teams' 'Open Teams'
     'open-clic' = L '打开 CLIC' 'Open CLIC'
     'open-log' = L '查看日志' 'View Log'
   }
@@ -109,7 +111,7 @@ if ($NotifyTest) {
 }
 
 Set-Location -LiteralPath $repoRoot
-Write-SyncLog @{ step = 'start'; status = 'running'; include_outlook = [bool]$IncludeOutlook; skip_calendar = [bool]$SkipCalendar }
+Write-SyncLog @{ step = 'start'; status = 'running'; include_outlook = [bool]$IncludeOutlook; include_teams = [bool]$IncludeTeams; skip_calendar = [bool]$SkipCalendar }
 
 # 1. Refresh encrypted DPAPI snapshot from the dedicated browser (Chrome/Edge CDP or Ego)
 $refresh = Invoke-AgentStep @('refresh')
@@ -161,6 +163,22 @@ if ($IncludeOutlook) {
     $newAcademic = if ($outlook.parsed) { [int]$outlook.parsed.new_academic_count } else { 0 }
     if ($newAcademic -gt 0) {
       Send-WindowsToast -Action 'open-outlook' -Title (L 'MMU Outlook 有新的学术邮件' 'MMU new academic emails in Outlook') -Body (L "发现 $newAcademic 封新的学术相关邮件（未读 $unread 封），请打开 Outlook 查看。" "$newAcademic new academic emails ($unread unread). Open Outlook to read them.")
+    }
+  }
+}
+
+# 4. Optional: Microsoft Teams Web course channel posts / assignments / meetings -> desktop notification (counts only)
+if ($IncludeTeams) {
+  $teams = Invoke-AgentStep @('teams-sync')
+  if ($teams.exit_code -ne 0) {
+    Write-SyncLog @{ step = 'teams-sync'; status = 'error'; error = (Get-ErrorCode $teams 'teams_sync_failed') }
+  } else {
+    $items = if ($teams.parsed) { [int]$teams.parsed.items_count } else { 0 }
+    $academic = if ($teams.parsed) { [int]$teams.parsed.academic_count } else { 0 }
+    $newAcademic = if ($teams.parsed) { [int]$teams.parsed.new_academic_count } else { 0 }
+    Write-SyncLog @{ step = 'teams-sync'; status = 'ok'; items_count = $items; academic_count = $academic; new_academic_count = $newAcademic }
+    if ($newAcademic -gt 0) {
+      Send-WindowsToast -Action 'open-teams' -Title (L 'MMU Teams 有新的课程动态' 'MMU new academic updates in Teams') -Body (L "发现 $newAcademic 条新的课程相关 Teams 更新（共抓取 $items 条），请打开 Teams 查看。" "$newAcademic new academic Teams update(s) ($items synced). Open Teams to review.")
     }
   }
 }

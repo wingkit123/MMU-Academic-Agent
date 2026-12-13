@@ -131,6 +131,24 @@ def normalize_teams_items(raw_items, *, max_items=30):
     return normalized
 
 
+def merge_teams_items(existing_items, new_items, *, max_items=150):
+    limit = max(1, min(int(max_items), 300))
+    merged = []
+    seen_ids = set()
+    for source in (new_items or (), existing_items or ()):
+        for item in source:
+            if len(merged) >= limit:
+                return merged
+            if not isinstance(item, dict):
+                continue
+            item_id = item.get("item_id")
+            if not isinstance(item_id, str) or not item_id or item_id in seen_ids:
+                continue
+            seen_ids.add(item_id)
+            merged.append(item)
+    return merged
+
+
 def filter_teams_items(items, *, kind=None, academic_only=False, team_query=None, query=None):
     rows = list(items or [])
     if isinstance(kind, str) and kind.strip():

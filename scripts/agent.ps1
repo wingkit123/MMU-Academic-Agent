@@ -140,6 +140,7 @@ if ($Action -eq 'schedule') {
   }
   $installArgs = @()
   if ($IncludeOutlook) { $installArgs += '-IncludeOutlook' }
+  if ($IncludeTeams) { $installArgs += '-IncludeTeams' }
   # Registering is idempotent and keeps the options of an existing task, so -RunNow also installs or updates it first.
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
   if ($LASTEXITCODE -ne 0 -or -not $RunNow) { exit $LASTEXITCODE }
@@ -195,7 +196,7 @@ if (($Action -eq 'set-week1') -ne [bool]$Week1Monday) { throw 'Use -Week1Monday 
 if (($Action -eq 'set-language') -ne [bool]$Language) { throw 'Use -Language zh or -Language en with set-language.' }
 if (($PSBoundParameters.ContainsKey('Scope') -or $OutputPath) -and $Action -ne 'export-ics') { throw 'Use -Scope and -OutputPath only with export-ics.' }
 if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
-if ($IncludeTeams -and $Action -ne 'start-browser') { throw 'Use -IncludeTeams only with start-browser.' }
+if ($IncludeTeams -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeTeams only with start-browser or schedule.' }
 if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync','teams-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }

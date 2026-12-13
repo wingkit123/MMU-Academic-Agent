@@ -13,6 +13,7 @@ This installs or updates the current user's task for **09:00 and 21:00 local tim
 - **Open eBwise Login** focuses or launches the dedicated browser. Finish login and MFA. **Start Dedicated Browser** restores the window when the endpoint was unavailable.
 - **View Log** opens `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log`. Old installations need `.\mmu.cmd schedule` once to register buttons.
 - For optional mail, start with `.\mmu.cmd start-browser -IncludeOutlook` and sign in to Outlook. Enable checking with `.\mmu.cmd schedule -IncludeOutlook`. New academic mail notifications open Outlook.
+- For optional Teams Web course updates, start with `.\mmu.cmd start-browser -IncludeTeams` and sign in to Teams. Leave the tab on the All Teams grid to auto-poll multiple course channels read-only, and enable scheduled checking with `.\mmu.cmd schedule -IncludeTeams` (private chats are excluded).
 - `.\mmu.cmd schedule -Uninstall` removes the task and this checkout's protocol registration.
 
 ## Manual mode

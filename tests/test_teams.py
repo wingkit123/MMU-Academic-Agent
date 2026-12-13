@@ -193,3 +193,298 @@ def test_mcp_get_teams_updates_mock_and_filtering(monkeypatch):
 
     bad = server.get_teams_updates(kind="private_chat")
     assert bad["error"]["code"] == "invalid_arguments"
+
+
+def test_teams_merge_preserves_other_courses_and_updates_existing_ids():
+    existing = [
+        {"item_id": "a1", "team_name": "CMA6134", "title": "Old title"},
+        {"item_id": "b1", "team_name": "CDS6224", "title": "Lab 1 brief"},
+    ]
+    fresh = [
+        {"item_id": "a1", "team_name": "CMA6134", "title": "Updated title"},
+        {"item_id": "c1", "team_name": "FCI_StudentHub", "title": "Townhall"},
+    ]
+    merged = teams_parser.merge_teams_items(existing, fresh, max_items=10)
+    assert [m["item_id"] for m in merged] == ["a1", "c1", "b1"]
+    assert merged[0]["title"] == "Updated title"
+    assert len(teams_parser.merge_teams_items(existing, fresh, max_items=2)) == 2
+
+
+def test_teams_sync_merges_multi_course_cache_and_reports_teams_scanned(monkeypatch):
+    monkeypatch.setattr(teams_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(teams_sync, "load_pin", lambda: "42")
+    saved = []
+    monkeypatch.setattr(teams_sync, "save_teams_cache", lambda pin, payload: saved.append(payload))
+    monkeypatch.setattr(
+        teams_sync,
+        "load_teams_cache",
+        lambda *args, **kwargs: {
+            "items": [
+                {"item_id": "old-course-1", "kind": "channel_post", "team_name": "CMA6134_TC2L", "title": "Week 3 slides", "is_academic": True},
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        teams_sync,
+        "_run_teams_browser",
+        lambda **kwargs: {
+            "status": "ok",
+            "url": "https://teams.cloud.microsoft/",
+            "items": [
+                {"item_id": "new-course-2", "kind": "channel_post", "team_name": "CDS6224 - TC1L", "title": "Quiz 1 schedule"},
+            ],
+        },
+    )
+    res = teams_sync.sync_teams(now=1780000000)
+    assert res["items_count"] == 1
+    assert res["cached_items_count"] == 2
+    assert res["teams_scanned"] == ["CDS6224 - TC1L"]
+    assert res["new_academic_count"] == 1
+    assert {item["item_id"] for item in saved[0]["items"]} == {"old-course-1", "new-course-2"}
+
+
+def test_doctor_counts_teams_and_modern_outlook_origins():
+    from mmu_agent import doctor
+
+    targets = [
+        {"type": "page", "url": "https://ebwise.mmu.edu.my/my/"},
+        {"type": "page", "url": "https://clic.mmu.edu.my/psc/csprd/"},
+        {"type": "page", "url": "https://outlook.cloud.microsoft/mail/inbox"},
+        {"type": "page", "url": "https://teams.cloud.microsoft/"},
+    ]
+    counts = doctor.count_site_tabs(targets)
+    assert counts == {"ebwise": 1, "clic": 1, "outlook": 1, "teams": 1}
+
+
+def test_schedule_and_agent_wire_include_teams():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    agent_ps1 = (root / "scripts/agent.ps1").read_text(encoding="utf-8-sig")
+    install_ps1 = (root / "scripts/install-schedule.ps1").read_text(encoding="utf-8-sig")
+    sched_ps1 = (root / "scripts/scheduled-sync.ps1").read_text(encoding="utf-8-sig")
+
+    assert "if ($IncludeTeams) { $installArgs += '-IncludeTeams' }" in agent_ps1
+    assert "Use -IncludeTeams only with start-browser or schedule." in agent_ps1
+    assert "[switch]$IncludeTeams" in install_ps1
+    assert "if ($IncludeTeams) { $taskArgs += ' -IncludeTeams' }" in install_ps1
+    assert "[switch]$IncludeTeams" in sched_ps1
+    assert "Send-WindowsToast -Action 'open-teams'" in sched_ps1
+
+
+def test_teams_merge_preserves_other_courses_and_updates_existing():
+    existing = [
+        {"item_id": "a1", "team_name": "CMA6134", "title": "Old title"},
+        {"item_id": "a2", "team_name": "CMA6134", "title": "Keep me"},
+    ]
+    incoming = [
+        {"item_id": "a1", "team_name": "CMA6134", "title": "Updated title"},
+        {"item_id": "b1", "team_name": "CDS6224", "title": "New course post"},
+    ]
+    merged = teams_parser.merge_teams_items(existing, incoming, max_items=10)
+    assert [m["item_id"] for m in merged] == ["a1", "b1", "a2"]
+    assert merged[0]["title"] == "Updated title"
+    assert len(teams_parser.merge_teams_items(existing, incoming, max_items=2)) == 2
+
+
+def test_teams_sync_merges_into_previous_cache_and_reports_teams_scanned(monkeypatch):
+    monkeypatch.setattr(teams_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(teams_sync, "load_pin", lambda: "42")
+    saved = []
+    monkeypatch.setattr(teams_sync, "save_teams_cache", lambda pin, payload: saved.append(payload))
+    monkeypatch.setattr(
+        teams_sync,
+        "load_teams_cache",
+        lambda *args, **kwargs: {
+            "items": [
+                {"item_id": "old-cma", "kind": "channel_post", "team_name": "CMA6134", "title": "Old post", "is_academic": True},
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        teams_sync,
+        "_run_teams_browser",
+        lambda **kwargs: {
+            "status": "ok",
+            "origin": "https://teams.cloud.microsoft",
+            "url": "https://teams.cloud.microsoft/",
+            "items": [
+                {"item_id": "new-cds", "kind": "channel_post", "team_name": "CDS6224", "title": "Quiz next week"},
+            ],
+        },
+    )
+    res = teams_sync.sync_teams(now=1780000000)
+    assert res["items_count"] == 1
+    assert res["cached_items_count"] == 2
+    assert res["teams_scanned"] == ["CDS6224"]
+    assert res["new_academic_count"] == 1
+    assert len(saved) == 1
+    assert {item["item_id"] for item in saved[0]["items"]} == {"new-cds", "old-cma"}
+
+
+def test_doctor_and_schedule_scripts_wire_teams_support():
+    from pathlib import Path
+    from mmu_agent import doctor
+
+    counts = doctor.count_site_tabs([
+        {"type": "page", "url": "https://ebwise.mmu.edu.my/my/"},
+        {"type": "page", "url": "https://outlook.cloud.microsoft/mail/"},
+        {"type": "page", "url": "https://teams.cloud.microsoft/"},
+    ])
+    assert counts["ebwise"] == 1
+    assert counts["outlook"] == 1
+    assert counts["teams"] == 1
+
+    root = Path(__file__).resolve().parents[1]
+    assert "-IncludeTeams" in (root / "scripts/install-schedule.ps1").read_text(encoding="utf-8")
+    scheduled = (root / "scripts/scheduled-sync.ps1").read_text(encoding="utf-8")
+    assert "-IncludeTeams" in scheduled or "$IncludeTeams" in scheduled
+    assert "open-teams" in scheduled
+    assert "teams-sync" in scheduled
+
+
+def test_teams_merge_items_preserves_other_courses_and_updates_existing():
+    existing = [
+        {"item_id": "a1", "team_name": "CMA6134", "title": "Old title", "is_academic": True},
+        {"item_id": "a2", "team_name": "CMA6134", "title": "Lab 1", "is_academic": True},
+    ]
+    incoming = [
+        {"item_id": "a1", "team_name": "CMA6134", "title": "Updated title", "is_academic": True},
+        {"item_id": "b1", "team_name": "CDS6224", "title": "Quiz 1", "is_academic": True},
+    ]
+    merged = teams_parser.merge_teams_items(existing, incoming, max_items=10)
+    assert [m["item_id"] for m in merged] == ["a1", "b1", "a2"]
+    assert merged[0]["title"] == "Updated title"
+    assert len(teams_parser.merge_teams_items(existing, incoming, max_items=2)) == 2
+
+
+def test_teams_sync_merges_multi_course_cache_and_reports_teams_scanned(monkeypatch):
+    monkeypatch.setattr(teams_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(teams_sync, "load_pin", lambda: "42")
+    saved = []
+    monkeypatch.setattr(teams_sync, "save_teams_cache", lambda pin, payload: saved.append(payload))
+    monkeypatch.setattr(
+        teams_sync,
+        "load_teams_cache",
+        lambda *args, **kwargs: {
+            "items": [
+                {"item_id": "old-cma", "kind": "channel_post", "team_name": "CMA6134", "title": "Week 1", "is_academic": True}
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        teams_sync,
+        "_run_teams_browser",
+        lambda **kwargs: {
+            "status": "ok",
+            "origin": "https://teams.cloud.microsoft",
+            "url": "https://teams.cloud.microsoft/",
+            "items": [
+                {"item_id": "new-cds", "kind": "channel_post", "team_name": "CDS6224", "title": "Quiz 2"},
+            ],
+        },
+    )
+    res = teams_sync.sync_teams(now=1780000000)
+    assert res["items_count"] == 1
+    assert res["cached_items_count"] == 2
+    assert res["new_academic_count"] == 1
+    assert res["teams_scanned"] == ["CDS6224"]
+    assert [item["item_id"] for item in saved[0]["items"]] == ["new-cds", "old-cma"]
+
+
+def test_doctor_counts_teams_and_modern_outlook_origins():
+    from mmu_agent import doctor
+
+    targets = [
+        {"type": "page", "url": "https://ebwise.mmu.edu.my/my/"},
+        {"type": "page", "url": "https://outlook.cloud.microsoft/mail/inbox"},
+        {"type": "page", "url": "https://teams.cloud.microsoft/"},
+        {"type": "page", "url": "https://teams.microsoft.com/v2/"},
+    ]
+    counts = doctor.count_site_tabs(targets)
+    assert counts["ebwise"] == 1
+    assert counts["outlook"] == 1
+    assert counts["teams"] == 2
+
+
+def test_schedule_and_agent_scripts_wire_include_teams():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    agent_ps1 = (root / "scripts/agent.ps1").read_text(encoding="utf-8-sig")
+    install_ps1 = (root / "scripts/install-schedule.ps1").read_text(encoding="utf-8-sig")
+    scheduled_ps1 = (root / "scripts/scheduled-sync.ps1").read_text(encoding="utf-8-sig")
+
+    assert "if ($IncludeTeams) { $installArgs += '-IncludeTeams' }" in agent_ps1
+    assert "[switch]$IncludeTeams" in install_ps1
+    assert "if ($IncludeTeams) { $taskArgs += ' -IncludeTeams' }" in install_ps1
+    assert "[switch]$IncludeTeams" in scheduled_ps1
+    assert "'open-teams'" in scheduled_ps1
+    assert "Invoke-AgentStep @('teams-sync')" in scheduled_ps1
+
+
+def test_teams_merge_preserves_other_courses_and_updates_existing(monkeypatch):
+    monkeypatch.setattr(teams_sync, "_require_local_opt_in", lambda: None)
+    monkeypatch.setattr(teams_sync, "load_pin", lambda: "42")
+    saved = []
+    monkeypatch.setattr(teams_sync, "save_teams_cache", lambda pin, payload: saved.append(payload))
+    monkeypatch.setattr(
+        teams_sync,
+        "load_teams_cache",
+        lambda *args, **kwargs: {
+            "items": [
+                {"item_id": "teamA-1", "kind": "channel_post", "team_name": "CMA6134", "title": "Old title", "is_academic": True},
+                {"item_id": "teamA-2", "kind": "channel_post", "team_name": "CMA6134", "title": "Exam hint", "is_academic": True},
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        teams_sync,
+        "_run_teams_browser",
+        lambda **kwargs: {
+            "status": "ok",
+            "url": "https://teams.cloud.microsoft/",
+            "items": [
+                {"item_id": "teamA-1", "kind": "channel_post", "team_name": "CMA6134", "title": "Updated title"},
+                {"item_id": "teamB-1", "kind": "channel_post", "team_name": "CDS6224", "title": "Lecture slides posted"},
+            ],
+        },
+    )
+    res = teams_sync.sync_teams(now=1780000000)
+    assert res["items_count"] == 2
+    assert res["cached_items_count"] == 3
+    assert res["new_academic_count"] == 1
+    assert res["teams_scanned"] == ["CDS6224", "CMA6134"]
+    merged = {item["item_id"]: item for item in saved[-1]["items"]}
+    assert set(merged) == {"teamA-1", "teamA-2", "teamB-1"}
+    assert merged["teamA-1"]["title"] == "Updated title"
+
+
+def test_doctor_counts_teams_and_outlook_cloud_origins():
+    from mmu_agent import doctor
+
+    targets = [
+        {"type": "page", "url": "https://ebwise.mmu.edu.my/my/"},
+        {"type": "page", "url": "https://clic.mmu.edu.my/psp/csprd/"},
+        {"type": "page", "url": "https://outlook.cloud.microsoft/mail/inbox"},
+        {"type": "page", "url": "https://teams.cloud.microsoft/"},
+        {"type": "page", "url": "https://teams.microsoft.com/v2/"},
+    ]
+    counts = doctor.count_site_tabs(targets)
+    assert counts == {"ebwise": 1, "clic": 1, "outlook": 1, "teams": 2}
+
+
+def test_schedule_and_agent_scripts_wire_include_teams():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    agent_ps = (root / "scripts/agent.ps1").read_text(encoding="utf-8-sig")
+    install_ps = (root / "scripts/install-schedule.ps1").read_text(encoding="utf-8-sig")
+    sched_ps = (root / "scripts/scheduled-sync.ps1").read_text(encoding="utf-8-sig")
+
+    assert "if ($IncludeTeams) { $installArgs += '-IncludeTeams' }" in agent_ps
+    assert "[switch]$IncludeTeams" in install_ps
+    assert "if ($IncludeTeams) { $taskArgs += ' -IncludeTeams' }" in install_ps
+    assert "[switch]$IncludeTeams" in sched_ps
+    assert "'open-teams'" in sched_ps
+    assert "Invoke-AgentStep @('teams-sync')" in sched_ps

@@ -32,6 +32,21 @@ All examples are fictional. **Timetable Planner · Alpha** has been tested on si
 
 ## Quick start on Windows
 
+### Option 1: One-prompt setup with an AI coding agent
+
+Want **Antigravity, Claude Code, OpenAI Codex, Kiro, Cursor, or Windsurf** to set everything up for you? Copy and paste this prompt into your agent chat:
+
+```text
+Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspace and set up MMU-Academic-Agent on my Windows machine (strictly read-only, local-first):
+
+1. Run `.\bootstrap.cmd -CheckOnly` first (or create `.venv` with Python 3.11+, run `.\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"`, and `npm install --omit=dev`), then verify the offline baseline with `.\.venv\Scripts\python.exe -m pytest -q`.
+2. Start the dedicated browser window via `.\mmu.cmd start-browser` (add `-IncludeTeams` / `-IncludeOutlook` if I want Teams or Outlook Web read-only checks; default is Chrome/Edge CDP on `127.0.0.1:9224`, or `-Browser ego` if I ask for Ego Browser). Pause and ask me to sign in to MMU eBwise (https://ebwise.mmu.edu.my) and CLiC (https://clic.mmu.edu.my) inside that dedicated window.
+3. Once I confirm login, ask me to open a NORMAL Windows PowerShell window (outside packaged desktop app terminals, which redirect `%LOCALAPPDATA%` and fail with `WinError 17`), `cd` to the repo folder, and run `.\mmu.cmd setup`. It runs `doctor`, binds my numeric Moodle user ID via `enroll` (course -> Participants -> my profile -> digits after `id=`, not my student number; never print or log that ID), verifies it, and runs `refresh`, `deep-sync`, and `clic-sync`. Use `.\mmu.cmd doctor` to diagnose any issue.
+4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (see `.mcp.json.example` or `config.example.toml`), and verify `health_check` reports a fresh local snapshot.
+```
+
+### Option 2: Double-click `bootstrap.cmd`
+
 Extract the repository ZIP first. Double-click `bootstrap.cmd` or open PowerShell in the extracted folder and run
 
 ```powershell
