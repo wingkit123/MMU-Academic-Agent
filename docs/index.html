@@ -223,7 +223,7 @@
             <span data-i18n="mcpHeadingPre">Let your own AI </span><span class="hl-accent" data-i18n="mcpHeadingHl">actually know your MMU life</span>
           </h2>
           <p data-i18n="mcpLead">
-            Normally, AI assistants have zero idea what courses you take or when your assignments are due. With this local MCP server — plus a built-in Antigravity workspace plugin and Cursor auto-config — you or any student who installs it can let their own AI assistant safely look up their real MMU deadlines, attendance, announcements, and timetable on demand.
+            Normally, AI assistants have zero idea what courses you take or when your assignments are due. With this local MCP server — ready out of the box via the Antigravity workspace plugin, OpenAI Codex (`config.toml`), or Claude Code (`.mcp.json`) — you or any student can let their own AI assistant safely look up real MMU deadlines, attendance, announcements, and timetable on demand.
           </p>
         </div>
 
@@ -334,13 +334,13 @@
 
           <div class="path-card">
             <h3 data-i18n="pathBTitle">Option B: One-prompt setup with an AI assistant</h3>
-            <p class="honest-note" data-i18n="pathBSub">Works with Antigravity (built-in workspace plugin), Cursor (.cursor/mcp.json), Claude Code, Codex, Kiro, and Windsurf.</p>
+            <p class="honest-note" data-i18n="pathBSub">Works with Antigravity (built-in plugin), OpenAI Codex (~/.codex/config.toml), Claude Code (.mcp.json), Kiro, and Cursor.</p>
             <pre class="prompt-box" id="ai-prompt-text">Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspace and set up MMU-Academic-Agent on my Windows machine (strictly read-only, local-first):
 
 1. Run `.\bootstrap.cmd -CheckOnly` first (or create `.venv` with Python 3.11+, run `.\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"`, and `npm install --omit=dev`), then verify the offline baseline with `.\.venv\Scripts\python.exe -m pytest -q`.
 2. Start the dedicated browser window via `.\mmu.cmd start-browser` (add `-IncludeTeams` / `-IncludeOutlook` if I want Teams or Outlook Web read-only checks). Pause and ask me to sign in to MMU eBwise and CLiC inside that dedicated window.
 3. Once I confirm login, ask me to open a NORMAL Windows PowerShell window (outside packaged desktop app terminals to avoid WinError 17), `cd` to the repo folder, and run `.\mmu.cmd setup`. Use `.\mmu.cmd doctor` to diagnose any issue.
-4. For clients without workspace auto-discovery, register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (Antigravity auto-loads `.agents/plugins/mmu-academic-agent/` and Cursor auto-loads `.cursor/mcp.json`). Verify `health_check` reports a fresh local snapshot.</pre>
+4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my AI client (Antigravity auto-loads `.agents/plugins/mmu-academic-agent/`; for OpenAI Codex merge `config.example.toml` into `%USERPROFILE%\.codex\config.toml`; for Claude Code copy `.mcp.json.example` to `.mcp.json`). Verify `health_check` reports a fresh local snapshot.</pre>
             <div class="prompt-actions">
               <button type="button" id="copy-prompt-btn" class="btn btn-primary" data-i18n="copyBtn">Copy Setup Prompt</button>
               <span id="copy-feedback" class="copy-feedback" aria-hidden="true"></span>
