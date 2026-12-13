@@ -24,7 +24,7 @@ Replace the example path with your checkout. Merge the `mmu-ebwise` entry into y
 | Antigravity | Auto-discovered from `.agents/plugins/mmu-academic-agent/` when you open this workspace (includes both the MCP server and `mmu-academic-agent` skill). For global setup outside the repo, use the raw MCP configuration editor. |
 | [Claude Code](https://code.claude.com/docs/en/mcp) | Use `.mcp.json` at the project root. The repository includes `.mcp.json.example`. Approve the local server when prompted. |
 | [Kiro](https://kiro.dev/docs/mcp/configuration/) | Use `.kiro/settings/mcp.json` in the workspace. |
-| [Cursor](https://cursor.com/docs/context/mcp) | Auto-included via `.cursor/mcp.json` in the project root (approve the MCP server when prompted). |
+| [Cursor](https://cursor.com/docs/context/mcp) | Use `.cursor/mcp.json` in the project. |
 
 ## OpenAI Codex
 

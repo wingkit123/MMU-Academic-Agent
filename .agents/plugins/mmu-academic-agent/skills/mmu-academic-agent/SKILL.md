@@ -32,6 +32,9 @@ If the MCP server is unavailable (`.venv` missing) or `health_check` reports no 
 1. **Dependencies**: Run `.\bootstrap.cmd -CheckOnly` first, or `.\bootstrap.cmd` to set up Python 3.11+ `.venv` and Node.js dependencies.
 2. **Browser login**: Run `.\mmu.cmd start-browser` (add `-IncludeTeams` / `-IncludeOutlook` if needed) and ask the user to sign in to eBwise and CLiC inside that dedicated browser window.
 3. **Sync & enroll**: Ask the user to run `.\mmu.cmd setup` in an **ordinary Windows PowerShell window** (outside packaged desktop app terminals that redirect `%LOCALAPPDATA%` and fail with `WinError 17`).
+4. **Client registration (outside Antigravity)**:
+   - **OpenAI Codex**: Merge `[mcp_servers.mmu-ebwise]` from `config.example.toml` into `%USERPROFILE%\.codex\config.toml` pointing `command` to `<repo>\.venv\Scripts\python.exe` and `args = ['-I', '-m', 'mmu_agent.local_snapshot_stdio']`.
+   - **Claude Code**: Copy `.mcp.json.example` to `.mcp.json` at the repo root (or point it to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio`) and approve the local server.
 
 ## Rules & Boundaries
 
