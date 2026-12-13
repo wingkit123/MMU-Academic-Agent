@@ -1,0 +1,20 @@
+{
+  "name": "mmu-academic-agent",
+  "displayName": "MMU Academic Agent",
+  "version": "0.1.0",
+  "description": "Local-first, strictly read-only MMU academic assistant for eBwise deadlines, CLiC attendance and timetable planning, Outlook emails, and Teams course updates.",
+  "author": {
+    "name": "Wing Kit",
+    "url": "https://github.com/wingkit123"
+  },
+  "homepage": "https://wingkit123.github.io/MMU-Academic-Agent/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wingkit123/MMU-Academic-Agent"
+  },
+  "suggestedPrompts": [
+    "Call health_check and summarize my upcoming eBwise deadlines in Malaysia time.",
+    "Check my CLiC attendance and class schedule, and flag any course below 80%.",
+    "Use get_teams_updates with academic_only=true to summarize recent course announcements."
+  ]
+}

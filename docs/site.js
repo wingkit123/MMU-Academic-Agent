@@ -78,7 +78,7 @@ const TRANSLATIONS = {
     mcpHeadingPre: "Let your own AI ",
     mcpHeadingHl: "actually know your MMU life",
     mcpLead:
-      "Normally, AI assistants have zero idea what courses you take or when your assignments are due. With this local MCP server, you — or any student who installs it — can let their own AI assistant safely look up their real MMU deadlines, attendance, announcements, and timetable on demand.",
+      "Normally, AI assistants have zero idea what courses you take or when your assignments are due. With this local MCP server — plus a built-in Antigravity workspace plugin and Cursor auto-config — you or any student who installs it can let their own AI assistant safely look up their real MMU deadlines, attendance, announcements, and timetable on demand.",
     mcpRole1: "Deadlines & Changes",
     mcpQ1: "“What’s due in the next 7 days, and did any lecturer move a deadline?”",
     mcpA1: "Reads your real eBwise assignments, descriptions, and latest changes.",
@@ -108,7 +108,7 @@ const TRANSLATIONS = {
       "Saved snapshots and Google Calendar tokens are protected with Windows DPAPI, tied to your Windows login and your bound Moodle account.",
     s4Title: "Open source & inspectable",
     s4Body:
-      "100% open-source under the MIT license with 632 automated tests. Anyone can audit every single line on GitHub.",
+      "100% open-source under the MIT license with 480+ automated tests. Anyone can audit every single line on GitHub.",
     startHeading: "Two easy ways to get started",
     startLead:
       "Whether you prefer clicking an installer yourself or letting an AI assistant set everything up, both paths take under 5 minutes on Windows.",
@@ -125,7 +125,7 @@ const TRANSLATIONS = {
     pathADownload: "Download Latest Release (v0.2.0)",
     pathAWiki: "Read Illustrated Student Wiki",
     pathBTitle: "Option B: One-prompt setup with an AI assistant",
-    pathBSub: "Works with Antigravity, Claude Code, Codex, Cursor, Kiro, and Windsurf.",
+    pathBSub: "Works with Antigravity (built-in workspace plugin), Cursor (.cursor/mcp.json), Claude Code, Codex, Kiro, and Windsurf.",
     copyBtn: "Copy Setup Prompt",
     copiedMsg: "Prompt copied! Paste it into your AI assistant chat.",
     copyFailMsg: "Could not auto-copy. Please select and copy the text box above.",
@@ -225,7 +225,7 @@ const TRANSLATIONS = {
     mcpHeadingPre: "接入 MCP 后，让你的 AI ",
     mcpHeadingHl: "真正懂你在 MMU 的一切",
     mcpLead:
-      "平时直接问 AI「我这周要交什么作业？」，它根本不知道你选了什么课。装上这个本地只读 MCP 后，你（或任何安装它的 MMU 同学）自己的 AI 助手就能随时安全查询你本人的作业、出勤率、老师公告与课表。",
+      "平时直接问 AI「我这周要交什么作业？」，它根本不知道你选了什么课。装上这个本地只读 MCP（仓库内置 Antigravity 工作区插件与 Cursor 自动配置）后，你或任何安装它的 MMU 同学都能让自己的 AI 助手随时安全查询你本人的作业、出勤率、老师公告与课表。",
     mcpRole1: "作业与改期",
     mcpQ1: "「未来 7 天我要交什么作业？有没有老师临时改期？」",
     mcpA1: "直接读取你真实的 eBwise 作业要求、截止时间与最新变动。",
@@ -255,7 +255,7 @@ const TRANSLATIONS = {
       "抓取的课程快照与日历授权令牌采用 Windows DPAPI 本地加密，绑定你的当前 Windows 账户与学号校验。",
     s4Title: "完全开源，透明可查",
     s4Body:
-      "采用 MIT 开源协议并附带 632 项自动化测试，任何人都可以随时在 GitHub 审查全部源码。",
+      "采用 MIT 开源协议并附带 480+ 项自动化测试，任何人都可以随时在 GitHub 审查全部源码。",
     startHeading: "两种简单方式，5 分钟上手",
     startLead: "无论你是普通同学想直接双击安装，还是习惯让 AI 助手代劳，都可以零门槛开始。",
     browserRuleTag: "重要提醒",
@@ -271,7 +271,7 @@ const TRANSLATIONS = {
     pathADownload: "下载最新版本 (v0.2.0)",
     pathAWiki: "查看图文学生 Wiki",
     pathBTitle: "方式 B：发一段话给 AI 助手一键部署",
-    pathBSub: "支持 Antigravity、Claude Code、Codex、Cursor、Kiro、Windsurf。",
+    pathBSub: "支持 Antigravity（内置工作区插件）、Cursor（自动加载 .cursor/mcp.json）、Claude Code、Codex、Kiro、Windsurf。",
     copyBtn: "一键复制部署提示词",
     copiedMsg: "已复制提示词！直接粘贴到你的 AI 助手对话框即可。",
     copyFailMsg: "自动复制失败，请手动选中上方文本框内容复制。",
