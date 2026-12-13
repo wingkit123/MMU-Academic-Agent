@@ -944,3 +944,157 @@ h3 {
     min-block-size: 44px;
   }
 }
+
+/* Smartphone UI enhancements */
+.hero-grid > *,
+.paths-grid > *,
+.cards-grid > *,
+.mcp-showcase > *,
+.story-strip > *,
+.trust-grid > * {
+  min-width: 0;
+}
+
+.step-list code,
+.honest-note {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .header-inner {
+    min-block-size: auto;
+    padding-block: 0.55rem 0.4rem;
+    gap: 0.45rem;
+  }
+
+  .header-controls {
+    display: contents;
+  }
+
+  .brand {
+    order: 1;
+    font-size: 0.98rem;
+  }
+
+  .brand-mark {
+    inline-size: 30px;
+    block-size: 30px;
+    font-size: 0.75rem;
+  }
+
+  .lang-switch {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .primary-nav {
+    order: 3;
+    flex: 1 0 100%;
+    inline-size: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    border-top: 1px solid oklch(0.91 0.01 255 / 0.8);
+    padding-top: 0.25rem;
+  }
+
+  .primary-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .primary-nav ul {
+    flex-wrap: nowrap;
+    gap: 0.15rem;
+    width: max-content;
+  }
+
+  .primary-nav a {
+    white-space: nowrap;
+    font-size: 0.88rem;
+    padding: 0.3rem 0.65rem;
+    min-block-size: 38px;
+  }
+}
+
+@media (max-width: 600px) {
+  .container {
+    inline-size: min(1140px, 100% - 1.5rem);
+  }
+
+  .hero {
+    padding-block: 1.75rem 1.5rem;
+  }
+
+  .eyebrow-row {
+    gap: 0.4rem;
+  }
+
+  .pill {
+    font-size: 0.78rem;
+    padding: 0.26rem 0.65rem;
+  }
+
+  .stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-top: 1.5rem;
+  }
+
+  .stat-tile {
+    padding: 0.85rem 0.9rem;
+  }
+
+  .stat-num {
+    font-size: 1.38rem;
+  }
+
+  .stat-label {
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+
+  .cta-row,
+  .prompt-actions,
+  .film-meta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cta-row .btn,
+  .prompt-actions .btn,
+  .film-meta .btn {
+    width: 100%;
+  }
+
+  .card,
+  .chat-prompt-card,
+  .trust-item,
+  .callout-warning {
+    padding: 1.05rem 1.1rem;
+  }
+
+  .path-card {
+    padding: 1.15rem 1.05rem;
+  }
+
+  .prompt-box {
+    font-size: 0.76rem;
+    padding: 0.9rem;
+    max-block-size: 260px;
+    overflow-y: auto;
+  }
+
+  .accordion details {
+    padding: 0 0.95rem;
+  }
+
+  .accordion summary {
+    font-size: 0.97rem;
+    min-block-size: 48px;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
