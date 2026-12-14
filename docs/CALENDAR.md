@@ -12,7 +12,7 @@ Run every command below from a **normal PowerShell window** in the repo folder (
 
 ## 1. Connect Google Calendar
 
-Enable the Calendar API in your Google Cloud project and download a **Desktop app** OAuth client from [Google Auth Platform](https://console.cloud.google.com/auth/clients). If testing, add your Google account as a test user. Keep the file outside this repository.
+Enable the Calendar API in your Google Cloud project and download a **Desktop app** OAuth client from [Google Auth Platform](https://console.cloud.google.com/auth/clients). For small-group sharing (up to 100 users) without maintaining a test-user allowlist or 7-day token expiry, set Audience to **External** and click **Publish App** (leave unverified — users click *Advanced → Go to MMU Academic Agent* once on first sign-in). Keep the JSON file outside this repository.
 
 ```powershell
 .\mmu.cmd calendar-auth -ClientSecretsPath "D:\private\desktop.json"
