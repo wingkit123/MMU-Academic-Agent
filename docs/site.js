@@ -393,6 +393,66 @@ const inspectorRows = Array.from(document.querySelectorAll(".inspector-row"));
 const inspectorCmd = document.getElementById("inspector-cmd");
 const inspectorBadge = document.getElementById("inspector-badge");
 const inspectorOutput = document.getElementById("inspector-output");
+const navToggle = document.getElementById("nav-toggle");
+const primaryNav = document.getElementById("primary-nav");
+const navLinks = Array.from(document.querySelectorAll('#primary-nav a[href^="#"]'));
+
+function setMobileNav(open, { returnFocus = false } = {}) {
+  if (!navToggle || !primaryNav) return;
+  const next = Boolean(open);
+  navToggle.setAttribute("aria-expanded", String(next));
+  primaryNav.classList.toggle("is-open", next);
+  if (!next && returnFocus) navToggle.focus();
+}
+
+if (navToggle && primaryNav) {
+  navToggle.addEventListener("click", () => {
+    const isOpen = navToggle.getAttribute("aria-expanded") === "true";
+    setMobileNav(!isOpen);
+  });
+
+  for (const link of navLinks) {
+    link.addEventListener("click", () => setMobileNav(false));
+  }
+
+  document.addEventListener("click", (event) => {
+    if (navToggle.getAttribute("aria-expanded") !== "true") return;
+    if (!primaryNav.contains(event.target) && !navToggle.contains(event.target)) {
+      setMobileNav(false);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && navToggle.getAttribute("aria-expanded") === "true") {
+      setMobileNav(false, { returnFocus: true });
+    }
+  });
+
+  window.matchMedia("(min-width: 721px)").addEventListener("change", (e) => {
+    if (e.matches) setMobileNav(false);
+  });
+}
+
+if ("IntersectionObserver" in window && navLinks.length) {
+  const sectionMap = new Map();
+  for (const link of navLinks) {
+    const id = link.getAttribute("href").slice(1);
+    const sec = document.getElementById(id);
+    if (sec) sectionMap.set(sec, link);
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        for (const link of navLinks) link.classList.remove("is-current");
+        const active = sectionMap.get(entry.target);
+        if (active) active.classList.add("is-current");
+      }
+    },
+    { rootMargin: "-25% 0px -60% 0px", threshold: 0 }
+  );
+  for (const sec of sectionMap.keys()) observer.observe(sec);
+}
 
 let currentLang = "en";
 let currentClient = "antigravity";
