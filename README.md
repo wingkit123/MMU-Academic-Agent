@@ -1,20 +1,28 @@
-<img src="docs/assets/hero-v2.jpg" alt="MMU Academic Agent for Windows with eBwise, CLiC, MCP and optional Google Calendar sync" width="100%">
+<div align="center">
+  <img src="docs/assets/logo.png" alt="MMU Academic Agent logo" width="108" height="108">
 
-# MMU Academic Agent
+  # MMU Academic Agent
 
-Check eBwise deadlines, review CLIC attendance and compare class sections on Windows, with optional calendar sync and AI assistance.
+  **Local-first, strictly read-only Windows academic companion for Multimedia University (MMU) students.**<br>
+  Track eBwise deadlines, watch CLiC 80% attendance, follow Teams course announcements, sync Google Calendar, and connect 16 read-only AI MCP tools — with zero stored passwords.
 
-[![Offline tests](https://img.shields.io/badge/tests-pytest-176947)](#quick-start-on-windows)
-![Windows](https://img.shields.io/badge/Windows-Python%203.11%2B%20%7C%20Node%2018%2B-174BE9)
-![License](https://img.shields.io/badge/license-MIT-091B3B)
+  [![Website](https://img.shields.io/badge/Website-EN%20%2F%20%E4%B8%AD%E6%96%87-1d4ed8?style=flat-square)](https://wingkit123.github.io/MMU-Academic-Agent/)
+  [![Offline tests](https://img.shields.io/badge/tests-pytest-176947?style=flat-square)](#quick-start-on-windows)
+  ![Windows](https://img.shields.io/badge/Windows-Python%203.11%2B%20%7C%20Node%2018%2B-0f172a?style=flat-square)
+  ![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)
 
-## Preview
+  **[Student Overview & Guided Setup (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · **[Watch 2:46 Story Film](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · **[Quick Start](#quick-start-on-windows)** · **[Student Wiki](docs/wiki/Home.md)** · **[Security](SECURITY.md)**
+</div>
 
-**What happens when a lecturer changes a deadline?** Follow one report from eBwise to a calendar update in this 110-second film with English narration and optional Chinese subtitles.
+---
 
-https://github.com/user-attachments/assets/20196d5c-6c67-4d55-ac87-aaf999f4df9b
+## Story Film (2 min 46 sec)
 
-**[Student Overview Website (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · [1080p60 Full Film (Release v0.2.0)](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0) · [Build film locally](scripts/film/README.md) · [Original 42-second teaser](scripts/preview-video/README.md) · [Original banner](docs/assets/hero-banner.png)
+**What happens when a lecturer quietly moves a deadline?** Follow one end-to-end workflow from eBwise detection to previewed calendar sync, CLiC 80% attendance radar, and AI Q&A.
+
+[![Watch the 2:46 MMU Academic Agent Story Film](docs/assets/hero-v2.jpg)](https://wingkit123.github.io/MMU-Academic-Agent/#film)
+
+> **[Play the 2:46 Story Film on the Website](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · [Direct MP4 (`docs/assets/preview-film.mp4`)](docs/assets/preview-film.mp4) · [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) · [Build scripts](scripts/film/README.md)
 
 All examples are fictional. **Timetable Planner · Alpha** has been tested on simulated pages only. Live CLiC compatibility is unverified. Confirm components, linked sections and available seats in CLiC before you enroll.
 
