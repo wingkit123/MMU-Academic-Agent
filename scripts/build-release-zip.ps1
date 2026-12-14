@@ -62,7 +62,17 @@ if ($GcalSecretsJson.Trim()) {
 }
 
 Compress-Archive -Path $bundleDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
-$hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$sha256 = [System.Security.Cryptography.SHA256]::Create()
+try {
+  $stream = [IO.File]::OpenRead($zipPath)
+  try {
+    $hash = ([BitConverter]::ToString($sha256.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+  } finally {
+    $stream.Dispose()
+  }
+} finally {
+  $sha256.Dispose()
+}
 [IO.File]::WriteAllText($shaPath, "$hash  $zipName`n", [Text.UTF8Encoding]::new($false))
 
 Remove-Item -LiteralPath $stageRoot -Recurse -Force
