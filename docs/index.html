@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=20261214c">
+  <link rel="stylesheet" href="site.css?v=20261214e">
 </head>
 <body>
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -54,10 +54,10 @@
       <div class="container">
         <div class="hero-top">
           <p class="spec-line" data-i18n="specLine">WINDOWS 10 / 11 · STRICTLY READ-ONLY · LOCAL DPAPI · MIT LICENSE</p>
-          <h1 id="main-heading" tabindex="-1" data-i18n="heroTitle">Every MMU deadline, attendance line, and class notice — locally verified.</h1>
+          <h1 id="main-heading" tabindex="-1" data-i18n-html="heroTitleHtml">Every MMU <em class="ink-blue">deadline</em>, <em class="ink-red">attendance line</em>, and class notice — <span class="hl-blue">locally verified.</span></h1>
           <div class="hero-subrow">
-            <p class="hero-lead" data-i18n="heroLead">
-              A quiet Windows companion for Multimedia University students. It watches eBwise deadline changes, CLiC 80% attendance, Teams course channels, and Google Calendar — without storing your password or touching your submissions.
+            <p class="hero-lead" data-i18n-html="heroLeadHtml">
+              A quiet Windows companion for Multimedia University students. It watches <span class="kw-blue">eBwise deadline changes</span>, <span class="kw-red">CLiC 80% attendance</span>, Teams course channels, and optional Google Calendar / .ics sync — <span class="kw-safe">without storing your password</span> or touching your submissions.
             </p>
             <div class="hero-actions">
               <a href="#start" class="btn btn-solid" data-i18n="ctaStart">Start Guided Setup</a>
@@ -71,11 +71,11 @@
         <dl class="ledger-strip">
           <div class="ledger-cell">
             <dt data-i18n="stat1Label">Passwords stored</dt>
-            <dd data-i18n="stat1Num">0</dd>
+            <dd class="stat-safe" data-i18n="stat1Num">0</dd>
           </div>
           <div class="ledger-cell">
             <dt data-i18n="stat2Label">CLiC barring threshold</dt>
-            <dd data-i18n="stat2Num">80%</dd>
+            <dd class="stat-red" data-i18n="stat2Num">80%</dd>
           </div>
           <div class="ledger-cell">
             <dt data-i18n="stat3Label">Scheduled local sync</dt>
@@ -83,7 +83,7 @@
           </div>
           <div class="ledger-cell">
             <dt data-i18n="stat4Label">Read-only MCP tools</dt>
-            <dd data-i18n="stat4Num">16</dd>
+            <dd class="stat-blue" data-i18n="stat4Num">16</dd>
           </div>
         </dl>
       </div>
@@ -95,7 +95,7 @@
         <div class="cinema-bar">
           <div class="cinema-title-group">
             <span class="mono-tag" data-i18n="filmTag">STORY FILM · 02:46 · 1080P</span>
-            <h2 id="film-heading" data-i18n="filmHeading">When a lecturer quietly moves a deadline.</h2>
+            <h2 id="film-heading" data-i18n-html="filmHeadingHtml">When a lecturer <em class="ink-red-light">quietly moves</em> a deadline.</h2>
           </div>
           <p class="cinema-sub" data-i18n="filmLead">
             Follow one end-to-end workflow from eBwise announcement detection to previewed calendar diff and local AI Q&amp;A.
@@ -159,7 +159,7 @@
         <div class="section-head-split">
           <div>
             <span class="mono-kicker" data-i18n="featuresKicker">01 / WHAT IT CATCHES</span>
-            <h2 id="inspector-heading" data-i18n="featuresHeading">Built for four real MMU moments.</h2>
+            <h2 id="inspector-heading" data-i18n-html="featuresHeadingHtml">Built for <em class="ink-blue">four real MMU</em> moments.</h2>
           </div>
           <p class="section-lead" data-i18n="featuresLead">
             Select a workflow to inspect the exact local output MMU Academic Agent produces on your Windows PC.
@@ -222,7 +222,7 @@
         <div class="mcp-layout">
           <div class="mcp-copy">
             <span class="mono-kicker" data-i18n="mcpKicker">02 / MODEL CONTEXT PROTOCOL</span>
-            <h2 id="mcp-heading" data-i18n="mcpHeading">Give your AI real MMU context, without handing over write access.</h2>
+            <h2 id="mcp-heading" data-i18n-html="mcpHeadingHtml">Give your AI real MMU context, without <em class="ink-red">write access</em>.</h2>
             <p class="section-lead" data-i18n="mcpLead">
               Ready out of the box for Antigravity, OpenAI Codex, and Claude Code. Every user runs the 16-tool stdio MCP locally against their own encrypted snapshot — never shared across accounts.
             </p>
@@ -288,7 +288,7 @@
         <div class="section-head-split">
           <div>
             <span class="mono-kicker" data-i18n="safetyKicker">03 / SECURITY SPECIFICATION</span>
-            <h2 id="safety-heading" data-i18n="safetyHeading">Engineered to be safe enough for your university account.</h2>
+            <h2 id="safety-heading" data-i18n-html="safetyHeadingHtml">Engineered to be <em class="ink-safe">safe enough</em> for your university account.</h2>
           </div>
           <p class="section-lead" data-i18n="safetyLead">
             No cloud backend, no password storage, and zero write endpoints for MMU portals.
@@ -338,7 +338,7 @@
         <div class="section-head-split">
           <div>
             <span class="mono-kicker" data-i18n="startKicker">04 / GUIDED SETUP</span>
-            <h2 id="start-heading" data-i18n="startHeading">Running on Windows in under 5 minutes.</h2>
+            <h2 id="start-heading" data-i18n-html="startHeadingHtml">Running on Windows in <span class="hl-blue">under 5 minutes.</span></h2>
           </div>
           <p class="section-lead" data-i18n="startLead">
             Choose your preferred path below, tick off each step as you go, and verify with a single doctor command.
@@ -578,6 +578,6 @@
     </div>
   </footer>
 
-  <script type="module" src="site.js?v=20261214c"></script>
+  <script type="module" src="site.js?v=20261214e"></script></script>
 </body>
 </html>

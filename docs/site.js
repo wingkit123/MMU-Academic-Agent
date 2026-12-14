@@ -9,9 +9,10 @@ const TRANSLATIONS = {
     navStart: "Setup",
     navFaq: "FAQ",
     specLine: "WINDOWS 10 / 11 · STRICTLY READ-ONLY · LOCAL DPAPI · MIT LICENSE",
-    heroTitle: "Every MMU deadline, attendance line, and class notice — locally verified.",
-    heroLead:
-      "A quiet Windows companion for Multimedia University students. It watches eBwise deadline changes, CLiC 80% attendance, Teams course channels, and Google Calendar — without storing your password or touching your submissions.",
+    heroTitleHtml:
+      'Every MMU <em class="ink-blue">deadline</em>, <em class="ink-red">attendance line</em>, and class notice — <span class="hl-blue">locally verified.</span>',
+    heroLeadHtml:
+      'A quiet Windows companion for Multimedia University students. It watches <span class="kw-blue">eBwise deadline changes</span>, <span class="kw-red">CLiC 80% attendance</span>, Teams course channels, and optional Google Calendar / .ics sync — <span class="kw-safe">without storing your password</span> or touching your submissions.',
     ctaStart: "Start Guided Setup",
     ctaFilm: "Watch 2:46 Film",
     ctaGithub: "GitHub ↗",
@@ -24,7 +25,7 @@ const TRANSLATIONS = {
     stat4Label: "Read-only MCP tools",
     stat4Num: "16",
     filmTag: "STORY FILM · 02:46 · 1080P",
-    filmHeading: "When a lecturer quietly moves a deadline.",
+    filmHeadingHtml: 'When a lecturer <em class="ink-red-light">quietly moves</em> a deadline.',
     filmLead:
       "Follow one end-to-end workflow from eBwise announcement detection to previewed calendar diff and local AI Q&A.",
     story1Title: "Deadline shifted",
@@ -40,7 +41,7 @@ const TRANSLATIONS = {
       "The story film follows an MMU student whose lecturer posts a revised deadline in eBwise. MMU Academic Agent refreshes the local DPAPI-encrypted snapshot, flags the date discrepancy between eBwise and Google Calendar, lets the student preview the exact diff before writing, updates the calendar cleanly, monitors CLiC 80% attendance, and answers natural-language questions through 16 read-only MCP tools.",
     filmDownload: "GitHub Releases ↗",
     featuresKicker: "01 / WHAT IT CATCHES",
-    featuresHeading: "Built for four real MMU moments.",
+    featuresHeadingHtml: 'Built for <em class="ink-blue">four real MMU</em> moments.',
     featuresLead:
       "Select a workflow to inspect the exact local output MMU Academic Agent produces on your Windows PC.",
     f1Title: "eBwise deadline diff & calendar sync",
@@ -53,7 +54,7 @@ const TRANSLATIONS = {
     f4Desc: "Scores next-term section combinations by day-off and morning rules in an offline grid — zero auto-enrolling.",
     inspectorNote: "Illustrative synthetic sample — real data stays encrypted on your PC.",
     mcpKicker: "02 / MODEL CONTEXT PROTOCOL",
-    mcpHeading: "Give your AI real MMU context, without handing over write access.",
+    mcpHeadingHtml: 'Give your AI real MMU context, without <em class="ink-red">write access</em>.',
     mcpLead:
       "Ready out of the box for Antigravity, OpenAI Codex, and Claude Code. Every user runs the 16-tool stdio MCP locally against their own encrypted snapshot — never shared across accounts.",
     mcpPrivacyBadge: "PER-USER LOCAL ISOLATION",
@@ -67,7 +68,7 @@ const TRANSLATIONS = {
     mcpQ3: "“Summarize this week’s eBwise & Teams announcements and my rooms tomorrow.”",
     mcpQ4: "“Build a realistic revision plan around my actual assignment briefs and exam dates.”",
     safetyKicker: "03 / SECURITY SPECIFICATION",
-    safetyHeading: "Engineered to be safe enough for your university account.",
+    safetyHeadingHtml: 'Engineered to be <em class="ink-safe">safe enough</em> for your university account.',
     safetyLead: "No cloud backend, no password storage, and zero write endpoints for MMU portals.",
     s1Title: "Zero passwords stored",
     s1Body: "You sign in normally inside your dedicated Chrome/Edge window (including MFA). Credentials are never written to config files or transmitted anywhere.",
@@ -78,7 +79,7 @@ const TRANSLATIONS = {
     s4Title: "Open-source & verifiable",
     s4Body: "100% MIT-licensed source code with 480+ automated tests. Every sync script and MCP tool can be audited directly on GitHub.",
     startKicker: "04 / GUIDED SETUP",
-    startHeading: "Running on Windows in under 5 minutes.",
+    startHeadingHtml: 'Running on Windows in <span class="hl-blue">under 5 minutes.</span>',
     startLead: "Choose your preferred path below, tick off each step as you go, and verify with a single doctor command.",
     browserRuleTag: "SESSION RULE",
     browserRuleTitle: "Keep the dedicated Chrome/Edge window minimized — not closed.",
@@ -146,9 +147,10 @@ const TRANSLATIONS = {
     navStart: "引导安装",
     navFaq: "常见问题",
     specLine: "WINDOWS 10 / 11 · 严格只读 · 本机 DPAPI 加密 · MIT 开源协议",
-    heroTitle: "每一条 MMU 截止日期、出勤红线与课程公告，全部本机校验。",
-    heroLead:
-      "专为多媒体大学（MMU）学生打造的本地只读 Windows 助手。自动捕捉 eBwise 作业改期、盯紧 CLiC 80% 出勤线、汇总 Teams 课程频道并同步日历——绝不保存密码，也绝不代交作业。",
+    heroTitleHtml:
+      '每一条 MMU <span class="ink-blue">截止日期</span>、<span class="ink-red">出勤红线</span>与课程公告，全部<span class="hl-blue">本机校验</span>。',
+    heroLeadHtml:
+      '专为多媒体大学（MMU）学生打造的本地只读 Windows 助手。自动捕捉 <span class="kw-blue">eBwise 作业改期</span>、盯紧 <span class="kw-red">CLiC 80% 出勤线</span>、汇总 Teams 课程频道并支持 .ics / 可选 Google 日历同步——<span class="kw-safe">绝不保存密码</span>，也绝不代交作业。',
     ctaStart: "开始引导安装",
     ctaFilm: "观看 2:46 宣传片",
     ctaGithub: "GitHub ↗",
@@ -161,7 +163,7 @@ const TRANSLATIONS = {
     stat4Label: "只读 MCP 工具",
     stat4Num: "16",
     filmTag: "官方故事宣传片 · 02:46 · 1080P",
-    filmHeading: "当老师在公告里悄悄提前了截止日期。",
+    filmHeadingHtml: '当老师在公告里<span class="ink-red-light">悄悄提前</span>了截止日期。',
     filmLead:
       "完整呈现从 eBwise 变更捕捉、日历 Diff 预览确认，到本机 AI 问答的端到端真实工作流。",
     story1Title: "截止日期提前",
@@ -177,7 +179,7 @@ const TRANSLATIONS = {
       "短片以一名 MMU 学生的真实周常为主线：老师在 eBwise 修改了作业截止日期，MMU Academic Agent 刷新本地 DPAPI 加密快照后识别出日期差异，先给学生预览变更明细，再安全更新至 Google 日历，同时盯紧 CLiC 80% 出勤红线，并支持通过 16 个只读 MCP 工具用自然语言随时向 AI 提问。",
     filmDownload: "GitHub Releases ↗",
     featuresKicker: "01 / 真实输出演示",
-    featuresHeading: "直击 MMU 学生的四个关键时刻。",
+    featuresHeadingHtml: '直击 MMU 学生的<span class="ink-blue">四个关键时刻</span>。',
     featuresLead:
       "选择任意场景，直接查看 MMU Academic Agent 在你 Windows 电脑上生成的真实本地输出。",
     f1Title: "eBwise 改期 Diff 与日历同步",
@@ -190,7 +192,7 @@ const TRANSLATIONS = {
     f4Desc: "按无课日、避开早八与空堂规则离线打分对比选课方案，严格只读、绝不自动抢课。",
     inspectorNote: "以上为模拟演示数据——你的真实数据仅加密保存在本机。",
     mcpKicker: "02 / MODEL CONTEXT PROTOCOL",
-    mcpHeading: "让你的 AI 真正懂你在 MMU 的学业，同时守住只读边界。",
+    mcpHeadingHtml: '让你的 AI 真正懂你在 MMU 的学业，同时守住<span class="ink-blue">只读边界</span>。',
     mcpLead:
       "开箱支持 Antigravity、OpenAI Codex 与 Claude Code。每位用户在自己电脑本地运行 16 个只读 stdio 工具，账号与数据完全隔离。",
     mcpPrivacyBadge: "一人一机 · 本地完全隔离",
@@ -204,7 +206,7 @@ const TRANSLATIONS = {
     mcpQ3: "「总结这周 eBwise 和 Teams 频道的老师公告，并告诉我明天在哪上课。」",
     mcpQ4: "「结合我真实的作业要求和考试时间，帮我排一份这周的复习计划。」",
     safetyKicker: "03 / 安全规格书",
-    safetyHeading: "从第一行代码起，就按学校账号的安全标准设计。",
+    safetyHeadingHtml: '从第一行代码起，就按<span class="ink-safe">学校账号的安全标准</span>设计。',
     safetyLead: "无云端后端、零密码存储、对学校教务系统零写入接口。",
     s1Title: "绝不保存学校密码",
     s1Body: "你在自己的专用 Chrome/Edge 窗口中完成正常登录与 MFA 验证，密码不落盘、不上传。",
@@ -215,7 +217,7 @@ const TRANSLATIONS = {
     s4Title: "完全开源，随时可审",
     s4Body: "100% MIT 开源协议并附带 480+ 项自动化测试，每一行抓取与 MCP 代码均可在 GitHub 审查。",
     startKicker: "04 / 交互式引导安装",
-    startHeading: "5 分钟在 Windows 上跑起来。",
+    startHeadingHtml: '<span class="hl-blue">5 分钟</span>在 Windows 上跑起来。',
     startLead: "选择适合你的方式，边做边勾选进度，最后用一条 doctor 命令验收完成。",
     browserRuleTag: "窗口规则",
     browserRuleTitle: "请保持专用 Chrome/Edge 窗口最小化——不要点关闭。",
@@ -479,14 +481,14 @@ function updateChecklistProgress() {
   progressFill.style.inlineSize = `${Math.round((checked / total) * 100)}%`;
 }
 
-function selectTab(tabKey, { moveFocus = false } = {}) {
+function selectTab(tabKey, { moveFocus = false, scroll = false } = {}) {
   activeTabKey = tabKey;
   for (const tab of tabs) {
     const isSelected = tab.getAttribute("data-tab") === tabKey;
     tab.setAttribute("aria-selected", String(isSelected));
     tab.toggleAttribute("focusgroupstart", isSelected);
     if (isSelected) {
-      tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (scroll) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
       if (moveFocus) tab.focus();
     }
   }
@@ -625,6 +627,13 @@ function applyLanguage(lang, { announceChange = false } = {}) {
     const key = el.getAttribute("data-i18n");
     if (key && Object.hasOwn(dict, key)) {
       el.textContent = dict[key];
+    }
+  }
+
+  for (const el of document.querySelectorAll("[data-i18n-html]")) {
+    const key = el.getAttribute("data-i18n-html");
+    if (key && Object.hasOwn(dict, key)) {
+      el.innerHTML = dict[key];
     }
   }
 
