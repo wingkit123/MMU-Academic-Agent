@@ -8,8 +8,8 @@ After refresh, run `.\mmu.cmd export-ics`. Import `%LOCALAPPDATA%\MMU-Academic-A
 
 1. Enable Google Calendar API and create a **Desktop app** OAuth client in [Google Cloud](https://console.cloud.google.com/auth/clients). Add your account as a test user if required. Keep the downloaded JSON private.
 2. Put it at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\gcal-client-secrets.json`, or use `.\mmu.cmd calendar-auth -ClientSecretsPath "D:\private\desktop.json"`.
-3. For the default path, run `.\mmu.cmd calendar-auth`. Complete consent in the browser. Check the local token with `.\mmu.cmd calendar-auth -Status`.
-4. Preview and review the proposed events before running either write command.
+3. For the default path, run `.\mmu.cmd calendar-auth`. Complete consent in the browser (a copyable URL is printed if the browser cannot open automatically). Connecting never writes events automatically. Check the local token with `.\mmu.cmd calendar-auth -Status`.
+4. Preview and review the proposed events before running either write command. Interactive `.\mmu.cmd calendar-sync` asks for explicit confirmation (`[y/N]`) before writing, and asks separately before allowing background scheduled auto-writes.
 
 ```powershell
 .\mmu.cmd calendar-sync -Preview

@@ -61,7 +61,12 @@ param(
   [switch]$IncludeOutlook,
   [switch]$IncludeTeams,
   [switch]$SkipCalendar,
+  [switch]$ReplaceOptions,
   [switch]$Json,
+  [switch]$List,
+  [string[]]$Enable,
+  [string[]]$Disable,
+  [switch]$DeleteCache,
   [string]$PdfPath,
   [ValidatePattern('^[A-Za-z]{2,5}[0-9]{3,5}[A-Za-z]?$')]
   [string]$CourseCode,
@@ -76,12 +81,13 @@ param(
   [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule')
+$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
     '',
     '  .\mmu.cmd setup                    First-time setup: browser, eBwise sign-in, account check',
+    '  .\mmu.cmd configure                Enable/disable modules & manage cached data without re-running setup',
     '  .\mmu.cmd doctor                   Check everything and show the next step',
     '  .\mmu.cmd start-browser            Open the dedicated Chrome/Edge window',
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
@@ -139,11 +145,18 @@ if ($Action -eq 'schedule') {
     & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
     exit $LASTEXITCODE
   }
-  $installArgs = @{}
-  if ($PSBoundParameters.ContainsKey('IncludeOutlook')) { $installArgs['IncludeOutlook'] = [bool]$IncludeOutlook }
-  if ($PSBoundParameters.ContainsKey('IncludeTeams')) { $installArgs['IncludeTeams'] = [bool]$IncludeTeams }
-  if ($PSBoundParameters.ContainsKey('SkipCalendar')) { $installArgs['SkipCalendar'] = [bool]$SkipCalendar }
-  # Registering is idempotent and keeps the options of an existing task unless explicitly passed.
+  $installArgs = @()
+  if ($ReplaceOptions) { $installArgs += '-ReplaceOptions' }
+  if ($PSBoundParameters.ContainsKey('IncludeOutlook')) {
+    if ($IncludeOutlook) { $installArgs += '-IncludeOutlook' } else { $installArgs += '-NoOutlook' }
+  }
+  if ($PSBoundParameters.ContainsKey('IncludeTeams')) {
+    if ($IncludeTeams) { $installArgs += '-IncludeTeams' } else { $installArgs += '-NoTeams' }
+  }
+  if ($PSBoundParameters.ContainsKey('SkipCalendar')) {
+    if ($SkipCalendar) { $installArgs += '-SkipCalendar' } else { $installArgs += '-EnableCalendar' }
+  }
+  # Registering is idempotent and keeps the options of an existing task unless explicitly passed or -ReplaceOptions is set.
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
   if ($LASTEXITCODE -ne 0 -or -not $RunNow) { exit $LASTEXITCODE }
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -RunNow
@@ -174,6 +187,16 @@ if ($Action -eq 'setup') {
   & (Join-Path $PSScriptRoot 'setup.ps1') -CdpPort $CdpPort
   exit $LASTEXITCODE
 }
+if ($Action -eq 'configure') {
+  $configArgs = @('-I', '-m', 'mmu_agent.configure')
+  if ($List) { $configArgs += '--list' }
+  if ($Json) { $configArgs += '--json' }
+  foreach ($m in @($Enable)) { if ($m) { $configArgs += '--enable', $m } }
+  foreach ($m in @($Disable)) { if ($m) { $configArgs += '--disable', $m } }
+  if ($DeleteCache) { $configArgs += '--delete-cache' }
+  & $python @configArgs
+  exit $LASTEXITCODE
+}
 if ($Action -eq 'doctor') {
   $doctorArgs = @('-I', '-m', 'mmu_agent.doctor', '--cdp-url', "http://127.0.0.1:$CdpPort")
   if ($Json) { $doctorArgs += '--json' }
@@ -193,7 +216,9 @@ if ($IncludeClic -and $Action -ne 'start-browser') { throw 'Use -IncludeClic onl
 if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
 if ($IncludeTeams -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeTeams only with start-browser or schedule.' }
 if ($SkipCalendar -and $Action -ne 'schedule') { throw 'Use -SkipCalendar only with schedule.' }
-if ($Json -and $Action -ne 'doctor') { throw 'Use -Json only with doctor.' }
+if ($ReplaceOptions -and $Action -ne 'schedule') { throw 'Use -ReplaceOptions only with schedule.' }
+if ($Json -and $Action -notin 'doctor','configure') { throw 'Use -Json only with doctor or configure.' }
+if (($List -or $Enable -or $Disable -or $DeleteCache) -and $Action -ne 'configure') { throw 'Use -List, -Enable, -Disable, and -DeleteCache only with configure.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync','teams-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
 if ($AssignmentId -and $Action -notin 'probe-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle') { throw 'Use -AssignmentId only with assignment content commands.' }

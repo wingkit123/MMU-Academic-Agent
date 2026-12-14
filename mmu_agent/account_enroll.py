@@ -9,15 +9,30 @@ from .backends import EgoBackend
 from .client import MoodleError
 
 FIND_ID_HELP = (
-    "Enter the Moodle numeric user ID of the account you are signed in to (NOT your student number).\n"
-    "How to find it:\n"
-    "  1. In eBwise, open one of your current-trimester courses (an active subject).\n"
-    "  2. Open Participants and click your own name.\n"
-    "  3. The address bar shows .../user/view.php?id=<digits>&course=<digits>. Use the digits after id=.\n"
+    "Find your eBwise User ID\n"
+    "\n"
+    "1. Open one of your current courses.\n"
+    "2. Select Participants.\n"
+    "3. Click your own name.\n"
+    "4. Look at the address bar.\n"
+    "\n"
+    "Example only:\n"
+    ".../user/view.php?id=123456&course=789\n"
+    "\n"
+    "Your User ID is 123456.\n"
+    "Ignore 789. Do not enter your student number.\n"
+)
+ACCOUNT_MISMATCH_GUIDE = (
+    "account_mismatch: The eBwise account signed in to the dedicated browser does not match the User ID you entered.\n"
+    "Check these 4 things before retrying:\n"
+    "  1. Make sure you are signed in to your own eBwise account in the dedicated browser window.\n"
+    "  2. Keep exactly ONE eBwise tab open (close any extra eBwise tabs).\n"
+    "  3. Open one of your current courses -> Participants -> click your own name.\n"
+    "  4. Copy only the digits after id= (ignore course= and do not use your student number).\n"
 )
 ENROLL_HINTS = {
     "login_required": "sign in to eBwise in the dedicated browser window (reload the page if it already shows My courses), then retry.",
-    "account_mismatch": "the signed-in eBwise account has a different ID. Check the account in the window, or re-check the ID.",
+    "account_mismatch": "the signed-in eBwise account has a different ID. Check the signed-in account, keep one eBwise tab open, open Participants -> your own name, and use the digits after id=.",
     "account_unverified": "eBwise did not show your own course or forum profile links. Open one of your current courses once in the dedicated window, reload eBwise, and retry.",
     "ambiguous_page": "more than one eBwise tab is open in the dedicated window. Close the extras and retry.",
     "cdp_unavailable": "the dedicated Chrome/Edge window is not running. Run `mmu.cmd start-browser` first.",
@@ -65,23 +80,35 @@ def main(argv=None):
         print("real_data_disabled: run this through `mmu.cmd enroll` (or `mmu.cmd setup`), which sets the local opt-in for you.",
               file=sys.stderr)
         return 1
-    try:
-        print(FIND_ID_HELP, file=sys.stderr)
-        # Shown while typing on purpose: the numeric ID is not a password, and seeing it avoids typos.
-        # It is still never written to arguments, logs or command output.
-        first = canonical_user_id(input("Moodle numeric user ID: ").strip())
-        if input("Is this the ID from the URL of your own name in a current course? Type YES: ").strip() != "YES":
-            raise MoodleError("confirmation_required", "Account enrollment was not confirmed.")
-        result = EgoBackend().call("core_webservice_get_site_info", _enrollment=first)
-    except (EOFError, KeyboardInterrupt):
-        print("account_enrollment_cancelled", file=sys.stderr)
-        return 1
-    except ValueError:
-        print("invalid_account: enter digits only, for example 123456 (not your 10-digit student number).", file=sys.stderr)
-        return 1
-    except MoodleError as error:
-        print(error.code + (": " + ENROLL_HINTS[error.code] if error.code in ENROLL_HINTS else ""), file=sys.stderr)
-        return 1
+    print(FIND_ID_HELP, file=sys.stderr)
+    while True:
+        try:
+            # Shown while typing on purpose: the numeric ID is not a password, and seeing it avoids typos.
+            # It is still never written to arguments, logs or command output.
+            first = canonical_user_id(input("Enter your eBwise User ID: ").strip())
+            if input("Is this the ID from the URL of your own name in a current course? Type YES: ").strip() != "YES":
+                raise MoodleError("confirmation_required", "Account enrollment was not confirmed.")
+            result = EgoBackend().call("core_webservice_get_site_info", _enrollment=first)
+            break
+        except (EOFError, KeyboardInterrupt):
+            print("account_enrollment_cancelled", file=sys.stderr)
+            return 1
+        except ValueError:
+            print("invalid_account: enter digits only, for example 123456 (not your 10-digit student number).", file=sys.stderr)
+            return 1
+        except MoodleError as error:
+            if error.code == "account_mismatch":
+                print(ACCOUNT_MISMATCH_GUIDE, file=sys.stderr)
+                try:
+                    retry = input("Try entering your eBwise User ID again? [Y/n]: ").strip().lower()
+                except (EOFError, KeyboardInterrupt):
+                    print("account_enrollment_cancelled", file=sys.stderr)
+                    return 1
+                if retry in {"", "y", "yes"}:
+                    continue
+                return 1
+            print(error.code + (": " + ENROLL_HINTS[error.code] if error.code in ENROLL_HINTS else ""), file=sys.stderr)
+            return 1
     print(result["status"])
     return 0
 

@@ -190,7 +190,13 @@ if ($SkipCalendar) {
 }
 
 # 4. Idempotent sync of deadlines + announcement/syllabus notices to Google Calendar
-$cal = Invoke-AgentStep @('calendar-sync')
+$prevScheduledRun = $env:MMU_SCHEDULED_RUN
+$env:MMU_SCHEDULED_RUN = '1'
+try {
+  $cal = Invoke-AgentStep @('calendar-sync')
+} finally {
+  if ($null -eq $prevScheduledRun) { Remove-Item Env:\MMU_SCHEDULED_RUN -ErrorAction SilentlyContinue } else { $env:MMU_SCHEDULED_RUN = $prevScheduledRun }
+}
 $calStatus = if ($cal.parsed -and $cal.parsed.status) { [string]$cal.parsed.status } else { '' }
 if ($cal.exit_code -ne 0) {
   $errCode = Get-ErrorCode $cal 'calendar_sync_failed'

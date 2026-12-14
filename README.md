@@ -66,6 +66,7 @@ python -m venv .venv
 npm install --omit=dev
 .\mmu.cmd setup
 .\mmu.cmd doctor
+.\mmu.cmd configure   # adjust modules & local caches any time without re-running setup
 ```
 
 Run `.\.venv\Scripts\python.exe -m pytest -q` for the offline test suite. See [installation](docs/wiki/Installation.md) for troubleshooting.
