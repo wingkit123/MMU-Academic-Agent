@@ -141,3 +141,93 @@ def test_interactive_calendar_sync_preview_confirm_and_separate_auto_write_promp
     prefs = ego_runtime.load_user_preferences()
     assert prefs["calendar"]["manual_write_confirmed"] is True
     assert prefs["calendar"]["auto_write_authorized"] is True
+
+
+def test_gcal_oauth_config_bundled_fallback_and_priority(monkeypatch, tmp_path):
+    from mmu_agent import gcal_oauth_config
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.delenv("MMU_GCAL_CLIENT_ID", raising=False)
+    monkeypatch.delenv("MMU_GCAL_CLIENT_SECRET", raising=False)
+
+    bundled_file = tmp_path / "release" / "gcal-client-secrets.json"
+    bundled_file.parent.mkdir(parents=True)
+    bundled_file.write_text(
+        json.dumps({"installed": {"client_id": "bundled-id", "client_secret": "bundled-sec"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(gcal_oauth_config, "_bundled_config_path", lambda: bundled_file)
+
+    assert gcal_oauth_config.credentials() == ("bundled", "bundled-id", "bundled-sec")
+
+    # Local runtime file overrides bundled
+    local_dir = ego_runtime.runtime_dir(create=True)
+    (local_dir / "gcal-client-secrets.json").write_text(
+        json.dumps({"installed": {"client_id": "local-id", "client_secret": "local-sec"}}),
+        encoding="utf-8",
+    )
+    assert gcal_oauth_config.credentials() == ("local", "local-id", "local-sec")
+
+    # Env overrides local
+    monkeypatch.setenv("MMU_GCAL_CLIENT_ID", "env-id")
+    monkeypatch.setenv("MMU_GCAL_CLIENT_SECRET", "env-sec")
+    assert gcal_oauth_config.credentials() == ("environment", "env-id", "env-sec")
+
+    # Explicit path overrides all
+    explicit = tmp_path / "explicit.json"
+    explicit.write_text(json.dumps({"client_id": "exp-id", "client_secret": "exp-sec"}), encoding="utf-8")
+    assert gcal_oauth_config.credentials(explicit) == ("explicit", "exp-id", "exp-sec")
+
+
+def test_build_release_zip_bundles_gcal_and_excludes_git(tmp_path):
+    import hashlib
+    import subprocess
+    import zipfile
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parent.parent
+    script = repo / "scripts" / "build-release-zip.ps1"
+    out_dir = tmp_path / "out"
+
+    proc = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(script),
+            "-Version",
+            "v0.0.0-test",
+            "-OutDir",
+            str(out_dir),
+            "-GcalClientId",
+            "test-release-client-id",
+            "-GcalClientSecret",
+            "test-release-client-secret",
+            "-RequireGcalOAuth",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    meta = json.loads(proc.stdout.strip())
+    assert meta["status"] == "ok"
+    assert meta["gcal_oauth_bundled"] is True
+
+    zip_path = Path(meta["zip_path"])
+    assert zip_path.is_file()
+    actual_sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    assert meta["sha256"] == actual_sha
+    assert actual_sha in Path(meta["sha256_path"]).read_text(encoding="utf-8")
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = zf.namelist()
+        assert any(n.endswith("gcal-client-secrets.json") for n in names)
+        assert any(n.endswith("bootstrap.cmd") for n in names)
+        assert not any("/.git/" in n or n.startswith(".git/") or "/.venv/" in n for n in names)
+        bundled_raw = zf.read("MMU-Academic-Agent/gcal-client-secrets.json").decode("utf-8")
+        bundled_json = json.loads(bundled_raw)
+        assert bundled_json["installed"]["client_id"] == "test-release-client-id"
+        assert bundled_json["installed"]["client_secret"] == "test-release-client-secret"

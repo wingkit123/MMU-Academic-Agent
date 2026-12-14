@@ -1,0 +1,77 @@
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $true)]
+  [string]$Version,
+  [string]$OutDir = '',
+  [string]$GcalSecretsJson = '',
+  [string]$GcalClientId = '',
+  [string]$GcalClientSecret = '',
+  [switch]$RequireGcalOAuth
+)
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path $PSScriptRoot -Parent
+if (-not $OutDir) {
+  $OutDir = Join-Path $repoRoot 'dist\release'
+}
+
+$safeVersion = ($Version.Trim() -replace '[^A-Za-z0-9._-]', '-')
+if (-not $safeVersion) { throw 'Version is empty.' }
+
+$stageRoot = Join-Path $OutDir ("stage-" + $safeVersion)
+$bundleDir = Join-Path $stageRoot 'MMU-Academic-Agent'
+$archiveTar = Join-Path $OutDir ("source-" + $safeVersion + '.tar')
+$zipName = "MMU-Academic-Agent-$safeVersion-windows.zip"
+$zipPath = Join-Path $OutDir $zipName
+$shaPath = Join-Path $OutDir 'SHA256SUMS.txt'
+
+if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+if (Test-Path -LiteralPath $archiveTar) { Remove-Item -LiteralPath $archiveTar -Force }
+[IO.Directory]::CreateDirectory($bundleDir) | Out-Null
+
+# Export only tracked repository files so .git, .venv, node_modules, and local private files are never bundled.
+& git -C $repoRoot archive --format=tar --output=$archiveTar HEAD
+if ($LASTEXITCODE -ne 0) { throw "git archive failed ($LASTEXITCODE)." }
+& tar -xf $archiveTar -C $bundleDir
+if ($LASTEXITCODE -ne 0) { throw "tar extract failed ($LASTEXITCODE)." }
+Remove-Item -LiteralPath $archiveTar -Force
+
+# Optionally inject Google Calendar Desktop OAuth client strictly at release packaging time (never committed to Git).
+$gcalInjected = $false
+$gcalTarget = Join-Path $bundleDir 'gcal-client-secrets.json'
+if ($GcalSecretsJson.Trim()) {
+  $parsed = $GcalSecretsJson | ConvertFrom-Json -ErrorAction Stop
+  $installed = if ($parsed.installed) { $parsed.installed } else { $parsed }
+  if (-not $installed.client_id -or -not ([string]$installed.client_id).Trim()) {
+    throw 'GcalSecretsJson is missing client_id.'
+  }
+  [IO.File]::WriteAllText($gcalTarget, $GcalSecretsJson.Trim(), [Text.UTF8Encoding]::new($false))
+  $gcalInjected = $true
+} elseif ($GcalClientId.Trim()) {
+  $payload = @{
+    installed = @{
+      client_id = $GcalClientId.Trim()
+      client_secret = $GcalClientSecret.Trim()
+    }
+  } | ConvertTo-Json -Depth 4
+  [IO.File]::WriteAllText($gcalTarget, $payload, [Text.UTF8Encoding]::new($false))
+  $gcalInjected = $true
+} elseif ($RequireGcalOAuth) {
+  throw 'Missing Google Calendar OAuth secrets (set MMU_GCAL_CLIENT_ID + MMU_GCAL_CLIENT_SECRET or MMU_GCAL_CLIENT_SECRETS_JSON in GitHub Actions Secrets).'
+}
+
+Compress-Archive -Path $bundleDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
+$hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText($shaPath, "$hash  $zipName`n", [Text.UTF8Encoding]::new($false))
+
+Remove-Item -LiteralPath $stageRoot -Recurse -Force
+
+Write-Output ([pscustomobject]@{
+  status = 'ok'
+  version = $safeVersion
+  zip_path = $zipPath
+  sha256_path = $shaPath
+  sha256 = $hash
+  gcal_oauth_bundled = $gcalInjected
+} | ConvertTo-Json -Compress)
