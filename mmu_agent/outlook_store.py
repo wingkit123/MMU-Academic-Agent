@@ -69,6 +69,18 @@ def load_outlook_cache(account, *, now=None):
         raise ValueError("outlook_cache_invalid") from None
 
 
+def delete_outlook_cache(account):
+    """Delete the Outlook cache only if it exists and belongs to the bound account."""
+    try:
+        load_outlook_cache(account)
+    except FileNotFoundError:
+        return "absent"
+    directory = _private_directory()
+    with _write_lock(directory):
+        (directory / _FILENAME).unlink(missing_ok=True)
+    return "deleted"
+
+
 def outlook_freshness(synced_at, *, now=None):
     now = int(time.time()) if now is None else now
     return "fresh" if 0 <= now - synced_at <= OUTLOOK_STALE_AFTER_SECONDS else "stale"

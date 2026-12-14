@@ -1,19 +1,31 @@
-param(
+﻿param(
   [ValidateRange(1024,65535)]
   [int]$CdpPort = 9224
 )
-# First-time setup: checks, feature selection, dedicated browser, sign-in, account binding, first sync, summary.
-# Works in Windows PowerShell 5.1 and PowerShell 7. Run it from a normal PowerShell window:
-#   & 'D:\path\to\MMU-Academic-Agent\mmu.cmd' setup
+# First-time setup: checks, one-screen module selection, dedicated browser, sign-in,
+# account binding, live-progress first sync, schedule setup, and summary.
+# Works in Windows PowerShell 5.1 and PowerShell 7. Run from a normal PowerShell window:
+#   .\mmu.cmd setup
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $agent = Join-Path $PSScriptRoot 'agent.ps1'
 $python = Join-Path $repo '.venv\Scripts\python.exe'
+$psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+$psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
 $results = [ordered]@{}
+$recoveryHints = New-Object System.Collections.Generic.List[string]
+$hasPartialFailure = $false
+
+function Write-Banner([string]$Title, [string]$Subtitle = '') {
+  Write-Host ''
+  Write-Host $Title -ForegroundColor Cyan
+  if ($Subtitle) { Write-Host $Subtitle -ForegroundColor DarkGray }
+  Write-Host ('─' * 58) -ForegroundColor DarkGray
+}
 
 function Write-Step([string]$Number, [string]$Text) {
   Write-Host ''
-  Write-Host "== Step $Number $Text" -ForegroundColor Cyan
+  Write-Host "== Step $Number  $Text" -ForegroundColor Cyan
 }
 
 function Read-YesNo([string]$Prompt, [bool]$DefaultYes) {
@@ -31,9 +43,19 @@ function Read-YesNo([string]$Prompt, [bool]$DefaultYes) {
   }
 }
 
-function Invoke-AgentStep([string]$Name, [string[]]$Arguments) {
-  # Out-Host keeps the step's own output on screen and out of this function's return value.
-  & $agent @Arguments | Out-Host
+function Format-Elapsed([TimeSpan]$Span) {
+  $totalMinutes = [int][Math]::Floor($Span.TotalMinutes)
+  return ('{0:00}:{1:00}' -f $totalMinutes, $Span.Seconds)
+}
+
+function Invoke-AgentStep {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][string]$Action,
+    [hashtable]$Params = @{}
+  )
+  # Same-process Hashtable splatting preserves [int] CdpPort and [switch]/[bool] types on PS 5.1 & 7.
+  & $agent $Action @Params | Out-Host
   $code = $LASTEXITCODE
   $results[$Name] = if ($code -eq 0) { 'ok' } else { "failed (exit $code)" }
   return $code
@@ -57,10 +79,124 @@ function Stop-Setup([string]$Message) {
   exit 1
 }
 
+function Load-ExistingPreferences([string]$Path) {
+  $state = [ordered]@{
+    clic_attendance     = $true
+    clic_class_schedule = $true
+    clic_examinations   = $true
+    outlook             = $true
+    teams               = $true
+    schedule            = $true
+    calendar_sync       = $false
+    existing            = $false
+  }
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $state }
+  try {
+    $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($null -eq $raw) { return $state }
+    $state['existing'] = $true
+    if ($raw.clic) {
+      if ($null -ne $raw.clic.attendance) { $state['clic_attendance'] = [bool]$raw.clic.attendance }
+      if ($null -ne $raw.clic.class_schedule) { $state['clic_class_schedule'] = [bool]$raw.clic.class_schedule }
+      if ($null -ne $raw.clic.examinations) { $state['clic_examinations'] = [bool]$raw.clic.examinations }
+    }
+    if ($null -ne $raw.outlook) { $state['outlook'] = [bool]$raw.outlook }
+    if ($null -ne $raw.teams) { $state['teams'] = [bool]$raw.teams }
+    if ($null -ne $raw.schedule) { $state['schedule'] = [bool]$raw.schedule }
+    # Existing calendar_sync=true from v1 is NOT auto-write authorization; keep off unless explicitly configured in v2.
+    if ($raw.calendar -and $null -ne $raw.calendar.auto_write_authorized) {
+      $state['calendar_sync'] = [bool]$raw.calendar.auto_write_authorized
+    }
+  } catch {}
+  return $state
+}
+
+function Render-ModuleSelection($State) {
+  $mark = { param([bool]$On) if ($On) { '✓' } else { ' ' } }
+  Write-Host ''
+  Write-Host 'Choose what you want to sync' -ForegroundColor White
+  Write-Host ''
+  Write-Host ' [1] ✓ eBwise                    Required' -ForegroundColor Green
+  Write-Host (" [2] {0} CLiC Attendance" -f (& $mark $State['clic_attendance']))
+  Write-Host (" [3] {0} CLiC Class Timetable" -f (& $mark $State['clic_class_schedule']))
+  Write-Host (" [4] {0} CLiC Exam Timetable" -f (& $mark $State['clic_examinations']))
+  Write-Host (" [5] {0} Outlook Academic Emails" -f (& $mark $State['outlook']))
+  Write-Host (" [6] {0} Microsoft Teams" -f (& $mark $State['teams']))
+  Write-Host (" [7] {0} Daily Background Sync     09:00 & 21:00" -f (& $mark $State['schedule']))
+  Write-Host ''
+}
+
+function Render-SyncBoard($Steps, [TimeSpan]$TotalElapsed, [bool]$Interactive, [int]$LineCount) {
+  if ($Interactive -and $LineCount -gt 0) {
+    try {
+      $pos = $Host.UI.RawUI.CursorPosition
+      $top = [Math]::Max(0, $pos.Y - $LineCount)
+      $Host.UI.RawUI.CursorPosition = New-Object System.Management.Automation.Host.Coordinates(0, $top)
+    } catch {}
+  }
+  $total = $Steps.Count
+  for ($i = 0; $i -lt $total; $i++) {
+    $s = $Steps[$i]
+    $idx = "[{0}/{1}]" -f ($i + 1), $total
+    $elapsedText = if ($s.Status -in @('Running', 'Completed', 'Failed')) { Format-Elapsed $s.Elapsed } else { '' }
+    $color = switch ($s.Status) {
+      'Completed' { 'Green' }
+      'Running'   { 'Cyan' }
+      'Failed'    { 'Red' }
+      'Skipped'   { 'DarkYellow' }
+      default     { 'DarkGray' }
+    }
+    $line = (' {0} {1,-22} {2,-11} {3,-8}' -f $idx, $s.Label, $s.Status, $elapsedText)
+    Write-Host $line -ForegroundColor $color
+  }
+  Write-Host ''
+  Write-Host (' Total elapsed: {0,-10}' -f (Format-Elapsed $TotalElapsed)) -ForegroundColor Gray
+  return ($total + 2)
+}
+
+function Invoke-LiveSyncStep($Step, $Steps, [System.Diagnostics.Stopwatch]$TotalWatch, [bool]$Interactive, [ref]$BoardLines) {
+  $Step.Status = 'Running'
+  $stepWatch = [System.Diagnostics.Stopwatch]::StartNew()
+  $outFile = [System.IO.Path]::GetTempFileName()
+  $errFile = [System.IO.Path]::GetTempFileName()
+  try {
+    $childArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $agent, $Step.Action, '-CdpPort', "$CdpPort")
+    $proc = Start-Process -FilePath $psExe -ArgumentList $childArgs -NoNewWindow -PassThru `
+      -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+
+    $lastDraw = -1
+    while (-not $proc.HasExited) {
+      $Step.Elapsed = $stepWatch.Elapsed
+      $sec = [int][Math]::Floor($stepWatch.Elapsed.TotalSeconds)
+      if ($Interactive -and $sec -ne $lastDraw) {
+        $BoardLines.Value = Render-SyncBoard -Steps $Steps -TotalElapsed $TotalWatch.Elapsed -Interactive $true -LineCount $BoardLines.Value
+        $lastDraw = $sec
+      }
+      Start-Sleep -Milliseconds 250
+    }
+    $proc.WaitForExit()
+    $stepWatch.Stop()
+    $Step.Elapsed = $stepWatch.Elapsed
+    $Step.ExitCode = $proc.ExitCode
+    $stdoutText = if (Test-Path -LiteralPath $outFile) { (Get-Content -LiteralPath $outFile -Raw -ErrorAction SilentlyContinue) } else { '' }
+    $stderrText = if (Test-Path -LiteralPath $errFile) { (Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue) } else { '' }
+    $Step.Output = ($stdoutText + "`n" + $stderrText).Trim()
+    $Step.Status = if ($proc.ExitCode -eq 0) { 'Completed' } else { 'Failed' }
+    $results[$Step.Key] = if ($proc.ExitCode -eq 0) { "ok ($(Format-Elapsed $Step.Elapsed))" } else { "failed (exit $($proc.ExitCode))" }
+    $BoardLines.Value = Render-SyncBoard -Steps $Steps -TotalElapsed $TotalWatch.Elapsed -Interactive $Interactive -LineCount $BoardLines.Value
+    return $proc.ExitCode
+  } finally {
+    Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+  }
+}
+
 Set-Location -LiteralPath $repo
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
   Stop-Setup "Python environment missing. In $repo run: python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -e "".[test,html,pdf]""; npm install --omit=dev"
 }
+
+Write-Banner 'MMU Academic Agent — Setup' 'Read-only local setup for eBwise, CLiC, Outlook, and Teams'
 
 Write-Step '1/7' 'Checking this computer'
 $report = Get-Doctor
@@ -69,44 +205,108 @@ foreach ($name in 'python','node','browser','app_data','dpapi') {
   if ($check -and $check.status -eq 'fail') { Stop-Setup "$($check.detail). $($check.hint)" }
 }
 $results['checks'] = 'ok'
-Write-Host 'Python, Node.js driver, Chrome/Edge, app data folder and DPAPI are ready.'
+Write-Host 'Python, Node.js driver, Chrome/Edge, app data folder and DPAPI are ready.' -ForegroundColor Green
 
-Write-Step '2/7' 'Choose modules (Default: all enabled)'
-Write-Host 'Default setup enables all modules below:'
-Write-Host '  [1] eBwise (Required)         - Courses, assignments, deadlines, slides, forums'
-Write-Host '  [2] CLIC: Attendance          - Course attendance % & at-risk warnings'
-Write-Host '  [3] CLIC: Class Timetable     - Weekly class schedule (skip if you track timetable in Notion/elsewhere)'
-Write-Host '  [4] CLIC: Exam Timetable      - Final exam dates & venues'
-Write-Host '  [5] Outlook Web               - MMU student email notices (skip if you check email yourself)'
-Write-Host '  [6] Microsoft Teams Web       - Class channels/assignments (skip if lecturers only use eBwise)'
-Write-Host '  [7] Daily Background Sync     - Auto-sync twice a day (09:00 & 21:00)'
-Write-Host '  [8] Google Calendar Sync      - Write deadlines & notices to Google Calendar'
-Write-Host ''
-
-$useAllDefaults = Read-YesNo 'Use default (enable all)?' $true
-$disabledIds = @{}
-if (-not $useAllDefaults) {
-  $rawDisable = Read-Host 'Enter numbers to DISABLE (comma-separated, e.g. 3,5,6), or press Enter to keep all'
-  foreach ($token in ($rawDisable -split '[,;\s]+')) {
-    $trimmed = $token.Trim()
-    if ($trimmed -match '^[2-8]$') {
-      $disabledIds[[int]$trimmed] = $true
-    }
-  }
-}
-
-$useClicAttendance = -not $disabledIds.ContainsKey(2)
-$useClicTimetable  = -not $disabledIds.ContainsKey(3)
-$useClicExams      = -not $disabledIds.ContainsKey(4)
-$useClic           = $useClicAttendance -or $useClicTimetable -or $useClicExams
-$useOutlook        = -not $disabledIds.ContainsKey(5)
-$useTeams          = -not $disabledIds.ContainsKey(6)
-$useSchedule       = -not $disabledIds.ContainsKey(7)
-$useCalendar       = $useSchedule -and (-not $disabledIds.ContainsKey(8))
-
+Write-Step '2/7' 'Choose what you want to sync'
 $runtimeDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime'
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
+$prefsPath = Join-Path $runtimeDir 'user-preferences.json'
+$prefsState = Load-ExistingPreferences -Path $prefsPath
+
+if ($prefsState['existing']) {
+  Write-Host 'Loaded your saved preferences. Enter numbers to toggle modules on/off.' -ForegroundColor Gray
+}
+Render-ModuleSelection -State $prefsState
+
+$keyMap = @{
+  2 = 'clic_attendance'
+  3 = 'clic_class_schedule'
+  4 = 'clic_examinations'
+  5 = 'outlook'
+  6 = 'teams'
+  7 = 'schedule'
+}
+
+while ($true) {
+  Write-Host 'Press Enter to keep these settings.'
+  $promptLabel = if ($prefsState['existing']) {
+    'Enter numbers to toggle (2-7), for example 3,5'
+  } else {
+    'Enter numbers to turn off, for example 3,5'
+  }
+  $rawInput = Read-Host $promptLabel
+  if ([string]::IsNullOrWhiteSpace($rawInput)) { break }
+
+  $tokens = @($rawInput -split '[,;\s]+' | Where-Object { $_ -ne '' })
+  $invalid = @()
+  $validIds = New-Object System.Collections.Generic.HashSet[int]
+  foreach ($tok in $tokens) {
+    if ($tok -match '^[2-7]$') {
+      [void]$validIds.Add([int]$tok)
+    } elseif ($tok -eq '1') {
+      $invalid += '1 (eBwise is required and cannot be turned off)'
+    } else {
+      $invalid += $tok
+    }
+  }
+  if ($invalid.Count -gt 0) {
+    Write-Host ("Invalid selection: {0}. Please enter numbers between 2 and 7, or press Enter." -f ($invalid -join ', ')) -ForegroundColor Yellow
+    continue
+  }
+  foreach ($id in $validIds) {
+    $k = $keyMap[$id]
+    $prefsState[$k] = -not [bool]$prefsState[$k]
+  }
+  Render-ModuleSelection -State $prefsState
+  break
+}
+
+$useClicAttendance = [bool]$prefsState['clic_attendance']
+$useClicTimetable  = [bool]$prefsState['clic_class_schedule']
+$useClicExams      = [bool]$prefsState['clic_examinations']
+$useClic           = $useClicAttendance -or $useClicTimetable -or $useClicExams
+$useOutlook        = [bool]$prefsState['outlook']
+$useTeams          = [bool]$prefsState['teams']
+$useSchedule       = [bool]$prefsState['schedule']
+
+Write-Host 'Final selection:' -ForegroundColor White
+Write-Host ("  eBwise=ON | CLiC(Attendance={0}, Timetable={1}, Exams={2}) | Outlook={3} | Teams={4} | Daily Sync={5}" -f `
+  $(if ($useClicAttendance) {'ON'} else {'OFF'}),
+  $(if ($useClicTimetable) {'ON'} else {'OFF'}),
+  $(if ($useClicExams) {'ON'} else {'OFF'}),
+  $(if ($useOutlook) {'ON'} else {'OFF'}),
+  $(if ($useTeams) {'ON'} else {'OFF'}),
+  $(if ($useSchedule) {'ON'} else {'OFF'})) -ForegroundColor Gray
+
+Write-Host ''
+Write-Host 'Connect Google Calendar? [y/N]' -ForegroundColor White
+Write-Host ''
+Write-Host 'This can create or update events in your Google Calendar.' -ForegroundColor Gray
+Write-Host 'You will review changes before your first write.' -ForegroundColor Gray
+Write-Host ''
+Write-Host 'You can also connect later using mmu.cmd configure.' -ForegroundColor Gray
+$wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false
+if ($wantsCalendar) {
+  Write-Host ''
+  Write-Host 'Google Calendar will NOT be written during setup.' -ForegroundColor Cyan
+  Write-Host 'After setup finishes, connect and preview changes with:' -ForegroundColor Gray
+  Write-Host '  1. .\mmu.cmd calendar-auth' -ForegroundColor White
+  Write-Host '  2. .\mmu.cmd calendar-sync -Preview' -ForegroundColor White
+}
+
+# Persist unified v2 preferences (preserving any existing calendar auth metadata if present).
+$existingJson = $null
+if (Test-Path -LiteralPath $prefsPath -PathType Leaf) {
+  try { $existingJson = Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
+}
+$calAutoWrite = $false
+$calConnected = $false
+if ($existingJson -and $existingJson.calendar) {
+  if ($null -ne $existingJson.calendar.connected) { $calConnected = [bool]$existingJson.calendar.connected }
+  if ($null -ne $existingJson.calendar.auto_write_authorized) { $calAutoWrite = [bool]$existingJson.calendar.auto_write_authorized }
+}
 $prefsPayload = [ordered]@{
+  version = 2
   clic = [ordered]@{
     attendance     = $useClicAttendance
     class_schedule = $useClicTimetable
@@ -115,107 +315,157 @@ $prefsPayload = [ordered]@{
   outlook       = $useOutlook
   teams         = $useTeams
   schedule      = $useSchedule
-  calendar_sync = $useCalendar
-} | ConvertTo-Json -Depth 4
+  calendar_sync = $calAutoWrite
+  calendar      = [ordered]@{
+    enabled               = $wantsCalendar -or $calConnected
+    connected             = $calConnected
+    manual_write_confirmed = $false
+    auto_write_authorized = $calAutoWrite
+  }
+} | ConvertTo-Json -Depth 5
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText((Join-Path $runtimeDir 'user-preferences.json'), $prefsPayload, $utf8NoBom)
-
-Write-Host ('Selected: eBwise=ON, CLIC(att={0}, timetable={1}, exams={2}), Outlook={3}, Teams={4}, Schedule={5}, Calendar={6}' -f `
-  $useClicAttendance, $useClicTimetable, $useClicExams, $useOutlook, $useTeams, $useSchedule, $useCalendar) -ForegroundColor Gray
+[System.IO.File]::WriteAllText($prefsPath, $prefsPayload, $utf8NoBom)
 
 Write-Step '3/7' 'Opening the dedicated Chrome/Edge window'
 Write-Host 'IMPORTANT: Keep this dedicated Chrome/Edge window open (minimized in the background is fine)' -ForegroundColor Yellow
 Write-Host 'whenever you use the MCP assistant or background sync. Closing it stops live MMU access.' -ForegroundColor Yellow
-$window = Get-Check $report 'dedicated_window'
-if ($window.status -ne 'ok') {
-  $browserArgs = @('start-browser', '-CdpPort', "$CdpPort")
-  if ($useClic) { $browserArgs += '-IncludeClic' }
-  if ($useOutlook) { $browserArgs += '-IncludeOutlook' }
-  if ($useTeams) { $browserArgs += '-IncludeTeams' }
-  if ((Invoke-AgentStep 'browser' $browserArgs) -ne 0) { Stop-Setup 'The dedicated browser did not start.' }
-} else {
-  $results['browser'] = 'ok (already running)'
-  Write-Host 'Already running.'
+$browserParams = @{ CdpPort = $CdpPort }
+if ($useClic) { $browserParams['IncludeClic'] = $true }
+if ($useOutlook) { $browserParams['IncludeOutlook'] = $true }
+if ($useTeams) { $browserParams['IncludeTeams'] = $true }
+if ((Invoke-AgentStep -Name 'browser' -Action 'start-browser' -Params $browserParams) -ne 0) {
+  Stop-Setup 'The dedicated browser did not start.'
 }
 
 Write-Step '4/7' 'Sign in (you do this part)'
 Write-Host 'In the dedicated window that just opened (NOT your normal Chrome):'
-Write-Host '  1. eBwise tab: sign in until you see My courses.'
+Write-Host '  1. eBwise tab:  sign in until you see My courses.'
 $stepNum = 2
-if ($useClic) { Write-Host "  $stepNum. CLIC tab:   sign in until you see the student homepage."; $stepNum++ }
+if ($useClic) { Write-Host "  $stepNum. CLiC tab:    sign in until you see the student homepage."; $stepNum++ }
 if ($useOutlook) { Write-Host "  $stepNum. Outlook tab: sign in until you see your Inbox."; $stepNum++ }
 if ($useTeams) { Write-Host "  $stepNum. Teams tab:   sign in until you see your Teams/Channels."; $stepNum++ }
-Write-Host 'Keep exactly one eBwise tab open. Extra CLIC/Outlook/Teams tabs can be closed after sign-in — future syncs open and close them on demand to save memory.' -ForegroundColor Gray
+Write-Host 'Keep exactly one eBwise tab open. Extra CLiC/Outlook/Teams tabs can be closed after sign-in — future syncs open and close them on demand.' -ForegroundColor Gray
 [void](Read-Host 'Press Enter when sign-in is complete')
 $report = Get-Doctor
-foreach ($name in 'ebwise_tab') {
-  $check = Get-Check $report $name
-  if ($check -and $check.status -ne 'ok') { Write-Host "Note: $($check.detail). $($check.hint)" -ForegroundColor Yellow }
-}
+$ebCheck = Get-Check $report 'ebwise_tab'
+if ($ebCheck -and $ebCheck.status -ne 'ok') { Write-Host "Note: $($ebCheck.detail). $($ebCheck.hint)" -ForegroundColor Yellow }
 if ($useClic) {
-  $check = Get-Check $report 'clic_tab'
-  if ($check -and $check.status -ne 'ok') { Write-Host "Note: $($check.detail). $($check.hint)" -ForegroundColor Yellow }
+  $clicCheck = Get-Check $report 'clic_tab'
+  if ($clicCheck -and $clicCheck.status -ne 'ok') { Write-Host "Note: $($clicCheck.detail). $($clicCheck.hint)" -ForegroundColor Yellow }
 }
 
 Write-Step '5/7' 'Binding your eBwise account (one time)'
 $account = Get-Check $report 'account'
 if ($account.status -ne 'ok') {
-  # Interactive: run directly on the console so the input prompt shows immediately.
   & $agent enroll -CdpPort $CdpPort
-  if ($LASTEXITCODE -ne 0) { $results['enroll'] = "failed (exit $LASTEXITCODE)"; Stop-Setup 'Account binding did not finish (see the message above).' }
+  if ($LASTEXITCODE -ne 0) {
+    $results['enroll'] = "failed (exit $LASTEXITCODE)"
+    Stop-Setup 'Account binding did not finish (see the message above).'
+  }
   $results['enroll'] = 'ok'
 } else {
   $results['enroll'] = 'ok (already bound)'
-  Write-Host 'An account is already bound.'
+  Write-Host 'An account is already bound.' -ForegroundColor Green
 }
-if ((Invoke-AgentStep 'verify-account' @('verify-account', '-CdpPort', "$CdpPort")) -ne 0) {
+if ((Invoke-AgentStep -Name 'verify-account' -Action 'verify-account' -Params @{ CdpPort = $CdpPort }) -ne 0) {
   Stop-Setup 'The browser is not signed in to the bound account. Reload eBwise in the dedicated window and run setup again.'
 }
 
 Write-Step '6/7' 'First sync'
-if ((Invoke-AgentStep 'refresh' @('refresh', '-CdpPort', "$CdpPort")) -ne 0) { Stop-Setup 'refresh failed (see the JSON above for the error code).' }
-[void](Invoke-AgentStep 'deep-sync' @('deep-sync', '-CdpPort', "$CdpPort"))
-if ($useClic) {
-  [void](Invoke-AgentStep 'clic-sync' @('clic-sync', '-CdpPort', "$CdpPort"))
-  if ($results['clic-sync'] -ne 'ok') {
-    Write-Host 'CLIC logs out after a few idle minutes. Sign in to CLIC again, then run: .\mmu.cmd clic-sync' -ForegroundColor Yellow
+Write-Host 'First sync may take several minutes.' -ForegroundColor Gray
+Write-Host 'Keep the dedicated browser open.' -ForegroundColor Gray
+Write-Host ''
+
+$syncSteps = New-Object System.Collections.Generic.List[object]
+$syncSteps.Add([pscustomobject]@{ Key='refresh';   Label='eBwise Refresh';   Action='refresh';      Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$true;  Retry='.\mmu.cmd refresh' })
+$syncSteps.Add([pscustomobject]@{ Key='deep-sync'; Label='Course Deep Sync'; Action='deep-sync';    Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$false; Retry='.\mmu.cmd deep-sync' })
+if ($useClic)    { $syncSteps.Add([pscustomobject]@{ Key='clic-sync';    Label='CLiC';    Action='clic-sync';    Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$false; Retry='.\mmu.cmd clic-sync' }) }
+if ($useOutlook) { $syncSteps.Add([pscustomobject]@{ Key='outlook-sync'; Label='Outlook'; Action='outlook-sync'; Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$false; Retry='.\mmu.cmd outlook-sync' }) }
+if ($useTeams)   { $syncSteps.Add([pscustomobject]@{ Key='teams-sync';   Label='Teams';   Action='teams-sync';   Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$false; Retry='.\mmu.cmd teams-sync' }) }
+
+$interactiveTty = $false
+try { $interactiveTty = -not [Console]::IsOutputRedirected } catch {}
+$totalWatch = [System.Diagnostics.Stopwatch]::StartNew()
+$boardLines = 0
+$boardLines = Render-SyncBoard -Steps $syncSteps -TotalElapsed $totalWatch.Elapsed -Interactive $false -LineCount 0
+
+$coreFailed = $false
+foreach ($s in $syncSteps) {
+  if ($coreFailed) {
+    $s.Status = 'Skipped'
+    $results[$s.Key] = 'skipped (refresh failed)'
+    $boardLines = Render-SyncBoard -Steps $syncSteps -TotalElapsed $totalWatch.Elapsed -Interactive $interactiveTty -LineCount $boardLines
+    continue
+  }
+  $code = Invoke-LiveSyncStep -Step $s -Steps $syncSteps -TotalWatch $totalWatch -Interactive $interactiveTty -BoardLines ([ref]$boardLines)
+  if ($code -ne 0) {
+    if ($s.Required) {
+      $coreFailed = $true
+    } else {
+      $hasPartialFailure = $true
+      $recoveryHints.Add("Retry $($s.Label): $($s.Retry)")
+    }
   }
 }
-if ($useOutlook) {
-  [void](Invoke-AgentStep 'outlook-sync' @('outlook-sync', '-CdpPort', "$CdpPort"))
+$totalWatch.Stop()
+
+if ($coreFailed) {
+  $refreshStep = $syncSteps | Where-Object { $_.Key -eq 'refresh' } | Select-Object -First 1
+  if ($refreshStep -and $refreshStep.Output) { Write-Host $refreshStep.Output -ForegroundColor DarkGray }
+  Stop-Setup 'eBwise Refresh failed. Sign in to eBwise in the dedicated browser and run setup again.'
 }
-if ($useTeams) {
-  [void](Invoke-AgentStep 'teams-sync' @('teams-sync', '-CdpPort', "$CdpPort"))
-}
+
 if ($useSchedule) {
-  $schedArgs = @(
-    'schedule',
-    "-IncludeOutlook:$useOutlook",
-    "-IncludeTeams:$useTeams",
-    "-SkipCalendar:$(-not $useCalendar)"
-  )
-  [void](Invoke-AgentStep 'schedule' $schedArgs)
+  Write-Host ''
+  Write-Host 'Installing daily background sync (09:00 & 21:00)...' -ForegroundColor Cyan
+  $schedParams = @{
+    IncludeOutlook = $useOutlook
+    IncludeTeams   = $useTeams
+    SkipCalendar   = (-not $calAutoWrite)
+    ReplaceOptions = $true
+  }
+  if ((Invoke-AgentStep -Name 'schedule' -Action 'schedule' -Params $schedParams) -ne 0) {
+    $hasPartialFailure = $true
+    $recoveryHints.Add('Retry daily background sync setup: .\mmu.cmd schedule')
+  }
 }
 
 Write-Step '7/7' 'Summary'
-foreach ($key in $results.Keys) { Write-Host ('  {0,-15} {1}' -f $key, $results[$key]) }
-& $python -I -m mmu_agent.doctor --cdp-url "http://127.0.0.1:$CdpPort"
+foreach ($key in $results.Keys) {
+  $val = $results[$key]
+  $color = if ($val -like 'ok*') { 'Green' } elseif ($val -like 'failed*') { 'Red' } else { 'Yellow' }
+  Write-Host ('  {0,-16} {1}' -f $key, $val) -ForegroundColor $color
+}
 Write-Host ''
-Write-Host 'Next steps:'
+& $python -I -m mmu_agent.doctor --cdp-url "http://127.0.0.1:$CdpPort"
+
+if ($hasPartialFailure) {
+  Write-Host ''
+  Write-Host 'Setup finished with partial success — some optional steps failed:' -ForegroundColor Yellow
+  foreach ($hint in $recoveryHints) {
+    Write-Host "  -> $hint" -ForegroundColor Yellow
+  }
+}
+
+Write-Host ''
+Write-Host 'Next steps:' -ForegroundColor Cyan
 Write-Host '  1. Connect your AI assistant (Antigravity, Claude Code, Codex, Kiro, Cursor):'
 Write-Host '     See .mcp.json.example / config.example.toml and point command to:'
 Write-Host "       $python"
 Write-Host '     Then ask: "What is due this week?"'
-if (-not $useCalendar) {
-  Write-Host '  2. Optional calendar sync: .\mmu.cmd export-ics  OR  .\mmu.cmd calendar-sync -Preview'
+Write-Host '  2. Change modules any time without re-running setup: .\mmu.cmd configure'
+if ($wantsCalendar) {
+  Write-Host '  3. Connect Google Calendar: .\mmu.cmd calendar-auth  then  .\mmu.cmd calendar-sync -Preview'
 } else {
-  Write-Host '  2. Connect Google Calendar if not done yet: .\mmu.cmd calendar-auth'
+  Write-Host '  3. Optional calendar export: .\mmu.cmd export-ics  (or .\mmu.cmd configure to connect Google Calendar)'
 }
 if (-not $useSchedule) {
-  Write-Host '  3. Optional daily background sync (09:00 & 21:00): .\mmu.cmd schedule -RunNow'
+  Write-Host '  4. Optional daily background sync (09:00 & 21:00): .\mmu.cmd schedule -RunNow'
 }
 Write-Host ''
 Write-Host 'IMPORTANT: Keep this dedicated Chrome/Edge window open (minimized in the background is fine)' -ForegroundColor Yellow
 Write-Host 'whenever you use the MCP assistant or daily background sync (.\mmu.cmd schedule) — if closed, the MCP cannot run.' -ForegroundColor Yellow
-Write-Host 'You can close extra CLIC/Outlook/Teams tabs after sign-in; future syncs open and close them on demand.' -ForegroundColor Gray
+Write-Host 'You can close extra CLiC/Outlook/Teams tabs after sign-in; future syncs open and close them on demand.' -ForegroundColor Gray
+
+if ($hasPartialFailure) { exit 1 }
 exit 0

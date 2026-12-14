@@ -174,32 +174,45 @@ class SnapshotBackend:
                 "snapshot_status": status,
             }
         if kind in {"clic_schedule", "clic_attendance", "clic_exams"}:
+            from .ego_runtime import is_module_enabled
+
             section_map = {
-                "clic_schedule": "class_schedule",
-                "clic_attendance": "attendance",
-                "clic_exams": "exam_timetable",
+                "clic_schedule": ("class_schedule", "clic.class_schedule"),
+                "clic_attendance": ("attendance", "clic.attendance"),
+                "clic_exams": ("exam_timetable", "clic.examinations"),
             }
+            section_key, pref_key = section_map[kind]
             try:
                 clic = load_clic_cache(pin)
             except FileNotFoundError:
                 raise MoodleError("clic_snapshot_unavailable", "No local CLIC snapshot is available. Run clic-sync after logging into CLIC.") from None
             except ValueError:
                 raise MoodleError("clic_snapshot_invalid", "The local CLIC snapshot could not be validated.") from None
-            section = clic[section_map[kind]]
-            return {
+            if section_key in (clic.get("deleted_sections") or []):
+                raise MoodleError("clic_snapshot_unavailable", f"The cached {section_key} partition was deleted.")
+            section = clic[section_key]
+            sec_ts = (clic.get("section_synced_at") or {}).get(section_key) or clic["synced_at"]
+            disabled = not is_module_enabled(pref_key)
+            result = {
                 **section,
-                "synced_at": clic["synced_at"],
-                "freshness": clic_freshness(clic["synced_at"]),
+                "synced_at": sec_ts,
+                "freshness": clic_freshness(sec_ts),
                 "source_system": "mmu_clic",
             }
+            if disabled:
+                result["module_disabled"] = True
+                result["note"] = "This CLiC module is currently disabled; showing previously cached data without collecting new updates."
+            return result
         if kind == "outlook_messages":
+            from .ego_runtime import is_module_enabled
+
             try:
                 outlook = load_outlook_cache(pin)
             except FileNotFoundError:
                 raise MoodleError("outlook_snapshot_unavailable", "No local Outlook snapshot is available. Run outlook-sync after logging into Outlook Web.") from None
             except ValueError:
                 raise MoodleError("outlook_snapshot_invalid", "The local Outlook snapshot could not be validated.") from None
-            return {
+            result = {
                 "status": "available",
                 "source_system": "mmu_outlook",
                 "mailbox_origin": outlook["mailbox_origin"],
@@ -208,14 +221,20 @@ class SnapshotBackend:
                 "messages": outlook["messages"],
                 "untrusted_data": True,
             }
+            if not is_module_enabled("outlook"):
+                result["module_disabled"] = True
+                result["note"] = "Outlook is currently disabled; showing previously cached data without collecting new updates."
+            return result
         if kind == "teams_updates":
+            from .ego_runtime import is_module_enabled
+
             try:
                 teams = load_teams_cache(pin)
             except FileNotFoundError:
                 raise MoodleError("teams_snapshot_unavailable", "No local Teams snapshot is available. Run teams-sync after logging into Teams Web.") from None
             except ValueError:
                 raise MoodleError("teams_snapshot_invalid", "The local Teams snapshot could not be validated.") from None
-            return {
+            result = {
                 "status": "available",
                 "source_system": "mmu_teams",
                 "teams_origin": teams["teams_origin"],
@@ -224,6 +243,10 @@ class SnapshotBackend:
                 "items": teams["items"],
                 "untrusted_data": True,
             }
+            if not is_module_enabled("teams"):
+                result["module_disabled"] = True
+                result["note"] = "Microsoft Teams is currently disabled; showing previously cached data without collecting new updates."
+            return result
         raise MoodleError("unsupported", "This snapshot does not support the requested projection.")
 
 

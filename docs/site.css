@@ -77,6 +77,17 @@ body {
   color: var(--ink);
 }
 
+/* Defer layout/paint strictly for below-the-fold sections (never above-the-fold .hero) */
+#features,
+#mcp,
+#safety,
+#start,
+#faq,
+.site-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 540px;
+}
+
 img,
 video {
   display: block;

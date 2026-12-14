@@ -1,0 +1,110 @@
+name: Build & Publish Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0-beta.1)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark GitHub Release as a pre-release'
+        required: false
+        default: true
+        type: boolean
+      require_gcal_oauth:
+        description: 'Fail build if Google Calendar OAuth secrets are not configured'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies and run tests
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"
+          npm install --omit=dev
+          .\.venv\Scripts\python.exe -m pytest -q
+
+      - name: Package Windows Release ZIP
+        id: package
+        shell: pwsh
+        env:
+          MMU_GCAL_CLIENT_SECRETS_JSON: ${{ secrets.MMU_GCAL_CLIENT_SECRETS_JSON }}
+          MMU_GCAL_CLIENT_ID: ${{ secrets.MMU_GCAL_CLIENT_ID }}
+          MMU_GCAL_CLIENT_SECRET: ${{ secrets.MMU_GCAL_CLIENT_SECRET }}
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $requireOAuth = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.require_gcal_oauth }}" -eq "true" } else { $true }
+          $args = @{
+            Version = $tag
+            GcalSecretsJson = $env:MMU_GCAL_CLIENT_SECRETS_JSON
+            GcalClientId = $env:MMU_GCAL_CLIENT_ID
+            GcalClientSecret = $env:MMU_GCAL_CLIENT_SECRET
+          }
+          if ($requireOAuth) { $args['RequireGcalOAuth'] = $true }
+          $result = & .\scripts\build-release-zip.ps1 @args | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_path=$($result.zip_path)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha256_path=$($result.sha256_path)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "gcal_bundled=$($result.gcal_oauth_bundled)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.package.outputs.tag }}"
+          $zipPath = "${{ steps.package.outputs.zip_path }}"
+          $shaPath = "${{ steps.package.outputs.sha256_path }}"
+          $isPrerelease = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            "${{ inputs.prerelease }}" -eq "true"
+          } else {
+            $tag -match '-'
+          }
+          $zipName = Split-Path $zipPath -Leaf
+          $notes = @(
+            "## MMU Academic Agent ($tag)",
+            "",
+            "### Quick Start (Windows)",
+            "1. Download and extract ``$zipName``.",
+            "2. Open a normal Windows PowerShell window in the extracted folder and run:",
+            '```powershell',
+            '.\bootstrap.cmd',
+            '```',
+            "3. To connect Google Calendar (desktop OAuth client is already bundled in this release):",
+            '```powershell',
+            '.\mmu.cmd calendar-auth',
+            '.\mmu.cmd calendar-sync',
+            '```',
+            '*(If Google shows "Google hasn''t verified this app", click **Advanced -> Go to MMU Academic Agent**.)*'
+          ) -join "`n"
+          $ghArgs = @('release', 'create', $tag, $zipPath, $shaPath, '--title', "MMU Academic Agent $tag", '--notes', $notes)
+          if ($isPrerelease) { $ghArgs += '--prerelease' }
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $ghArgs += @('--target', "${{ github.sha }}") }
+          gh @ghArgs

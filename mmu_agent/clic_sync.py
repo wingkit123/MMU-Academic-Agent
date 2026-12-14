@@ -18,7 +18,7 @@ from .clic_parser import (
     parse_class_schedule,
     parse_exam_timetable,
 )
-from .clic_store import save_clic_cache
+from .clic_store import CLIC_SECTION_KEYS, _empty_section, load_clic_cache, save_clic_cache
 from .client import MoodleError
 from .ego_runtime import load_user_preferences
 from .local_fs import emit, failure
@@ -179,26 +179,59 @@ def sync_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=N
         if is_clic_session_expired(section.get("url", ""), section.get("body_text", "")):
             raise MoodleError("clic_session_expired", f"CLIC session expired while reading {section_name}. Please log in again.")
 
-    payload = {
-        "version": 1,
-        "synced_at": now,
-        "attendance": parse_attendance(
+    updates = {}
+    if clic_sections.get("attendance", True):
+        updates["attendance"] = parse_attendance(
             att_raw.get("headers", []),
             att_raw.get("rows", []),
             body_text=att_raw.get("body_text", ""),
             source_url=att_raw.get("url") or CLIC_URLS["attendance"],
-        ),
-        "class_schedule": parse_class_schedule(
+        )
+    if clic_sections.get("class_schedule", True):
+        updates["class_schedule"] = parse_class_schedule(
             sch_raw.get("body_text", ""),
             source_url=sch_raw.get("url") or CLIC_URLS["class_schedule"],
-        ),
-        "exam_timetable": parse_exam_timetable(
+        )
+    if clic_sections.get("examinations", True):
+        updates["exam_timetable"] = parse_exam_timetable(
             exm_raw.get("headers", []),
             exm_raw.get("rows", []),
             body_text=exm_raw.get("body_text", ""),
             source_url=exm_raw.get("url") or CLIC_URLS["examinations"],
-        ),
-    }
+        )
+
+    existing = None
+    if len(updates) < len(CLIC_SECTION_KEYS):
+        try:
+            existing = load_clic_cache(pin, now=now)
+        except (FileNotFoundError, ValueError, OSError):
+            existing = None
+
+    if existing is not None:
+        base_ts = existing.get("section_synced_at") or {k: existing["synced_at"] for k in CLIC_SECTION_KEYS}
+        payload = {
+            "version": 1,
+            "synced_at": now,
+            "attendance": existing["attendance"],
+            "class_schedule": existing["class_schedule"],
+            "exam_timetable": existing["exam_timetable"],
+            "section_synced_at": {k: base_ts.get(k) for k in CLIC_SECTION_KEYS},
+            "deleted_sections": [k for k in (existing.get("deleted_sections") or []) if k not in updates],
+        }
+    else:
+        payload = {
+            "version": 1,
+            "synced_at": now,
+            "attendance": _empty_section("attendance"),
+            "class_schedule": _empty_section("class_schedule"),
+            "exam_timetable": _empty_section("exam_timetable"),
+            "section_synced_at": {k: None for k in CLIC_SECTION_KEYS},
+            "deleted_sections": [k for k in CLIC_SECTION_KEYS if k not in updates],
+        }
+
+    for k, val in updates.items():
+        payload[k] = val
+        payload["section_synced_at"][k] = now
 
     if not dry_run:
         save_clic_cache(pin, payload)
@@ -207,9 +240,9 @@ def sync_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=N
         "status": "dry_run" if dry_run else "ok",
         "synced_at": now,
         "attendance_count": len(payload["attendance"]["records"]),
-        "at_risk_count": payload["attendance"]["at_risk_count"],
+        "at_risk_count": payload["attendance"].get("at_risk_count", 0),
         "class_schedule_count": len(payload["class_schedule"]["records"]),
-        "exam_timetable_status": payload["exam_timetable"]["status"],
+        "exam_timetable_status": payload["exam_timetable"].get("status", "not_published"),
         "exam_timetable_count": len(payload["exam_timetable"]["records"]),
         "payload": payload,
     }
