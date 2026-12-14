@@ -3,17 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MMU Academic Agent — Local Read-Only Study Companion by Wing Kit</title>
-  <meta name="description" content="A local-first, strictly read-only Windows companion for Multimedia University (MMU) students, built as an open-source side project by Wing Kit.">
-  <meta property="og:title" content="MMU Academic Agent — Never miss a moved MMU deadline again">
-  <meta property="og:description" content="Local-first, read-only Windows study companion for MMU students: eBwise deadlines, CLiC 80% attendance watch, Teams Web course updates, and Google Calendar sync.">
-  <meta property="og:image" content="assets/hero-v2.jpg">
+  <title>MMU Academic Agent — Local Read-Only Study Companion</title>
+  <meta name="description" content="A local-first, strictly read-only Windows companion for Multimedia University (MMU) students by Wing Kit.">
+  <meta name="theme-color" content="#0d1526">
+  <meta property="og:title" content="MMU Academic Agent">
+  <meta property="og:description" content="Local-first, strictly read-only Windows companion for MMU students: eBwise deadline diffs, CLiC 80% attendance watch, Teams course notices, and 16 read-only MCP tools.">
+  <meta property="og:image" content="assets/logo.png">
   <meta property="og:type" content="website">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2316233d'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='12' font-weight='800' fill='%23f4f7fb'%3EMMU%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=20261214">
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css?v=20261214g">
 </head>
 <body>
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -22,117 +26,88 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="#top" class="brand">
-        <span class="brand-mark" aria-hidden="true">MMU</span>
-        <span>MMU Academic Agent</span>
+        <img src="assets/logo.png" alt="" class="brand-logo" width="32" height="32">
+        <span class="brand-name">MMU Academic Agent</span>
       </a>
       <div class="header-controls">
-        <nav class="primary-nav" aria-label="Primary">
+        <nav id="primary-nav" class="primary-nav" aria-label="Primary">
           <ul>
-            <li><a href="#features" data-i18n="navFeatures">What It Does</a></li>
-            <li><a href="#mcp" data-i18n="navMcp">With Your AI</a></li>
-            <li><a href="#safety" data-i18n="navSafety">Safety</a></li>
-            <li><a href="#start" data-i18n="navStart">Get Started</a></li>
-            <li><a href="#faq" data-i18n="navFaq">FAQ</a></li>
+            <li><a href="#film"><span class="nav-idx" aria-hidden="true">00</span><span data-i18n="navFilm">Film</span></a></li>
+            <li><a href="#inspector"><span class="nav-idx" aria-hidden="true">01</span><span data-i18n="navFeatures">Product</span></a></li>
+            <li><a href="#mcp"><span class="nav-idx" aria-hidden="true">02</span><span data-i18n="navMcp">MCP</span></a></li>
+            <li><a href="#safety"><span class="nav-idx" aria-hidden="true">03</span><span data-i18n="navSafety">Security</span></a></li>
+            <li><a href="#start"><span class="nav-idx" aria-hidden="true">04</span><span data-i18n="navStart">Setup</span></a></li>
+            <li><a href="#faq"><span class="nav-idx" aria-hidden="true">05</span><span data-i18n="navFaq">FAQ</span></a></li>
           </ul>
         </nav>
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="true">EN</button>
           <button type="button" class="lang-btn" data-lang-btn="zh" aria-pressed="false">中文</button>
         </div>
+        <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span></span>
+        </button>
       </div>
     </div>
   </header>
 
   <main id="top">
+    <!-- Editorial Hero -->
     <section class="hero">
       <div class="container">
-        <div class="hero-grid">
-          <div>
-            <div class="eyebrow-row">
-              <span class="pill pill-safe" data-i18n="pillReadOnly">100% Local &amp; Read-Only</span>
-              <span class="pill pill-neutral" data-i18n="pillWindows">Windows 10 / 11 · Open-Source Side Project by Wing Kit</span>
-            </div>
-            <h1 id="main-heading" tabindex="-1">
-              <span data-i18n="heroTitlePre">Never miss a </span><span class="hl" data-i18n="heroTitleHl">moved MMU deadline</span><span data-i18n="heroTitlePost"> again.</span>
-            </h1>
-            <p class="hero-lead">
-              <span data-i18n="heroLeadPre">A calm, </span><span class="hl-safe" data-i18n="heroLeadHl1">strictly read-only</span><span data-i18n="heroLeadMid"> Windows helper for Multimedia University students. It watches eBwise deadlines, CLiC </span><span class="hl-alert" data-i18n="heroLeadHl2">80% attendance</span><span data-i18n="heroLeadPost">, Microsoft Teams course channels, and Google Calendar — without storing your password or touching your submissions.</span>
+        <div class="hero-top">
+          <p class="spec-line" data-i18n="specLine">WINDOWS 10 / 11 · STRICTLY READ-ONLY · LOCAL DPAPI · MIT LICENSE</p>
+          <h1 id="main-heading" tabindex="-1" data-i18n-html="heroTitleHtml">Every MMU <em class="ink-blue">deadline</em>, <em class="ink-red">attendance line</em>, and class notice — <span class="hl-blue">locally verified.</span></h1>
+          <div class="hero-subrow">
+            <p class="hero-lead" data-i18n-html="heroLeadHtml">
+              A quiet Windows companion for Multimedia University students. It watches <span class="kw-blue">eBwise deadline changes</span>, <span class="kw-red">CLiC 80% attendance</span>, Teams course channels, and optional Google Calendar / .ics sync — <span class="kw-safe">without storing your password</span> or touching your submissions.
             </p>
-            <div class="cta-row">
-              <a href="#film" class="btn btn-primary" data-i18n="ctaFilm">Watch 110s Film</a>
-              <a href="#start" class="btn btn-secondary" data-i18n="ctaStart">Get Started in 3 Steps</a>
-              <a href="https://github.com/wingkit123/MMU-Academic-Agent" class="btn btn-secondary" target="_blank" rel="noopener noreferrer" data-i18n="ctaGithub">View on GitHub</a>
+            <div class="hero-actions">
+              <a href="#start" class="btn btn-solid" data-i18n="ctaStart">Start Guided Setup</a>
+              <a href="#film" id="hero-watch-btn" class="btn btn-outline" data-i18n="ctaFilm">Watch 2:46 Film</a>
+              <a href="https://github.com/wingkit123/MMU-Academic-Agent" class="btn btn-text" target="_blank" rel="noopener noreferrer" data-i18n="ctaGithub">GitHub ↗</a>
             </div>
-            <p class="honest-note">
-              <span data-i18n="honestNotePre">Runs locally on your Windows PC. Keep its </span><span class="hl" data-i18n="honestNoteHl">dedicated Chrome/Edge window open (minimized is fine)</span><span data-i18n="honestNotePost"> for automatic syncs — it never submits homework, never enrolls courses, and never uploads your password.</span>
-            </p>
-          </div>
-          <div class="hero-media">
-            <img
-              src="assets/hero-v2.jpg"
-              alt="MMU Academic Agent overview showing eBwise deadlines, CLiC attendance, Microsoft Teams updates, and Google Calendar sync on Windows"
-              width="1920"
-              height="1080"
-              fetchpriority="high"
-            >
           </div>
         </div>
 
-        <div class="stats-strip">
-          <div class="stat-tile is-safe">
-            <span class="stat-num" data-i18n="stat1Num">0</span>
-            <span class="stat-label" data-i18n="stat1Label">MMU passwords stored anywhere</span>
+        <!-- Architectural Metrics Ledger -->
+        <dl class="ledger-strip">
+          <div class="ledger-cell">
+            <dt data-i18n="stat1Label">Passwords stored</dt>
+            <dd class="stat-safe" data-i18n="stat1Num">0</dd>
           </div>
-          <div class="stat-tile is-alert">
-            <span class="stat-num" data-i18n="stat2Num">80%</span>
-            <span class="stat-label" data-i18n="stat2Label">CLiC attendance barring radar</span>
+          <div class="ledger-cell">
+            <dt data-i18n="stat2Label">CLiC barring threshold</dt>
+            <dd class="stat-red" data-i18n="stat2Num">80%</dd>
           </div>
-          <div class="stat-tile">
-            <span class="stat-num" data-i18n="stat3Num">2× / day</span>
-            <span class="stat-label" data-i18n="stat3Label">Auto sync at 09:00 &amp; 21:00</span>
+          <div class="ledger-cell">
+            <dt data-i18n="stat3Label">Scheduled local sync</dt>
+            <dd data-i18n="stat3Num">09:00 · 21:00</dd>
           </div>
-          <div class="stat-tile">
-            <span class="stat-num" data-i18n="stat4Num">16</span>
-            <span class="stat-label" data-i18n="stat4Label">Strictly read-only AI MCP tools</span>
+          <div class="ledger-cell">
+            <dt data-i18n="stat4Label">Read-only MCP tools</dt>
+            <dd class="stat-blue" data-i18n="stat4Num">16</dd>
           </div>
-        </div>
+        </dl>
       </div>
     </section>
 
-    <section id="film" class="section section-alt" aria-labelledby="film-heading">
+    <!-- Full-Bleed Obsidian Cinema Stage -->
+    <section id="film" class="cinema-section" aria-labelledby="film-heading">
       <div class="container">
-        <div class="section-header">
-          <h2 id="film-heading" data-i18n="filmHeading">See how it works in 110 seconds</h2>
-          <p data-i18n="filmLead">
-            What happens when a lecturer quietly moves a report deadline in an eBwise announcement? Follow one real workflow from detection to calendar update.
+        <div class="cinema-bar">
+          <div class="cinema-title-group">
+            <span class="mono-tag" data-i18n="filmTag">STORY FILM · 02:46 · 1080P</span>
+            <h2 id="film-heading" data-i18n-html="filmHeadingHtml">When a lecturer <em class="ink-red-light">quietly moves</em> a deadline.</h2>
+          </div>
+          <p class="cinema-sub" data-i18n="filmLead">
+            Follow one end-to-end workflow from eBwise announcement detection to previewed calendar diff and local AI Q&amp;A.
           </p>
         </div>
 
-        <div class="story-strip">
-          <div class="story-step">
-            <span class="story-badge alert" data-i18n="story1Badge">Step 1 · Change</span>
-            <strong data-i18n="story1Title">Deadline moved: 13 Dec → 10 Dec</strong>
-            <span data-i18n="story1Desc">Lecturer edits a report due date inside an eBwise announcement.</span>
-          </div>
-          <div class="story-step">
-            <span class="story-badge" data-i18n="story2Badge">Step 2 · Detect</span>
-            <strong data-i18n="story2Title">Flagged in local snapshot</strong>
-            <span data-i18n="story2Desc">Refreshes your DPAPI-encrypted cache and spots the date mismatch.</span>
-          </div>
-          <div class="story-step">
-            <span class="story-badge" data-i18n="story3Badge">Step 3 · Preview</span>
-            <strong data-i18n="story3Title">You review the exact diff first</strong>
-            <span data-i18n="story3Desc">Shows what will change before writing a single event.</span>
-          </div>
-          <div class="story-step">
-            <span class="story-badge safe" data-i18n="story4Badge">Step 4 · Synced</span>
-            <strong data-i18n="story4Title">Calendar &amp; phone stay updated</strong>
-            <span data-i18n="story4Desc">Updates Google Calendar or .ics cleanly — zero guesswork.</span>
-          </div>
-        </div>
-
-        <div class="film-card">
+        <div class="cinema-frame">
           <video
+            id="promo-video"
             class="film-player"
             controls
             playsinline
@@ -142,249 +117,444 @@
             height="1080"
           >
             <source src="assets/preview-film.mp4" type="video/mp4">
-            Your browser does not support embedded MP4 playback. You can watch or download the film on the GitHub Release page below.
+            Your browser does not support embedded MP4 playback.
           </video>
-          <div class="film-meta">
-            <p data-i18n="filmCaption">Playing local-hosted preview (8.28 MB). Want the crisp 1080p 60fps master edition?</p>
-            <a
-              href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0"
-              class="btn btn-secondary"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="filmDownload"
-            >Download 1080p60 on Release v0.2.0</a>
-          </div>
-          <div class="accordion" style="margin-top: 1rem;">
-            <details>
-              <summary data-i18n="filmTranscriptSummary">Read a quick text summary of the 110-second film</summary>
-              <div class="faq-body">
-                <p data-i18n="filmTranscriptBody">
-                  The film follows an MMU student whose lecturer posts a revised deadline in eBwise. MMU Academic Agent refreshes the local encrypted snapshot, flags the date discrepancy between eBwise and Google Calendar, lets the student preview the exact diff before writing, updates the calendar cleanly, and answers natural-language questions through 16 read-only MCP tools.
-                </p>
-              </div>
-            </details>
-          </div>
+
+          <ol class="chapter-ledger">
+            <li>
+              <span class="ch-num">01</span>
+              <strong data-i18n="story1Title">Deadline shifted</strong>
+              <span data-i18n="story1Desc">13 Dec → 10 Dec inside an eBwise announcement.</span>
+            </li>
+            <li>
+              <span class="ch-num">02</span>
+              <strong data-i18n="story2Title">Local diff detected</strong>
+              <span data-i18n="story2Desc">DPAPI snapshot catches the mismatch immediately.</span>
+            </li>
+            <li>
+              <span class="ch-num">03</span>
+              <strong data-i18n="story3Title">Preview before write</strong>
+              <span data-i18n="story3Desc">Inspect exact event changes before syncing.</span>
+            </li>
+            <li>
+              <span class="ch-num">04</span>
+              <strong data-i18n="story4Title">Calendar &amp; AI aligned</strong>
+              <span data-i18n="story4Desc">Google Calendar, .ics, and 16 MCP tools stay fresh.</span>
+            </li>
+          </ol>
+        </div>
+
+        <div class="cinema-foot">
+          <details class="cinema-summary">
+            <summary data-i18n="filmTranscriptSummary">Read text summary of the 2:46 film</summary>
+            <p data-i18n="filmTranscriptBody">
+              The story film follows an MMU student whose lecturer posts a revised deadline in eBwise. MMU Academic Agent refreshes the local DPAPI-encrypted snapshot, flags the date discrepancy between eBwise and Google Calendar, lets the student preview the exact diff before writing, updates the calendar cleanly, monitors CLiC 80% attendance, and answers natural-language questions through 16 read-only MCP tools.
+            </p>
+          </details>
+          <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases" class="cinema-link" target="_blank" rel="noopener noreferrer" data-i18n="filmDownload">GitHub Releases ↗</a>
         </div>
       </div>
     </section>
 
-    <section id="features" class="section" aria-labelledby="features-heading">
+    <!-- Interactive Product Inspector (No Generic Feature Cards) -->
+    <section id="inspector" class="section" aria-labelledby="inspector-heading">
       <div class="container">
-        <div class="section-header">
-          <h2 id="features-heading" data-i18n="featuresHeading">Built for real MMU student headaches</h2>
-          <p data-i18n="featuresLead">
-            No technical jargon needed — here are the four everyday moments where it saves you time and stress.
-          </p>
-        </div>
-        <div class="cards-grid">
-          <article class="card">
-            <span class="card-kicker" data-i18n="f1Kicker">eBwise + Calendar</span>
-            <h3 data-i18n="f1Title">Catch deadline changes automatically</h3>
-            <p data-i18n="f1Body">
-              Checks eBwise assignments and course announcements twice a day, exports an .ics file for Apple/Outlook/Google Calendar, or syncs directly to Google Calendar after you preview.
-            </p>
-            <p class="before-after" data-i18n="f1Compare">Before: scrolling 6 course pages manually → After: one weekly digest + calendar alerts.</p>
-          </article>
-
-          <article class="card is-alert">
-            <span class="card-kicker alert" data-i18n="f2Kicker">CLiC Watch</span>
-            <h3 data-i18n="f2Title">80% attendance &amp; exam radar</h3>
-            <p data-i18n="f2Body">
-              Reads your enrolled CLiC timetable, recorded attendance percentages, and released exam venues on demand — highlighting any class getting close to the 80% barring line.
-            </p>
-            <p class="before-after" data-i18n="f2Compare">Before: finding out too late before finals → After: early warning with exact course codes.</p>
-          </article>
-
-          <article class="card is-safe">
-            <span class="card-kicker safe" data-i18n="f3Kicker">Teams &amp; Outlook</span>
-            <h3 data-i18n="f3Title">Course announcements in one place</h3>
-            <p data-i18n="f3Body">
-              Optionally polls your Microsoft Teams Web course channels and unread academic Outlook emails, sending a Windows notification when lecturers post new updates.
-            </p>
-            <p class="before-after" data-i18n="f3Compare">Privacy guard: 1:1 private Teams chats are actively blocked and never read.</p>
-          </article>
-
-          <article class="card">
-            <span class="card-kicker" data-i18n="f4Kicker">Timetable Planner · Alpha</span>
-            <h3 data-i18n="f4Title">Compare next-term schedules offline</h3>
-            <p data-i18n="f4Body">
-              Rank section combinations by day-off preference, no-early-morning rules, and campus gaps in an interactive offline grid — strictly read-only, zero automatic enrolling.
-            </p>
-            <p class="before-after" data-i18n="f4Compare">Note: Alpha uses offline/simulated verification; live CLiC calibration comes next registration window.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="mcp" class="section section-alt" aria-labelledby="mcp-heading">
-      <div class="container">
-        <div class="section-header">
-          <h2 id="mcp-heading">
-            <span data-i18n="mcpHeadingPre">Let your own AI </span><span class="hl-accent" data-i18n="mcpHeadingHl">actually know your MMU life</span>
-          </h2>
-          <p data-i18n="mcpLead">
-            Normally, AI assistants have zero idea what courses you take or when your assignments are due. With this local MCP server — ready out of the box via the Antigravity workspace plugin, OpenAI Codex (`config.toml`), or Claude Code (`.mcp.json`) — you or any student can let their own AI assistant safely look up real MMU deadlines, attendance, announcements, and timetable on demand.
+        <div class="section-head-split">
+          <div>
+            <span class="mono-kicker" data-i18n="featuresKicker">01 / WHAT IT CATCHES</span>
+            <h2 id="inspector-heading" data-i18n-html="featuresHeadingHtml">Built for <em class="ink-blue">four real MMU</em> moments.</h2>
+          </div>
+          <p class="section-lead" data-i18n="featuresLead">
+            Select a workflow to inspect the exact local output MMU Academic Agent produces on your Windows PC.
           </p>
         </div>
 
-        <div class="mcp-showcase">
-          <div class="chat-prompt-card">
-            <span class="chat-role" data-i18n="mcpRole1">Deadlines &amp; Changes</span>
-            <p class="chat-quote" data-i18n="mcpQ1">“What’s due in the next 7 days, and did any lecturer move a deadline?”</p>
-            <p class="chat-meta" data-i18n="mcpA1">Reads your real eBwise assignments, descriptions, and latest changes.</p>
-          </div>
-          <div class="chat-prompt-card">
-            <span class="chat-role" data-i18n="mcpRole2">Attendance Watch</span>
-            <p class="chat-quote" data-i18n="mcpQ2">“Check my CLiC attendance — am I close to the 80% barring line in any class?”</p>
-            <p class="chat-meta" data-i18n="mcpA2">Flags exact course codes approaching 80% before exam week.</p>
-          </div>
-          <div class="chat-prompt-card">
-            <span class="chat-role" data-i18n="mcpRole3">Classes &amp; Notices</span>
-            <p class="chat-quote" data-i18n="mcpQ3">“Summarize this week’s eBwise &amp; Teams announcements and my rooms tomorrow.”</p>
-            <p class="chat-meta" data-i18n="mcpA3">Combines your CLiC timetable with eBwise, Teams, and Outlook notices.</p>
-          </div>
-          <div class="chat-prompt-card">
-            <span class="chat-role" data-i18n="mcpRole4">Personal Study Plan</span>
-            <p class="chat-quote" data-i18n="mcpQ4">“Build a realistic revision plan around my actual assignment briefs and exam dates.”</p>
-            <p class="chat-meta" data-i18n="mcpA4">Turns your real semester workload into a tailored daily checklist.</p>
-          </div>
-        </div>
+        <div class="inspector-grid">
+          <div class="inspector-list" role="tablist" aria-label="Product capabilities" aria-orientation="vertical">
+            <button type="button" class="inspector-row" role="tab" id="cap-tab-1" aria-selected="true" data-cap="deadlines">
+              <span class="row-index">01</span>
+              <span class="row-body">
+                <strong data-i18n="f1Title">eBwise deadline diff &amp; calendar sync</strong>
+                <span data-i18n="f1Desc">Detects moved due dates in assignments and announcements; exports .ics or previews Google Calendar writes.</span>
+              </span>
+            </button>
 
-        <div class="mcp-privacy-bar">
-          <span class="hl-safe" data-i18n="mcpPrivacyBadge">100% Per-User Isolation</span>
-          <span data-i18n="mcpPrivacyText">Every user runs the MCP locally on their own Windows PC with their own MMU account. Wing Kit never sees anyone else’s data, and users never share data with each other. (Note: when you ask your AI a question, the answers your AI reads are sent to the AI provider you chose.)</span>
+            <button type="button" class="inspector-row" role="tab" id="cap-tab-2" aria-selected="false" data-cap="attendance">
+              <span class="row-index">02</span>
+              <span class="row-body">
+                <strong data-i18n="f2Title">CLiC 80% attendance &amp; exam radar</strong>
+                <span data-i18n="f2Desc">Tracks recorded attendance percentages and exam venues on demand, flagging classes near the 80% barring line.</span>
+              </span>
+            </button>
+
+            <button type="button" class="inspector-row" role="tab" id="cap-tab-3" aria-selected="false" data-cap="teams">
+              <span class="row-index">03</span>
+              <span class="row-body">
+                <strong data-i18n="f3Title">Teams course channels &amp; Outlook notices</strong>
+                <span data-i18n="f3Desc">Polls course channels and academic emails for desktop alerts while hard-blocking 1:1 private chats.</span>
+              </span>
+            </button>
+
+            <button type="button" class="inspector-row" role="tab" id="cap-tab-4" aria-selected="false" data-cap="planner">
+              <span class="row-index">04</span>
+              <span class="row-body">
+                <strong data-i18n="f4Title">Offline timetable planner (Alpha)</strong>
+                <span data-i18n="f4Desc">Scores next-term section combinations by day-off and morning rules in an offline grid — zero auto-enrolling.</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="inspector-viewport" aria-live="polite">
+            <div class="viewport-chrome">
+              <div class="viewport-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="viewport-cmd" id="inspector-cmd">.\mmu.cmd calendar-sync -Preview</span>
+              <span class="viewport-badge" id="inspector-badge">READ-ONLY</span>
+            </div>
+            <div class="viewport-body" id="inspector-output"></div>
+            <div class="viewport-foot">
+              <span id="inspector-note" data-i18n="inspectorNote">Illustrative synthetic sample — real data stays encrypted on your PC.</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
+    <!-- AI + MCP Workbench -->
+    <section id="mcp" class="section section-tinted" aria-labelledby="mcp-heading">
+      <div class="container">
+        <div class="mcp-layout">
+          <div class="mcp-copy">
+            <span class="mono-kicker" data-i18n="mcpKicker">02 / MODEL CONTEXT PROTOCOL</span>
+            <h2 id="mcp-heading" data-i18n-html="mcpHeadingHtml">Give your AI real MMU context, without <em class="ink-red">write access</em>.</h2>
+            <p class="section-lead" data-i18n="mcpLead">
+              Ready out of the box for Antigravity, OpenAI Codex, and Claude Code. Every user runs the 16-tool stdio MCP locally against their own encrypted snapshot — never shared across accounts.
+            </p>
+            <div class="isolation-note">
+              <span class="mono-badge" data-i18n="mcpPrivacyBadge">PER-USER LOCAL ISOLATION</span>
+              <p data-i18n="mcpPrivacyText">
+                Wing Kit never sees your academic data. When you ask your AI a question, only the tool results your AI reads are sent to the AI provider you chose.
+              </p>
+            </div>
+          </div>
+
+          <div class="mcp-console">
+            <div class="mcp-console-head">
+              <span class="mono-tag-light" data-i18n="mcpTryLabel">CLICK ANY PROMPT TO COPY</span>
+              <span class="mcp-tool-count">16 MCP TOOLS · STDIO</span>
+            </div>
+            <ul class="prompt-ledger">
+              <li>
+                <button type="button" class="prompt-row" data-copy-prompt-key="mcpQ1">
+                  <span class="prompt-meta-row">
+                    <code class="tool-pill">get_academic_changes()</code>
+                    <span class="copy-state" data-i18n="clickToCopy">Copy</span>
+                  </span>
+                  <span class="prompt-text" data-i18n="mcpQ1">“What’s due in the next 7 days, and did any lecturer move a deadline?”</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="prompt-row" data-copy-prompt-key="mcpQ2">
+                  <span class="prompt-meta-row">
+                    <code class="tool-pill">get_attendance()</code>
+                    <span class="copy-state" data-i18n="clickToCopy">Copy</span>
+                  </span>
+                  <span class="prompt-text" data-i18n="mcpQ2">“Check my CLiC attendance — am I close to the 80% barring line in any class?”</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="prompt-row" data-copy-prompt-key="mcpQ3">
+                  <span class="prompt-meta-row">
+                    <code class="tool-pill">get_announcements() + get_class_schedule()</code>
+                    <span class="copy-state" data-i18n="clickToCopy">Copy</span>
+                  </span>
+                  <span class="prompt-text" data-i18n="mcpQ3">“Summarize this week’s eBwise &amp; Teams announcements and my rooms tomorrow.”</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="prompt-row" data-copy-prompt-key="mcpQ4">
+                  <span class="prompt-meta-row">
+                    <code class="tool-pill">get_assignment_bundle() + get_exam_timetable()</code>
+                    <span class="copy-state" data-i18n="clickToCopy">Copy</span>
+                  </span>
+                  <span class="prompt-text" data-i18n="mcpQ4">“Build a realistic revision plan around my actual assignment briefs and exam dates.”</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architectural Security Specification Table -->
     <section id="safety" class="section" aria-labelledby="safety-heading">
       <div class="container">
-        <div class="section-header">
-          <h2 id="safety-heading" data-i18n="safetyHeading">Why students (and parents) can trust it</h2>
-          <p data-i18n="safetyLead">
-            Most people hesitate to connect anything to a university account. This project was engineered from day one to stay strictly read-only and local to your own computer.
+        <div class="section-head-split">
+          <div>
+            <span class="mono-kicker" data-i18n="safetyKicker">03 / SECURITY SPECIFICATION</span>
+            <h2 id="safety-heading" data-i18n-html="safetyHeadingHtml">Engineered to be <em class="ink-safe">safe enough</em> for your university account.</h2>
+          </div>
+          <p class="section-lead" data-i18n="safetyLead">
+            No cloud backend, no password storage, and zero write endpoints for MMU portals.
           </p>
         </div>
-        <div class="trust-grid">
-          <div class="trust-item">
-            <h3 data-i18n="s1Title">Zero MMU passwords stored</h3>
-            <p data-i18n="s1Body">You sign in normally inside your own Chrome or Edge window (including MFA). Your password is never typed into config files or sent anywhere.</p>
+
+        <dl class="spec-table">
+          <div class="spec-row">
+            <dt>
+              <span class="spec-code">SEC-01</span>
+              <span data-i18n="s1Title">Zero passwords stored</span>
+            </dt>
+            <dd data-i18n="s1Body">You sign in normally inside your dedicated Chrome/Edge window (including MFA). Credentials are never written to config files or transmitted anywhere.</dd>
+            <span class="spec-status">0 CREDENTIALS</span>
           </div>
-          <div class="trust-item">
-            <h3 data-i18n="s2Title">Strictly read-only</h3>
-            <p data-i18n="s2Body">There is no code to submit assignments, post to forums, drop/add subjects, or open Campus Finances / Personal Information.</p>
+          <div class="spec-row">
+            <dt>
+              <span class="spec-code">SEC-02</span>
+              <span data-i18n="s2Title">Strictly read-only surface</span>
+            </dt>
+            <dd data-i18n="s2Body">There is no code to submit assignments, post to forums, drop/add subjects, or open Campus Finances / Personal Information.</dd>
+            <span class="spec-status">READ-ONLY</span>
           </div>
-          <div class="trust-item">
-            <h3 data-i18n="s3Title">Encrypted on your PC only</h3>
-            <p data-i18n="s3Body">Saved snapshots and Google Calendar tokens are protected with Windows DPAPI, tied to your Windows login and your bound Moodle account.</p>
+          <div class="spec-row">
+            <dt>
+              <span class="spec-code">SEC-03</span>
+              <span data-i18n="s3Title">Windows DPAPI local vault</span>
+            </dt>
+            <dd data-i18n="s3Body">Saved snapshots and optional Google Calendar OAuth tokens are encrypted with Windows DPAPI, tied to your Windows account and bound numeric Moodle ID.</dd>
+            <span class="spec-status">DPAPI ENCRYPTED</span>
           </div>
-          <div class="trust-item">
-            <h3 data-i18n="s4Title">Open source &amp; inspectable</h3>
-            <p data-i18n="s4Body">100% open-source under the MIT license with 480+ automated tests. Anyone can audit every single line on GitHub.</p>
+          <div class="spec-row">
+            <dt>
+              <span class="spec-code">SEC-04</span>
+              <span data-i18n="s4Title">Open-source &amp; verifiable</span>
+            </dt>
+            <dd data-i18n="s4Body">100% MIT-licensed source code with 480+ automated tests. Every sync script and MCP tool can be audited directly on GitHub.</dd>
+            <span class="spec-status">MIT · 480+ TESTS</span>
           </div>
-        </div>
+        </dl>
       </div>
     </section>
 
-    <section id="start" class="section section-alt" aria-labelledby="start-heading">
+    <!-- Guided Setup Workbench -->
+    <section id="start" class="section section-tinted" aria-labelledby="start-heading">
       <div class="container">
-        <div class="section-header">
-          <h2 id="start-heading" data-i18n="startHeading">Two easy ways to get started</h2>
-          <p data-i18n="startLead">
-            Whether you prefer clicking an installer yourself or letting an AI assistant set everything up, both paths take under 5 minutes on Windows.
+        <div class="section-head-split">
+          <div>
+            <span class="mono-kicker" data-i18n="startKicker">04 / GUIDED SETUP</span>
+            <h2 id="start-heading" data-i18n-html="startHeadingHtml">Running on Windows in <span class="hl-blue">under 5 minutes.</span></h2>
+          </div>
+          <p class="section-lead" data-i18n="startLead">
+            Choose your preferred path below, follow the 3 steps, and verify with a single doctor command.
           </p>
         </div>
 
-        <div class="callout-warning">
-          <p class="callout-warning-title">
-            <span class="callout-tag" data-i18n="browserRuleTag">Important Rule</span>
-            <span data-i18n="browserRuleTitle">Do not close the dedicated Academic Agent Chrome/Edge window</span>
-          </p>
+        <div class="rule-strip">
+          <span class="rule-tag" data-i18n="browserRuleTag">SESSION RULE</span>
           <p>
-            <span data-i18n="browserRuleBodyPre">To avoid storing your password, MMU Academic Agent uses its own isolated Chrome/Edge window. </span><span class="hl" data-i18n="browserRuleBodyHl">Keep that window open (minimizing it to the taskbar is totally fine!)</span><span data-i18n="browserRuleBodyPost"> so 09:00 and 21:00 background syncs keep running. If you close it or your login expires, Windows pops up a one-click notification to reopen it.</span>
+            <strong data-i18n="browserRuleTitle">Keep the dedicated Chrome/Edge window minimized — not closed.</strong>
+            <span data-i18n="browserRuleBody"> Because no password is stored, automatic 09:00 and 21:00 syncs rely on that signed-in window. If it closes, Windows pops up a one-click notification to reopen it.</span>
           </p>
         </div>
 
-        <div class="paths-grid">
-          <div class="path-card">
-            <h3 data-i18n="pathATitle">Option A: For everyone (Double-click installer)</h3>
-            <p class="honest-note" data-i18n="pathASub">No command-line experience required.</p>
-            <ol class="step-list">
-              <li data-i18n="pathAStep1">Download the project ZIP from GitHub and extract it to a normal folder (for example D:\MMU-Academic-Agent).</li>
-              <li data-i18n="pathAStep2">Double-click bootstrap.cmd inside the extracted folder. It checks Python, Node.js, and Git for you.</li>
-              <li data-i18n="pathAStep3">Run .\mmu.cmd setup (pick modules in one screen, sign in, watch live sync progress), and adjust any time with .\mmu.cmd configure.</li>
-            </ol>
-            <div class="cta-row">
-              <a
-                href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0"
-                class="btn btn-primary"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-i18n="pathADownload"
-              >Download Latest Release (v0.2.0)</a>
-              <a
-                href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/wiki/Home.md"
-                class="btn btn-secondary"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-i18n="pathAWiki"
-              >Read Illustrated Student Wiki</a>
+        <div class="setup-workbench">
+          <div class="workbench-top">
+            <div class="setup-tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Setup paths">
+              <button type="button" role="tab" id="tab-ai" aria-selected="true" focusgroupstart data-tab="ai">
+                <span data-i18n="tabAiLabel">AI Assistant Setup</span>
+                <span class="tab-tag" data-i18n="tabRecommended">Fastest</span>
+              </button>
+              <button type="button" role="tab" id="tab-installer" aria-selected="false" data-tab="installer">
+                <span data-i18n="tabInstallerLabel">Double-Click Installer</span>
+              </button>
+              <button type="button" role="tab" id="tab-calendar" aria-selected="false" data-tab="calendar">
+                <span data-i18n="tabCalendarLabel">Calendar Only</span>
+              </button>
             </div>
           </div>
 
-          <div class="path-card">
-            <h3 data-i18n="pathBTitle">Option B: One-prompt setup with an AI assistant</h3>
-            <p class="honest-note" data-i18n="pathBSub">Works with Antigravity (built-in plugin), OpenAI Codex (~/.codex/config.toml), Claude Code (.mcp.json), Kiro, and Cursor.</p>
-            <pre class="prompt-box" id="ai-prompt-text">Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspace and set up MMU-Academic-Agent on my Windows machine (strictly read-only, local-first):
+          <div class="wizard-panels">
+            <!-- Panel 1: AI Assistant -->
+            <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" data-panel="ai">
+              <div class="tabpanel-inner">
+                <div class="client-bar">
+                  <span class="client-bar-label" data-i18n="chooseClientLabel">AI Client</span>
+                  <div class="client-selector" role="group" aria-label="AI client">
+                    <button type="button" class="client-pill" data-client="antigravity" aria-pressed="true">Antigravity</button>
+                    <button type="button" class="client-pill" data-client="codex" aria-pressed="false">OpenAI Codex</button>
+                    <button type="button" class="client-pill" data-client="claude" aria-pressed="false">Claude Code</button>
+                    <button type="button" class="client-pill" data-client="other" aria-pressed="false">Kiro / Cursor</button>
+                  </div>
+                </div>
 
-1. Run `.\bootstrap.cmd -CheckOnly` first (or create `.venv` with Python 3.11+, run `.\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"`, and `npm install --omit=dev`), then verify the offline baseline with `.\.venv\Scripts\python.exe -m pytest -q`.
-2. Start the dedicated browser window via `.\mmu.cmd start-browser` (add `-IncludeTeams` / `-IncludeOutlook` if I want Teams or Outlook Web read-only checks). Pause and ask me to sign in to MMU eBwise and CLiC inside that dedicated window.
-3. Once I confirm login, ask me to open a NORMAL Windows PowerShell window (outside packaged desktop app terminals to avoid WinError 17), `cd` to the repo folder, and run `.\mmu.cmd setup`. Use `.\mmu.cmd doctor` to diagnose any issue.
-4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\Scripts\python.exe -I -m mmu_agent.local_snapshot_stdio` in my AI client (Antigravity auto-loads `.agents/plugins/mmu-academic-agent/`; for OpenAI Codex merge `config.example.toml` into `%USERPROFILE%\.codex\config.toml`; for Claude Code copy `.mcp.json.example` to `.mcp.json`). Verify `health_check` reports a fresh local snapshot.</pre>
-            <div class="prompt-actions">
-              <button type="button" id="copy-prompt-btn" class="btn btn-primary" data-i18n="copyBtn">Copy Setup Prompt</button>
-              <span id="copy-feedback" class="copy-feedback" aria-hidden="true"></span>
+                <ol class="setup-steps">
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div class="step-copy">
+                        <strong data-i18n="aiCheck1Title">Copy the tailored setup prompt &amp; paste it into your AI chat</strong>
+                        <span data-i18n="aiCheck1Desc">Clones the repo, installs dependencies, and runs the offline pytest suite.</span>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div class="step-copy">
+                        <strong data-i18n="aiCheck2Title">Sign in to eBwise &amp; CLiC inside the dedicated browser window</strong>
+                        <span data-i18n="aiCheck2Desc">Complete MMU MFA in the dedicated Chrome/Edge window, then minimize it.</span>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div class="step-copy">
+                        <strong data-i18n="aiCheck3Title">Run .\mmu.cmd setup in a normal Windows PowerShell window</strong>
+                        <span data-i18n="aiCheck3Desc">Binds your numeric Moodle user ID locally, refreshes snapshots, and verifies MCP health_check.</span>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+
+                <div class="prompt-console">
+                  <div class="console-bar">
+                    <span class="console-label" id="console-client-label">Antigravity · Auto-loads workspace plugin</span>
+                    <button type="button" id="copy-prompt-btn" class="btn btn-console" data-i18n="copyBtn">Copy Prompt</button>
+                  </div>
+                  <pre class="prompt-box" id="ai-prompt-text"></pre>
+                  <div class="prompt-footer">
+                    <span id="copy-feedback" class="copy-feedback" aria-hidden="true"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Double-Click Installer -->
+            <div role="tabpanel" id="panel-installer" aria-labelledby="tab-installer" data-panel="installer" hidden="until-found">
+              <div class="tabpanel-inner">
+                <ol class="setup-steps">
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathAStep1Title">Download &amp; extract the ZIP</strong>
+                        <span data-i18n="pathAStep1">Extract the release ZIP to a normal folder (for example D:\MMU-Academic-Agent).</span>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathAStep2Title">Double-click bootstrap.cmd</strong>
+                        <span data-i18n="pathAStep2">Checks Python 3.11+, Node.js 18+, and Git, then creates the local virtual environment.</span>
+                      </div>
+                    </div>
+                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\bootstrap.cmd"><code>.\bootstrap.cmd</code></button>
+                  </li>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathAStep3Title">Sign in &amp; verify with doctor</strong>
+                        <span data-i18n="pathAStep3">Sign in to eBwise and CLiC in the dedicated window (keep minimized), then run .\mmu.cmd doctor.</span>
+                      </div>
+                    </div>
+                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd doctor"><code>.\mmu.cmd doctor</code></button>
+                  </li>
+                </ol>
+
+                <div class="workbench-actions">
+                  <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases" class="btn btn-solid" target="_blank" rel="noopener noreferrer" data-i18n="pathADownload">Download Latest Release ↗</a>
+                  <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/wiki/Home.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="pathAWiki">Read Student Wiki ↗</a>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: Calendar Only -->
+            <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar" data-panel="calendar" hidden="until-found">
+              <div class="tabpanel-inner">
+                <ol class="setup-steps">
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathCStep1Title">Complete base setup &amp; refresh</strong>
+                        <span data-i18n="pathCStep1">Run .\bootstrap.cmd and sign in to eBwise in the dedicated browser window.</span>
+                      </div>
+                    </div>
+                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd refresh"><code>.\mmu.cmd refresh</code></button>
+                  </li>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathCStep2Title">Export .ics or preview Google Calendar diff</strong>
+                        <span data-i18n="pathCStep2">Import the generated .ics into Apple/Outlook/Google Calendar, or preview direct Google sync before writing.</span>
+                      </div>
+                    </div>
+                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd export-ics"><code>.\mmu.cmd export-ics</code></button>
+                  </li>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathCStep3Title">Enable twice-daily 09:00 &amp; 21:00 auto-sync</strong>
+                        <span data-i18n="pathCStep3">Installs a local Windows Scheduled Task with clickable recovery notifications.</span>
+                      </div>
+                    </div>
+                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd schedule -RunNow"><code>.\mmu.cmd schedule -RunNow</code></button>
+                  </li>
+                </ol>
+
+                <div class="workbench-actions">
+                  <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/CALENDAR.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="pathCCalGuide">Read Calendar &amp; OAuth Guide ↗</a>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- Minimal Editorial FAQ -->
     <section id="faq" class="section" aria-labelledby="faq-heading">
-      <div class="container">
-        <div class="section-header">
-          <h2 id="faq-heading" data-i18n="faqHeading">Common questions</h2>
-          <p data-i18n="faqLead">Straight answers to the questions non-technical students and family members ask first.</p>
+      <div class="container faq-layout">
+        <div>
+          <span class="mono-kicker" data-i18n="faqKicker">05 / FAQ</span>
+          <h2 id="faq-heading" data-i18n="faqHeading">Straight answers.</h2>
+          <p class="section-lead" data-i18n="faqLead">The five questions students and parents ask first.</p>
         </div>
+
         <div class="accordion">
           <details>
             <summary data-i18n="q1">Is this an official Multimedia University app?</summary>
             <div class="faq-body">
-              <p data-i18n="a1">No. MMU Academic Agent is an independent open-source side project built by Wing Kit, unaffiliated with Multimedia University.</p>
+              <p data-i18n="a1">No. MMU Academic Agent is an independent open-source project built by Wing Kit, unaffiliated with Multimedia University.</p>
             </div>
           </details>
           <details>
             <summary data-i18n="q2">Why can't I close the dedicated Chrome/Edge window?</summary>
             <div class="faq-body">
-              <p data-i18n="a2">Because MMU Academic Agent never stores your MMU password or steals cookies from your personal browser. It reads eBwise/Teams only through the dedicated Chrome/Edge window you signed into yourself. Just minimize that window to the taskbar — if you close it, automatic 09:00 / 21:00 syncs will pause and Windows will send a clickable notification to reopen it.</p>
+              <p data-i18n="a2">Because MMU Academic Agent never stores your MMU password or reads cookies from your personal browser. It reads eBwise/Teams only through the dedicated Chrome/Edge window you signed into yourself. Minimize it to the taskbar — if you close it, automatic 09:00 / 21:00 syncs pause and Windows sends a clickable notification to reopen it.</p>
             </div>
           </details>
           <details>
             <summary data-i18n="q3">Can it run on my phone or Mac?</summary>
             <div class="faq-body">
-              <p data-i18n="a3">Currently it is built for Windows 10/11 PCs because it uses Windows DPAPI encryption, Windows Task Scheduler, and Windows notifications. Once synced to Google Calendar or exported to .ics, however, you will see all your deadlines and classes on your iPhone, Android phone, or Mac automatically.</p>
+              <p data-i18n="a3">The sync engine runs on Windows 10/11 PCs using Windows DPAPI encryption, Task Scheduler, and desktop notifications. Once synced to Google Calendar or exported to .ics, all deadlines and classes appear automatically on iPhone, Android, and Mac.</p>
             </div>
           </details>
           <details>
             <summary data-i18n="q4">Could an AI accidentally submit my assignment or enroll me in a class?</summary>
             <div class="faq-body">
-              <p data-i18n="a4">No. Every university portal action and all 16 MCP tools are strictly read-only. There are no write endpoints for submissions, forum posts, enrollment, or finances.</p>
+              <p data-i18n="a4">No. Every university portal script and all 16 MCP tools are strictly read-only. There are no write endpoints for submissions, forum posts, enrollment, or finances.</p>
             </div>
           </details>
           <details>
-            <summary data-i18n="q5">Do I need to pay for an AI subscription to use it?</summary>
+            <summary data-i18n="q5">Do I need a paid AI subscription to use it?</summary>
             <div class="faq-body">
-              <p data-i18n="a5">Not at all. You can use the deadline checker, weekly digest, .ics calendar export, Google Calendar sync, and Windows notifications completely standalone without any paid AI service.</p>
+              <p data-i18n="a5">Not at all. The deadline checker, weekly digest, .ics export, Google Calendar sync, and Windows notifications run completely standalone without any paid AI service.</p>
             </div>
           </details>
         </div>
@@ -394,16 +564,19 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p data-i18n="footerNote">Independent open-source side project by Wing Kit · Unaffiliated with Multimedia University · MIT License</p>
+      <div class="footer-brand">
+        <img src="assets/logo.png" alt="" width="24" height="24" class="footer-logo">
+        <p data-i18n="footerNote">Independent open-source project by Wing Kit · Unaffiliated with Multimedia University · MIT License</p>
+      </div>
       <ul class="footer-links">
-        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent" target="_blank" rel="noopener noreferrer" data-i18n="footerRepo">GitHub Repository</a></li>
-        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer" data-i18n="footerWiki">Student Wiki</a></li>
-        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0" target="_blank" rel="noopener noreferrer" data-i18n="footerRelease">Release v0.2.0 (1080p60 Film)</a></li>
-        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-i18n="footerSecurity">Security &amp; Privacy</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent" target="_blank" rel="noopener noreferrer" data-i18n="footerRepo">GitHub</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/wiki/Home.md" target="_blank" rel="noopener noreferrer" data-i18n="footerWiki">Wiki</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/releases" target="_blank" rel="noopener noreferrer" data-i18n="footerRelease">Releases</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-i18n="footerSecurity">Security</a></li>
       </ul>
     </div>
   </footer>
 
-  <script type="module" src="site.js?v=20261214"></script>
+  <script type="module" src="site.js?v=20261214g"></script></script>
 </body>
 </html>
