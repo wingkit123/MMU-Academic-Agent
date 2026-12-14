@@ -300,15 +300,15 @@ h2 {
 }
 
 h1 {
-  font-size: clamp(2.4rem, 5.2vw, 4.35rem);
-  line-height: 1.05;
-  max-width: 19ch;
+  font-size: clamp(2.25rem, 4.4vw, 3.85rem);
+  line-height: 1.18;
+  max-width: 28ch;
 }
 
 h2 {
-  font-size: clamp(1.75rem, 3.2vw, 2.6rem);
-  line-height: 1.12;
-  max-width: 24ch;
+  font-size: clamp(1.75rem, 3.1vw, 2.55rem);
+  line-height: 1.24;
+  max-width: 26ch;
 }
 
 .mono-kicker {
@@ -363,27 +363,26 @@ html[lang^="zh"] .ink-blue-light {
 .hl-blue,
 .hl-red,
 .hl-safe {
-  padding: 0.02em 0.26em;
-  border-radius: 3px;
+  padding: 0 0.14em 0.04em;
   white-space: nowrap;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .hl-blue {
-  background: var(--mmu-blue-soft);
+  background: linear-gradient(transparent 56%, var(--mmu-blue-soft) 56% 96%, transparent 96%);
   color: var(--mmu-blue);
   border-bottom: 2px solid var(--mmu-blue-line);
 }
 
 .hl-red {
-  background: var(--mmu-red-soft);
+  background: linear-gradient(transparent 56%, var(--mmu-red-soft) 56% 96%, transparent 96%);
   color: var(--mmu-red);
   border-bottom: 2px solid var(--mmu-red-line);
 }
 
 .hl-safe {
-  background: var(--safe-soft);
+  background: linear-gradient(transparent 56%, var(--safe-soft) 56% 96%, transparent 96%);
   color: var(--safe);
   border-bottom: 2px solid var(--safe-line);
 }
@@ -1264,60 +1263,54 @@ html[lang^="zh"] .ink-blue-light {
   border-color: var(--mmu-blue);
 }
 
-.guided-checklist {
+.setup-steps {
   list-style: none;
   margin: 0 0 1.5rem;
   padding: 0;
   border-top: 1px solid var(--line);
 }
 
-.check-item {
+.step-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.75rem 1.25rem;
   padding: 1rem 0;
   border-bottom: 1px solid var(--line);
 }
 
-.check-item label {
+.step-main {
   display: flex;
   align-items: flex-start;
-  gap: 0.8rem;
-  cursor: pointer;
+  gap: 0.9rem;
   flex: 1 1 280px;
 }
 
-.check-item input[type="checkbox"] {
-  inline-size: 18px;
-  block-size: 18px;
-  margin-top: 0.2rem;
-  accent-color: var(--mmu-blue);
-  cursor: pointer;
+.step-num {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--mmu-blue);
+  padding-top: 0.2rem;
   flex-shrink: 0;
 }
 
-.check-copy {
+.step-copy {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
 }
 
-.check-copy strong {
+.step-copy strong {
   font-size: 0.96rem;
   font-weight: 600;
   color: var(--ink);
 }
 
-.check-copy span {
+.step-copy span {
   font-size: 0.88rem;
   color: var(--ink-muted);
-}
-
-.check-item:has(input:checked) .check-copy strong {
-  text-decoration: line-through;
-  color: var(--ink-faint);
 }
 
 .cmd-copy-btn {

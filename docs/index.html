@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=20261214f">
+  <link rel="stylesheet" href="site.css?v=20261214g">
 </head>
 <body>
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -344,7 +344,7 @@
             <h2 id="start-heading" data-i18n-html="startHeadingHtml">Running on Windows in <span class="hl-blue">under 5 minutes.</span></h2>
           </div>
           <p class="section-lead" data-i18n="startLead">
-            Choose your preferred path below, tick off each step as you go, and verify with a single doctor command.
+            Choose your preferred path below, follow the 3 steps, and verify with a single doctor command.
           </p>
         </div>
 
@@ -370,10 +370,6 @@
                 <span data-i18n="tabCalendarLabel">Calendar Only</span>
               </button>
             </div>
-            <div class="workbench-progress" aria-live="polite">
-              <span class="progress-text" id="wizard-progress-text">0 / 3</span>
-              <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="wizard-progress-fill"></span></span>
-            </div>
           </div>
 
           <div class="wizard-panels">
@@ -390,33 +386,33 @@
                   </div>
                 </div>
 
-                <ol class="guided-checklist" data-checklist="ai">
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="ai-1">
-                      <span class="check-copy">
-                        <strong data-i18n="aiCheck1Title">1. Copy the tailored setup prompt &amp; paste it into your AI chat</strong>
+                <ol class="setup-steps">
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div class="step-copy">
+                        <strong data-i18n="aiCheck1Title">Copy the tailored setup prompt &amp; paste it into your AI chat</strong>
                         <span data-i18n="aiCheck1Desc">Clones the repo, installs dependencies, and runs the offline pytest suite.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                   </li>
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="ai-2">
-                      <span class="check-copy">
-                        <strong data-i18n="aiCheck2Title">2. Sign in to eBwise &amp; CLiC inside the dedicated browser window</strong>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div class="step-copy">
+                        <strong data-i18n="aiCheck2Title">Sign in to eBwise &amp; CLiC inside the dedicated browser window</strong>
                         <span data-i18n="aiCheck2Desc">Complete MMU MFA in the dedicated Chrome/Edge window, then minimize it.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                   </li>
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="ai-3">
-                      <span class="check-copy">
-                        <strong data-i18n="aiCheck3Title">3. Run .\mmu.cmd setup in a normal Windows PowerShell window</strong>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div class="step-copy">
+                        <strong data-i18n="aiCheck3Title">Run .\mmu.cmd setup in a normal Windows PowerShell window</strong>
                         <span data-i18n="aiCheck3Desc">Binds your numeric Moodle user ID locally, refreshes snapshots, and verifies MCP health_check.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                   </li>
                 </ol>
 
@@ -436,34 +432,34 @@
             <!-- Panel 2: Double-Click Installer -->
             <div role="tabpanel" id="panel-installer" aria-labelledby="tab-installer" data-panel="installer" hidden="until-found">
               <div class="tabpanel-inner">
-                <ol class="guided-checklist" data-checklist="installer">
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="inst-1">
-                      <span class="check-copy">
-                        <strong data-i18n="pathAStep1Title">1. Download &amp; extract the ZIP</strong>
+                <ol class="setup-steps">
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathAStep1Title">Download &amp; extract the ZIP</strong>
                         <span data-i18n="pathAStep1">Extract the release ZIP to a normal folder (for example D:\MMU-Academic-Agent).</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                   </li>
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="inst-2">
-                      <span class="check-copy">
-                        <strong data-i18n="pathAStep2Title">2. Double-click bootstrap.cmd</strong>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathAStep2Title">Double-click bootstrap.cmd</strong>
                         <span data-i18n="pathAStep2">Checks Python 3.11+, Node.js 18+, and Git, then creates the local virtual environment.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\bootstrap.cmd"><code>.\bootstrap.cmd</code></button>
                   </li>
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="inst-3">
-                      <span class="check-copy">
-                        <strong data-i18n="pathAStep3Title">3. Sign in &amp; verify with doctor</strong>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathAStep3Title">Sign in &amp; verify with doctor</strong>
                         <span data-i18n="pathAStep3">Sign in to eBwise and CLiC in the dedicated window (keep minimized), then run .\mmu.cmd doctor.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd doctor"><code>.\mmu.cmd doctor</code></button>
                   </li>
                 </ol>
@@ -478,35 +474,35 @@
             <!-- Panel 3: Calendar Only -->
             <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar" data-panel="calendar" hidden="until-found">
               <div class="tabpanel-inner">
-                <ol class="guided-checklist" data-checklist="calendar">
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="cal-1">
-                      <span class="check-copy">
-                        <strong data-i18n="pathCStep1Title">1. Complete base setup &amp; refresh</strong>
+                <ol class="setup-steps">
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathCStep1Title">Complete base setup &amp; refresh</strong>
                         <span data-i18n="pathCStep1">Run .\bootstrap.cmd and sign in to eBwise in the dedicated browser window.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd refresh"><code>.\mmu.cmd refresh</code></button>
                   </li>
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="cal-2">
-                      <span class="check-copy">
-                        <strong data-i18n="pathCStep2Title">2. Export .ics or preview Google Calendar diff</strong>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathCStep2Title">Export .ics or preview Google Calendar diff</strong>
                         <span data-i18n="pathCStep2">Import the generated .ics into Apple/Outlook/Google Calendar, or preview direct Google sync before writing.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd export-ics"><code>.\mmu.cmd export-ics</code></button>
                   </li>
-                  <li class="check-item">
-                    <label>
-                      <input type="checkbox" data-check-id="cal-3">
-                      <span class="check-copy">
-                        <strong data-i18n="pathCStep3Title">3. Enable twice-daily 09:00 &amp; 21:00 auto-sync</strong>
+                  <li class="step-row">
+                    <div class="step-main">
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div class="step-copy">
+                        <strong data-i18n="pathCStep3Title">Enable twice-daily 09:00 &amp; 21:00 auto-sync</strong>
                         <span data-i18n="pathCStep3">Installs a local Windows Scheduled Task with clickable recovery notifications.</span>
-                      </span>
-                    </label>
+                      </div>
+                    </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd schedule -RunNow"><code>.\mmu.cmd schedule -RunNow</code></button>
                   </li>
                 </ol>
@@ -581,6 +577,6 @@
     </div>
   </footer>
 
-  <script type="module" src="site.js?v=20261214f"></script></script>
+  <script type="module" src="site.js?v=20261214g"></script></script>
 </body>
 </html>
