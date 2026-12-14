@@ -9,9 +9,9 @@ cd D:\path\to\MMU-Academic-Agent
 
 You can also double-click `bootstrap.cmd`. The installer checks Python 3.11+, Node 18+ with npm and Git. It asks before using winget for missing tools, then creates the virtual environment, installs packages, runs diagnostics and starts setup. `.\bootstrap.cmd -CheckOnly` previews these steps. Use `.\bootstrap.cmd -SkipSetup` to install dependencies without signing in.
 
-1. In the new dedicated window, sign in to eBwise and CLIC yourself. Approve MFA on your phone. Keep one tab per site.
-2. When asked for the numeric Moodle user ID, open a course, choose **Participants** and open your own profile. Use the digits after `id=` in the profile URL. Your MMU student number is a different identifier.
-3. Finish the prompts, then run `.\mmu.cmd doctor`. Resolve failed checks before relying on the cache. A missing optional Google connection is fine.
+1. In `.\mmu.cmd setup`, choose which modules to enable (`eBwise` is required; CLiC attendance/timetable/exam, Outlook, Teams, and Daily Background Sync are optional; Google Calendar is configured separately). The dedicated browser automatically opens only the login tabs for your selected services. Sign in yourself and approve MFA on your phone. Keep one tab per site.
+2. When asked for the numeric Moodle user ID, open a course, choose **Participants**, and open your own profile. Use the digits after `id=` in `.../user/view.php?id=123456&course=789` (ignore `course=789`). Your MMU student number is a different identifier.
+3. Watch the live progress board until setup finishes, then run `.\mmu.cmd doctor`. Resolve failed checks before relying on the cache. To change enabled modules or delete/keep a module's local cache later without reinstalling, run `.\mmu.cmd configure`.
 
 ## Manual installation
 

@@ -182,7 +182,10 @@ def shared_space_binding():
         raise MoodleError("space_not_configured", "Shared-session task space is not bound locally.") from None
 
 
+USER_PREFERENCES_VERSION = 2
+
 DEFAULT_USER_PREFERENCES = {
+    "version": USER_PREFERENCES_VERSION,
     "clic": {
         "attendance": True,
         "class_schedule": True,
@@ -191,18 +194,31 @@ DEFAULT_USER_PREFERENCES = {
     "outlook": True,
     "teams": True,
     "schedule": True,
-    "calendar_sync": True,
+    "calendar_sync": False,
+    "calendar": {
+        "enabled": False,
+        "connected": False,
+        "manual_write_confirmed": False,
+        "auto_write_authorized": False,
+        "legacy_paused": False,
+    },
 }
 
 
 def load_user_preferences():
-    """Return user module preferences merged over all-enabled defaults."""
+    """Return versioned user module preferences merged over defaults.
+
+    Legacy v1 files (no version or version < 2) preserve read-only module selections
+    but pause automatic Google Calendar writes until explicitly re-confirmed.
+    """
     prefs = {
+        "version": USER_PREFERENCES_VERSION,
         "clic": dict(DEFAULT_USER_PREFERENCES["clic"]),
         "outlook": DEFAULT_USER_PREFERENCES["outlook"],
         "teams": DEFAULT_USER_PREFERENCES["teams"],
         "schedule": DEFAULT_USER_PREFERENCES["schedule"],
-        "calendar_sync": DEFAULT_USER_PREFERENCES["calendar_sync"],
+        "calendar_sync": False,
+        "calendar": dict(DEFAULT_USER_PREFERENCES["calendar"]),
     }
     path = runtime_dir(create=False) / "user-preferences.json"
     try:
@@ -216,7 +232,82 @@ def load_user_preferences():
         for key in ("attendance", "class_schedule", "examinations"):
             if key in clic_raw:
                 prefs["clic"][key] = bool(clic_raw[key])
-    for key in ("outlook", "teams", "schedule", "calendar_sync"):
+    for key in ("outlook", "teams", "schedule"):
         if key in raw:
             prefs[key] = bool(raw[key])
+
+    version = raw.get("version")
+    is_v2 = isinstance(version, int) and version >= 2
+    cal_raw = raw.get("calendar")
+    if is_v2 and isinstance(cal_raw, dict):
+        for key in ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused"):
+            if key in cal_raw:
+                prefs["calendar"][key] = bool(cal_raw[key])
+        prefs["calendar_sync"] = bool(prefs["calendar"]["auto_write_authorized"])
+    else:
+        # Legacy v1 upgrade: preserve read-only choices, never treat legacy calendar_sync=true as explicit auto-write authorization.
+        legacy_cal = bool(raw.get("calendar_sync", False))
+        prefs["calendar"]["enabled"] = legacy_cal
+        prefs["calendar"]["connected"] = False
+        prefs["calendar"]["manual_write_confirmed"] = False
+        prefs["calendar"]["auto_write_authorized"] = False
+        prefs["calendar"]["legacy_paused"] = legacy_cal
+        prefs["calendar_sync"] = False
     return prefs
+
+
+def save_user_preferences(prefs):
+    """Atomically save normalized v2 user-preferences.json."""
+    from tempfile import NamedTemporaryFile
+
+    current = load_user_preferences()
+    merged = {
+        "version": USER_PREFERENCES_VERSION,
+        "clic": {
+            key: bool((prefs.get("clic") or {}).get(key, current["clic"][key]))
+            for key in ("attendance", "class_schedule", "examinations")
+        },
+        "outlook": bool(prefs.get("outlook", current["outlook"])),
+        "teams": bool(prefs.get("teams", current["teams"])),
+        "schedule": bool(prefs.get("schedule", current["schedule"])),
+        "calendar": {
+            key: bool((prefs.get("calendar") or {}).get(key, current["calendar"][key]))
+            for key in ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused")
+        },
+    }
+    merged["calendar_sync"] = bool(merged["calendar"]["auto_write_authorized"])
+    path = runtime_dir(create=True) / "user-preferences.json"
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(merged, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.close()
+            atomic_replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return merged
+
+
+def is_module_enabled(module_key, prefs=None):
+    """Consistent module enablement check across setup, configure, sync, doctor, MCP, and exports."""
+    p = load_user_preferences() if prefs is None else prefs
+    if module_key == "ebwise":
+        return True
+    if module_key in {"attendance", "clic.attendance"}:
+        return bool((p.get("clic") or {}).get("attendance", True))
+    if module_key in {"class_schedule", "clic.class_schedule"}:
+        return bool((p.get("clic") or {}).get("class_schedule", True))
+    if module_key in {"examinations", "exam_timetable", "clic.examinations"}:
+        return bool((p.get("clic") or {}).get("examinations", True))
+    if module_key == "clic":
+        return any(bool(v) for v in (p.get("clic") or {}).values())
+    if module_key in {"outlook", "teams", "schedule"}:
+        return bool(p.get(module_key, True))
+    if module_key == "calendar":
+        return bool((p.get("calendar") or {}).get("enabled", False))
+    if module_key == "calendar_auto_write":
+        return bool((p.get("calendar") or {}).get("auto_write_authorized", False))
+    return False

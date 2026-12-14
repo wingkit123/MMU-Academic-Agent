@@ -116,18 +116,41 @@ def check_browser(cdp_url):
                                 "Run: mmu.cmd start-browser   (then sign in to eBwise and CLIC in that window)")]
     checks.append(_check("dedicated_window", OK, f"Dedicated window is running at {cdp_url}"))
     counts = count_site_tabs(targets)
-    for name in ("ebwise", "clic"):
-        n = counts[name]
-        if n == 1:
-            checks.append(_check(f"{name}_tab", OK, f"1 {name} tab open"))
-        elif n == 0:
-            checks.append(_check(f"{name}_tab", WARN, f"No {name} tab open",
-                                 f"Open {SITES[name]} in the dedicated window and sign in."))
-        else:
-            checks.append(_check(f"{name}_tab", WARN, f"{n} {name} tabs open",
-                                 f"Close extra {name} tabs so exactly one is open (otherwise: ambiguous_page)."))
-    checks.append(_check("outlook_tab", INFO, f"{counts['outlook']} Outlook tab(s) open (only needed for outlook-sync)"))
-    checks.append(_check("teams_tab", INFO, f"{counts['teams']} Teams tab(s) open (only needed for teams-sync)"))
+    try:
+        from .ego_runtime import load_user_preferences
+        prefs = load_user_preferences()
+    except Exception:
+        prefs = {"clic": {"attendance": True, "class_schedule": True, "examinations": True}, "outlook": True, "teams": True}
+    clic_enabled = any(bool(v) for v in (prefs.get("clic") or {}).values())
+    outlook_enabled = bool(prefs.get("outlook", True))
+    teams_enabled = bool(prefs.get("teams", True))
+
+    n_ebwise = counts["ebwise"]
+    if n_ebwise == 1:
+        checks.append(_check("ebwise_tab", OK, "1 ebwise tab open"))
+    elif n_ebwise == 0:
+        checks.append(_check("ebwise_tab", WARN, "No ebwise tab open",
+                             f"Open {SITES['ebwise']} in the dedicated window and sign in."))
+    else:
+        checks.append(_check("ebwise_tab", WARN, f"{n_ebwise} ebwise tabs open",
+                             "Close extra ebwise tabs so exactly one is open (otherwise: ambiguous_page)."))
+
+    n_clic = counts["clic"]
+    if not clic_enabled:
+        checks.append(_check("clic_tab", INFO, "CLiC is disabled in preferences (tab not required)"))
+    elif n_clic == 1:
+        checks.append(_check("clic_tab", OK, "1 clic tab open"))
+    elif n_clic == 0:
+        checks.append(_check("clic_tab", WARN, "No clic tab open",
+                             f"Open {SITES['clic']} in the dedicated window and sign in."))
+    else:
+        checks.append(_check("clic_tab", WARN, f"{n_clic} clic tabs open",
+                             "Close extra clic tabs so exactly one is open (otherwise: ambiguous_page)."))
+
+    checks.append(_check("outlook_tab", INFO,
+                         f"{counts['outlook']} Outlook tab(s) open ({'enabled' if outlook_enabled else 'disabled in preferences'})"))
+    checks.append(_check("teams_tab", INFO,
+                         f"{counts['teams']} Teams tab(s) open ({'enabled' if teams_enabled else 'disabled in preferences'})"))
     return checks
 
 
@@ -192,24 +215,64 @@ def check_account():
                   "Run: mmu.cmd verify-account   to confirm the browser is signed in to that same account.")
 
 
-def check_snapshot():
-    from .sync_status import status
+def _scoped_local_snapshot_env():
+    """Temporarily enable local snapshot read-only access for doctor diagnostics only."""
+    keys = ("MMU_BACKEND", "MMU_ALLOW_REAL_DATA")
+    previous = {k: os.environ.get(k) for k in keys}
+    os.environ["MMU_BACKEND"] = "snapshot"
+    os.environ["MMU_ALLOW_REAL_DATA"] = "yes"
     try:
-        result = status()
-    except Exception:
-        return _check("snapshot", WARN, "No readable local snapshot yet", "Bind the account first, then run: mmu.cmd refresh")
-    snapshot = result.get("snapshot", {}) if isinstance(result, dict) else {}
-    state = snapshot.get("state")
-    if state == "absent":
+        yield
+    finally:
+        for k, val in previous.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+
+
+def evaluate_snapshot_health(snapshot):
+    """Unified snapshot health classifier shared by doctor, setup, and diagnostics."""
+    if not isinstance(snapshot, dict) or not snapshot:
         return _check("snapshot", WARN, "No local snapshot yet", "Run: mmu.cmd refresh, then deep-sync and clic-sync")
+    state = snapshot.get("state")
+    error_code = snapshot.get("error")
+    if state == "absent" or error_code == "snapshot_unavailable":
+        return _check("snapshot", WARN, "No local snapshot yet", "Run: mmu.cmd refresh, then deep-sync and clic-sync")
+    if error_code == "account_not_pinned":
+        return _check("snapshot", WARN, "No eBwise account is bound yet (account_not_pinned)", "Run: mmu.cmd enroll, then mmu.cmd refresh")
+    if error_code == "snapshot_invalid":
+        return _check("snapshot", FAIL, "Local snapshot is corrupted or could not be verified (snapshot_invalid)",
+                      "Run: mmu.cmd refresh to rebuild the local snapshot.")
+    if error_code == "account_mismatch":
+        return _check("snapshot", FAIL, "Local snapshot does not match the bound eBwise account (account_mismatch)",
+                      "Run: mmu.cmd verify-account, then mmu.cmd refresh.")
+    if state == "unavailable" or error_code:
+        code_text = f" ({error_code})" if error_code else ""
+        return _check("snapshot", FAIL, f"Local snapshot unavailable{code_text}", "Run: mmu.cmd refresh")
     if snapshot.get("paused"):
         return _check("snapshot", WARN, "Snapshot is paused", "Run: mmu.cmd resume")
+    if not snapshot.get("last_successful_sync"):
+        return _check("snapshot", WARN, "No successful local snapshot sync yet", "Run: mmu.cmd refresh")
     freshness = snapshot.get("freshness")
     detail = f"Snapshot {state or 'present'}" + (f", freshness {freshness}" if freshness else "")
     if snapshot.get("last_error"):
         detail += f", last error {snapshot['last_error']}"
-    good = freshness in {"fresh_snapshot", None} and not snapshot.get("last_error")
+    good = freshness == "fresh_snapshot" and not snapshot.get("last_error")
     return _check("snapshot", OK if good else WARN, detail, None if good else "Run: mmu.cmd refresh")
+
+
+def check_snapshot():
+    from contextlib import contextmanager
+    from .sync_status import status
+    scoped = contextmanager(_scoped_local_snapshot_env)
+    try:
+        with scoped():
+            result = status()
+    except Exception:
+        return _check("snapshot", WARN, "No readable local snapshot yet", "Bind the account first, then run: mmu.cmd refresh")
+    snapshot = result.get("snapshot", {}) if isinstance(result, dict) else {}
+    return evaluate_snapshot_health(snapshot)
 
 
 def check_gcalendar():
@@ -240,7 +303,30 @@ def check_schedule():
 
 
 def run(cdp_url="http://127.0.0.1:9224"):
-    checks = [check_python(), check_node(), *check_browser(cdp_url), check_app_data(), check_dpapi(), check_account(), check_snapshot(), check_gcalendar(), check_schedule()]
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Run independent diagnostic probes concurrently to cut wall-clock latency while preserving order.
+    tasks = [
+        check_python,
+        check_node,
+        lambda: check_browser(cdp_url),
+        check_app_data,
+        check_dpapi,
+        check_account,
+        check_snapshot,
+        check_gcalendar,
+        check_schedule,
+    ]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [pool.submit(fn) for fn in tasks]
+        results = [f.result() for f in futures]
+    checks = []
+    for item in results:
+        if isinstance(item, list):
+            checks.extend(item)
+        else:
+            checks.append(item)
+
     sched = next((c for c in checks if c["name"] == "schedule"), None)
     win = next((c for c in checks if c["name"] == "dedicated_window"), None)
     if sched and "installed" in sched.get("detail", "") and win and win["status"] == WARN:
@@ -256,9 +342,21 @@ def run(cdp_url="http://127.0.0.1:9224"):
     }
 
 
-def render_text(report):
-    marks = {OK: "[ OK ]", WARN: "[TODO]", FAIL: "[FAIL]", INFO: "[info]"}
-    lines = [f"MMU Academic Agent doctor: {report['status']}"]
+def render_text(report, *, color=None):
+    use_color = (sys.stdout.isatty() and not os.getenv("NO_COLOR")) if color is None else bool(color)
+    if use_color:
+        marks = {
+            OK: "\033[32m[ OK ]\033[0m",
+            WARN: "\033[33m[TODO]\033[0m",
+            FAIL: "\033[31m[FAIL]\033[0m",
+            INFO: "\033[36m[info]\033[0m",
+        }
+        status_color = {"ready": "\033[32m", "action_needed": "\033[33m", "blocked": "\033[31m"}.get(report["status"], "")
+        reset = "\033[0m"
+        lines = [f"\033[1mMMU Academic Agent doctor:\033[0m {status_color}{report['status']}{reset}"]
+    else:
+        marks = {OK: "[ OK ]", WARN: "[TODO]", FAIL: "[FAIL]", INFO: "[info]"}
+        lines = [f"MMU Academic Agent doctor: {report['status']}"]
     for c in report["checks"]:
         lines.append(f"{marks[c['status']]} {c['name']}: {c['detail']}")
         if c.get("hint") and c["status"] in {WARN, FAIL}:

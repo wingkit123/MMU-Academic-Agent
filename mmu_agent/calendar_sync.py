@@ -1033,13 +1033,26 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             actions = classify_plan(plan, existing, state)
         except MoodleError as exc:
             preview["remote_comparison"] = {"status": "unavailable", "error": exc.code}
+            preview["preview_hash"] = _preview_hash(calendar_id, plan)
             return preview
         by_key = {ev["sync_key"]: action for action, ev in actions}
         for event in preview["events"]:
             event["action"] = by_key[event["sync_key"]]
         preview["remote_comparison"] = {"status": "ok", **{
             f"would_{name}": sum(1 for action, _ in actions if action == name) for name in ("create", "update", "skip")}}
+        preview["preview_hash"] = _preview_hash(calendar_id, plan, by_key)
         return preview
+
+    if os.getenv("MMU_SCHEDULED_RUN") == "1":
+        from .ego_runtime import is_module_enabled
+        if not is_module_enabled("calendar_auto_write"):
+            raise CalendarWriteBlocked({
+                "status": "blocked",
+                "error": "calendar_write_blocked",
+                "reason": "calendar_auto_write_not_authorized",
+                "writes_performed": 0,
+                "hint": "Background calendar writes are not authorized yet. Preview and confirm once: .\\mmu.cmd calendar-sync -Preview",
+            })
 
     if ambiguous:
         raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked", "reason": "ambiguous_correction",
@@ -1179,7 +1192,75 @@ def weekly_digest(*, days=14, now=None):
     }
 
 
+def _preview_hash(calendar_id, plan, actions_by_key=None):
+    rows = [
+        (ev["sync_key"], ev["fingerprint"], (actions_by_key or {}).get(ev["sync_key"], "planned"))
+        for ev in sorted(plan, key=lambda e: e["sync_key"])
+    ]
+    raw = json.dumps({"calendar_id": calendar_id, "rows": rows}, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _interactive_calendar_sync(calendar_id):
+    import sys
+    from .ego_runtime import load_user_preferences, save_user_preferences
+
+    prefs = load_user_preferences()
+    cal_prefs = dict(prefs.get("calendar") or {})
+    if not cal_prefs.get("auto_write_authorized", False):
+        preview = sync_to_google_calendar(calendar_id=calendar_id, dry_run=True)
+        comp = preview.get("remote_comparison") or {}
+        if comp.get("status") == "ok":
+            create_n = comp.get("would_create", 0)
+            update_n = comp.get("would_update", 0)
+            skip_n = comp.get("would_skip", 0)
+        else:
+            create_n = preview.get("planned_events", 0)
+            update_n = 0
+            skip_n = 0
+        print(
+            "\nCalendar Preview\n\n"
+            f" Create     {create_n} events\n"
+            f" Update     {update_n} events\n"
+            f" Unchanged  {skip_n} events\n",
+            file=sys.stderr,
+        )
+        try:
+            ans = input("Apply these changes to Google Calendar? [y/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            return {"status": "cancelled", "writes_performed": 0}
+        if ans not in {"y", "yes"}:
+            return {"status": "cancelled", "writes_performed": 0}
+        cal_prefs["manual_write_confirmed"] = True
+        prefs["calendar"] = cal_prefs
+        save_user_preferences(prefs)
+
+    res = sync_to_google_calendar(calendar_id=calendar_id, dry_run=False)
+    if res.get("status") == "ok" and not cal_prefs.get("auto_write_authorized", False):
+        print(
+            "\nAllow future automatic calendar updates\n"
+            "during your daily background sync? [y/N] ",
+            end="",
+            file=sys.stderr,
+            flush=True,
+        )
+        try:
+            auto_ans = input().strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            auto_ans = "n"
+        if auto_ans in {"y", "yes"}:
+            cal_prefs["enabled"] = True
+            cal_prefs["auto_write_authorized"] = True
+            cal_prefs["legacy_paused"] = False
+            prefs["calendar"] = cal_prefs
+            save_user_preferences(prefs)
+            res["auto_write_authorized"] = True
+    return res
+
+
 def main():
+    import sys
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("sync", "digest", "timetable"))
     parser.add_argument("--calendar-id", default="primary")
@@ -1194,7 +1275,10 @@ def main():
         parser.error("--accept-current applies only to timetable, without --dry-run")
     try:
         if args.action == "sync":
-            res = sync_to_google_calendar(calendar_id=args.calendar_id, dry_run=args.dry_run)
+            if not args.dry_run and os.getenv("MMU_SCHEDULED_RUN") != "1" and sys.stdin.isatty() and sys.stderr.isatty():
+                res = _interactive_calendar_sync(args.calendar_id)
+            else:
+                res = sync_to_google_calendar(calendar_id=args.calendar_id, dry_run=args.dry_run)
         elif args.action == "timetable":
             end_d = date.fromisoformat(args.term_end_date) if args.term_end_date else None
             res = sync_timetable_to_google_calendar(
@@ -1207,7 +1291,7 @@ def main():
         else:
             res = weekly_digest(days=args.days)
         emit(res)
-        if res.get("status") not in {"ok", "dry_run"}:
+        if res.get("status") not in {"ok", "dry_run", "cancelled"}:
             raise SystemExit(1)
     except CalendarSyncStopped as exc:
         emit(exc.payload)
