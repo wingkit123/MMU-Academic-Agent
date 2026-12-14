@@ -2,8 +2,12 @@ param(
   [string]$TaskName = 'MMU-eBwise-Academic-Sync',
   [switch]$Uninstall,
   [switch]$IncludeOutlook,
+  [switch]$NoOutlook,
   [switch]$IncludeTeams,
+  [switch]$NoTeams,
   [switch]$SkipCalendar,
+  [switch]$EnableCalendar,
+  [switch]$ReplaceOptions,
   # Start the registered task now, wait for it to finish, and report each step from its log.
   [switch]$RunNow,
   [ValidateRange(1,30)]
@@ -92,12 +96,39 @@ if ($RunNow) {
   if ($verdict -eq 'ok') { exit 0 } else { exit 1 }
 }
 
+if ($IncludeOutlook -and $NoOutlook) { throw 'Cannot specify both -IncludeOutlook and -NoOutlook.' }
+if ($IncludeTeams -and $NoTeams) { throw 'Cannot specify both -IncludeTeams and -NoTeams.' }
+if ($SkipCalendar -and $EnableCalendar) { throw 'Cannot specify both -SkipCalendar and -EnableCalendar.' }
+
+$effectiveOutlook = $false
+$effectiveTeams = $false
+$effectiveSkipCalendar = $false
+
 $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($existingTask -and $existingTask.Actions) {
-  $existingArgs = [string]$existingTask.Actions[0].Arguments
-  if (-not $PSBoundParameters.ContainsKey('IncludeOutlook') -and $existingArgs -match '(?:^|\s)-IncludeOutlook(?:\s|$)') { $IncludeOutlook = $true }
-  if (-not $PSBoundParameters.ContainsKey('IncludeTeams') -and $existingArgs -match '(?:^|\s)-IncludeTeams(?:\s|$)') { $IncludeTeams = $true }
-  if (-not $PSBoundParameters.ContainsKey('SkipCalendar') -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|$)') { $SkipCalendar = $true }
+$existingArgs = if ($existingTask -and $existingTask.Actions) { [string]$existingTask.Actions[0].Arguments } else { '' }
+
+if ($PSBoundParameters.ContainsKey('IncludeOutlook')) {
+  $effectiveOutlook = [bool]$IncludeOutlook
+} elseif ($NoOutlook) {
+  $effectiveOutlook = $false
+} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-IncludeOutlook(?:\s|$)') {
+  $effectiveOutlook = $true
+}
+
+if ($PSBoundParameters.ContainsKey('IncludeTeams')) {
+  $effectiveTeams = [bool]$IncludeTeams
+} elseif ($NoTeams) {
+  $effectiveTeams = $false
+} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-IncludeTeams(?:\s|$)') {
+  $effectiveTeams = $true
+}
+
+if ($PSBoundParameters.ContainsKey('SkipCalendar')) {
+  $effectiveSkipCalendar = [bool]$SkipCalendar
+} elseif ($EnableCalendar) {
+  $effectiveSkipCalendar = $false
+} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|$)') {
+  $effectiveSkipCalendar = $true
 }
 
 $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
@@ -109,6 +140,10 @@ $syncScript = Join-Path $PSScriptRoot 'scheduled-sync.ps1'
 if (-not (Test-Path -LiteralPath $syncScript -PathType Leaf)) {
   throw "Missing script: $syncScript"
 }
+
+$IncludeOutlook = $effectiveOutlook
+$IncludeTeams = $effectiveTeams
+$SkipCalendar = $effectiveSkipCalendar
 
 $taskArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$syncScript`""
 if ($IncludeOutlook) { $taskArgs += ' -IncludeOutlook' }
@@ -149,9 +184,9 @@ Write-Json @{
   status = 'registered'
   task_name = $TaskName
   schedule = 'Daily 09:00 and 21:00 local time (StartWhenAvailable)'
-  include_outlook = [bool]$IncludeOutlook
-  include_teams = [bool]$IncludeTeams
-  skip_calendar = [bool]$SkipCalendar
+  include_outlook = [bool]$effectiveOutlook
+  include_teams = [bool]$effectiveTeams
+  skip_calendar = [bool]$effectiveSkipCalendar
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
   shell = $pwshPath
   script = $syncScript

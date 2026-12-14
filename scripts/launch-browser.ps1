@@ -23,6 +23,44 @@ function Test-CdpReady {
   }
 }
 
+function Get-CdpTargets {
+  param([string]$Endpoint)
+  try {
+    $list = Invoke-RestMethod -Uri "$Endpoint/json/list" -TimeoutSec 2 -ErrorAction Stop
+    return @($list | Where-Object { $_.type -eq 'page' })
+  } catch {
+    return @()
+  }
+}
+
+function Open-CdpTab {
+  param([string]$Endpoint, [string]$Url)
+  $encoded = [Uri]::EscapeDataString($Url)
+  $targetUri = "$Endpoint/json/new?$encoded"
+  try {
+    Invoke-RestMethod -Method Put -Uri $targetUri -TimeoutSec 3 -ErrorAction Stop | Out-Null
+    return $true
+  } catch {
+    try {
+      Invoke-RestMethod -Method Get -Uri $targetUri -TimeoutSec 3 -ErrorAction Stop | Out-Null
+      return $true
+    } catch {
+      return $false
+    }
+  }
+}
+
+function Get-OriginHost {
+  param([string]$Url)
+  try {
+    $u = [Uri]$Url
+    if ($u.Scheme -in @('http','https') -and $u.Host) {
+      return ($u.Scheme.ToLowerInvariant() + '://' + $u.Host.ToLowerInvariant())
+    }
+  } catch {}
+  return ''
+}
+
 $existing = Test-CdpReady -Endpoint $cdpUrl
 if ($Status) {
   if ($existing) {
@@ -43,12 +81,53 @@ if ($Status) {
 }
 
 if ($existing) {
-  Write-Output (@{
+  $desired = @(
+    @{ name = 'ebwise'; url = 'https://ebwise.mmu.edu.my'; origins = @('https://ebwise.mmu.edu.my') }
+  )
+  if ($IncludeClic) {
+    $desired += @{ name = 'clic'; url = 'https://clic.mmu.edu.my'; origins = @('https://clic.mmu.edu.my') }
+  }
+  if ($IncludeOutlook) {
+    $desired += @{ name = 'outlook'; url = 'https://outlook.office.com/mail/'; origins = @('https://outlook.office.com', 'https://outlook.cloud.microsoft') }
+  }
+  if ($IncludeTeams) {
+    $desired += @{ name = 'teams'; url = 'https://teams.cloud.microsoft/'; origins = @('https://teams.cloud.microsoft', 'https://teams.microsoft.com') }
+  }
+
+  $targets = Get-CdpTargets -Endpoint $cdpUrl
+  $openOrigins = @($targets | ForEach-Object { Get-OriginHost -Url ([string]$_.url) })
+  $ebwiseCount = @($openOrigins | Where-Object { $_ -eq 'https://ebwise.mmu.edu.my' }).Count
+  $openedTabs = @()
+  $reusedTabs = @()
+
+  foreach ($svc in $desired) {
+    $matched = $false
+    foreach ($o in $svc.origins) {
+      if ($openOrigins -contains $o) { $matched = $true; break }
+    }
+    if ($matched) {
+      $reusedTabs += $svc.name
+    } else {
+      if (Open-CdpTab -Endpoint $cdpUrl -Url $svc.url) {
+        $openedTabs += $svc.name
+        if ($svc.name -eq 'ebwise') { $ebwiseCount += 1 }
+      }
+    }
+  }
+
+  $payload = [ordered]@{
     status = 'already_running'
     cdp_url = $cdpUrl
     browser = $existing.Browser
     profile_dir = $ProfileDir
-  } | ConvertTo-Json -Compress)
+    reused_tabs = $reusedTabs
+    opened_tabs = $openedTabs
+    ebwise_tab_count = $ebwiseCount
+  }
+  if ($ebwiseCount -gt 1) {
+    $payload['warning'] = "Multiple eBwise tabs ($ebwiseCount) are open in the dedicated window. Close extra eBwise tabs so exactly one stays open."
+  }
+  Write-Output ($payload | ConvertTo-Json -Compress)
   exit 0
 }
 

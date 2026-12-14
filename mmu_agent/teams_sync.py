@@ -11,6 +11,7 @@ from pathlib import Path
 from .account_identity import load_pin
 from .browser_runtime import node_executable, resolve_browser_backend, resolve_cdp_url, validate_cdp_url
 from .client import MoodleError
+from .ego_runtime import is_module_enabled
 from .local_fs import emit, failure
 from .snapshot_backend import _require_local_opt_in
 from .teams_parser import (
@@ -100,6 +101,8 @@ def sync_teams(*, max_items=30, space_id=None, space_name=None, browser_backend=
     if type(max_items) is not int or not 1 <= max_items <= 100:
         raise MoodleError("invalid_arguments", "max_items must be between 1 and 100.")
     _require_local_opt_in()
+    if not is_module_enabled("teams"):
+        raise MoodleError("module_disabled", "Microsoft Teams is disabled in preferences. Re-enable it first with: .\\mmu.cmd configure")
     pin = load_pin()
     now_epoch = int(time.time()) if now is None else int(now)
     selected_backend = browser_backend or resolve_browser_backend(default_when_unset="cdp")
