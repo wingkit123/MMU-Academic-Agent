@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="../assets/logo.png" alt="MMU Academic Agent logo" width="64" height="64">
+</p>
+
 # MMU Academic Agent
 
 Get deadlines, check attendance and compare sections on your Windows PC. Sign in to eBwise and CLIC in a separate browser profile. The agent reads your academic information and saves encrypted snapshots for offline use. It never enrolls you, submits work, handles fees or asks for your university password. Google Calendar updates are optional.
