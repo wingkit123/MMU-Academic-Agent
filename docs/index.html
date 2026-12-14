@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=20261214e">
+  <link rel="stylesheet" href="site.css?v=20261214f">
 </head>
 <body>
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -30,20 +30,23 @@
         <span class="brand-name">MMU Academic Agent</span>
       </a>
       <div class="header-controls">
-        <nav class="primary-nav" aria-label="Primary">
+        <nav id="primary-nav" class="primary-nav" aria-label="Primary">
           <ul>
-            <li><a href="#film" data-i18n="navFilm">Film</a></li>
-            <li><a href="#inspector" data-i18n="navFeatures">Product</a></li>
-            <li><a href="#mcp" data-i18n="navMcp">MCP</a></li>
-            <li><a href="#safety" data-i18n="navSafety">Security</a></li>
-            <li><a href="#start" data-i18n="navStart">Setup</a></li>
-            <li><a href="#faq" data-i18n="navFaq">FAQ</a></li>
+            <li><a href="#film"><span class="nav-idx" aria-hidden="true">00</span><span data-i18n="navFilm">Film</span></a></li>
+            <li><a href="#inspector"><span class="nav-idx" aria-hidden="true">01</span><span data-i18n="navFeatures">Product</span></a></li>
+            <li><a href="#mcp"><span class="nav-idx" aria-hidden="true">02</span><span data-i18n="navMcp">MCP</span></a></li>
+            <li><a href="#safety"><span class="nav-idx" aria-hidden="true">03</span><span data-i18n="navSafety">Security</span></a></li>
+            <li><a href="#start"><span class="nav-idx" aria-hidden="true">04</span><span data-i18n="navStart">Setup</span></a></li>
+            <li><a href="#faq"><span class="nav-idx" aria-hidden="true">05</span><span data-i18n="navFaq">FAQ</span></a></li>
           </ul>
         </nav>
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="true">EN</button>
           <button type="button" class="lang-btn" data-lang-btn="zh" aria-pressed="false">中文</button>
         </div>
+        <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span></span>
+        </button>
       </div>
     </div>
   </header>
@@ -578,6 +581,6 @@
     </div>
   </footer>
 
-  <script type="module" src="site.js?v=20261214e"></script></script>
+  <script type="module" src="site.js?v=20261214f"></script></script>
 </body>
 </html>
