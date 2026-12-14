@@ -104,7 +104,9 @@ def connect(path=None, *, interactive=False):
             "MMU Academic Agent needs permission to\n"
             "view and edit calendar events (scope: calendar.events).\n\n"
             "Your authorization is stored locally on this PC.\n"
-            "Connecting will not create any events.\n",
+            "Connecting will not create any events.\n\n"
+            "Tip: If Google shows \"Google hasn't verified this app\",\n"
+            "click Advanced -> Go to MMU Academic Agent to continue.\n",
             file=sys.stderr,
         )
         try:
@@ -134,7 +136,8 @@ def connect(path=None, *, interactive=False):
                     if err_val == "access_denied":
                         raise MoodleError(
                             "gcalendar_auth_denied",
-                            "Google sign-in was denied or your account is not on the testing allowlist yet.",
+                            r"Google sign-in was denied (or the unverified app user cap / testing allowlist was reached). "
+                            r"Run .\mmu.cmd calendar-auth to retry, or use .\mmu.cmd export-ics.",
                         )
                     raise auth_error()
                 if len(query.get("code", [])) != 1:
@@ -171,11 +174,19 @@ def connect(path=None, *, interactive=False):
                       prompt="consent", access_type="offline", state=state,
                       code_challenge_method="S256", code_challenge=challenge)
         auth_url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params)
-        if not webbrowser.open(auth_url):
+        opened = webbrowser.open(auth_url)
+        if not opened:
             # Browser could not auto-open: show the copyable URL for this exact loopback session and keep waiting.
             print(
                 "\nCould not open your default browser automatically.\n"
                 "Copy and open this sign-in link in your browser (this window is waiting for completion):\n"
+                f"  {auth_url}\n",
+                file=sys.stderr,
+            )
+        elif interactive:
+            print(
+                "\nOpened Google sign-in in your default browser (waiting for completion).\n"
+                "Need a different Chrome profile? Copy and open this link there instead:\n"
                 f"  {auth_url}\n",
                 file=sys.stderr,
             )
