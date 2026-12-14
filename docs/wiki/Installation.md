@@ -1,6 +1,6 @@
 # Installation
 
-Use a Windows account you control, with Chrome or Edge available. Download the [project ZIP](https://github.com/wingkit123/MMU-Academic-Agent/archive/refs/heads/main.zip) and extract it first. Open a normal PowerShell window in the extracted folder.
+Use a Windows account you control, with Chrome or Edge available. Download the latest Windows release ZIP from [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) (recommended — includes ready-to-use Google Calendar sign-in) or the [source ZIP](https://github.com/wingkit123/MMU-Academic-Agent/archive/refs/heads/main.zip), and extract it first. Open a normal PowerShell window in the extracted folder.
 
 ```powershell
 cd D:\path\to\MMU-Academic-Agent

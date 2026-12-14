@@ -24,6 +24,7 @@ client_secret*.json
 
 # Private exports, media inputs and generated preview files
 dist/preview/
+dist/release/
 *.raw.mp4
 *.ics
 *.wav

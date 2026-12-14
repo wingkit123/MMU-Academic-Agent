@@ -12,14 +12,21 @@ Run every command below from a **normal PowerShell window** in the repo folder (
 
 ## 1. Connect Google Calendar
 
-Enable the Calendar API in your Google Cloud project and download a **Desktop app** OAuth client from [Google Auth Platform](https://console.cloud.google.com/auth/clients). For small-group sharing (up to 100 users) without maintaining a test-user allowlist or 7-day token expiry, set Audience to **External** and click **Publish App** (leave unverified — users click *Advanced → Go to MMU Academic Agent* once on first sign-in). Keep the JSON file outside this repository.
+- **Recommended (Release ZIP):** Download the latest Windows release ZIP from [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) — it already bundles the desktop OAuth client (`gcal-client-secrets.json` inside the extracted folder, never committed to source control). Just run:
+
+```powershell
+.\mmu.cmd calendar-auth
+.\mmu.cmd calendar-auth -Status
+```
+
+- **From source checkout / custom Google Cloud project:** Enable the Calendar API in your Google Cloud project and download a **Desktop app** OAuth client from [Google Auth Platform](https://console.cloud.google.com/auth/clients). For small-group sharing (up to 100 users) without maintaining a test-user allowlist or 7-day token expiry, set Audience to **External** and click **Publish App** (leave unverified — users click *Advanced → Go to MMU Academic Agent* once on first sign-in). Keep the JSON file outside this repository.
 
 ```powershell
 .\mmu.cmd calendar-auth -ClientSecretsPath "D:\private\desktop.json"
 .\mmu.cmd calendar-auth -Status
 ```
 
-Alternatively place the file at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\gcal-client-secrets.json` and run `.\mmu.cmd calendar-auth`. Explicit path takes priority over `MMU_GCAL_CLIENT_ID` with optional `MMU_GCAL_CLIENT_SECRET`, then the local file. No client ships in this repository. [Google desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app) uses a temporary loopback callback and PKCE (if your browser cannot open automatically, the CLI prints a copyable sign-in URL while continuing to listen locally). Approve only Calendar events access. Connecting stores the DPAPI token locally and **never writes events automatically** (`writes_performed: 0`). Status checks local expiry, not server revocation. Reconnect on `gcalendar_auth_required`, `gcalendar_auth_denied`, or `gcalendar_auth_timeout`. Use `.\mmu.cmd calendar-auth -Logout` to forget the local token, revoke local auto-write authorization, and remove access separately in your Google account.
+Alternatively place the file at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\gcal-client-secrets.json` and run `.\mmu.cmd calendar-auth`. Discovery priority is: explicit `-ClientSecretsPath` > `MMU_GCAL_CLIENT_ID` (with optional `MMU_GCAL_CLIENT_SECRET`) > `%LOCALAPPDATA%\...\gcal-client-secrets.json` > bundled release `gcal-client-secrets.json`. No client ships in this Git repository. [Google desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app) uses a temporary loopback callback and PKCE (if your browser cannot open automatically, the CLI prints a copyable sign-in URL while continuing to listen locally). Approve only Calendar events access. Connecting stores the DPAPI token locally and **never writes events automatically** (`writes_performed: 0`). Status checks local expiry, not server revocation. Reconnect on `gcalendar_auth_required`, `gcalendar_auth_denied`, or `gcalendar_auth_timeout`. Use `.\mmu.cmd calendar-auth -Logout` to forget the local token, revoke local auto-write authorization, and remove access separately in your Google account.
 
 ### Optional CLI fallback
 
