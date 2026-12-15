@@ -11,7 +11,7 @@
   ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a?style=flat-square)
   ![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)
 
-  **[Student Overview & Guided Setup (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · **[Watch 2:46 Story Film](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · **[Quick Start](#quick-start-on-windows)** · **[Student Wiki](docs/wiki/Home.md)** · **[Security](SECURITY.md)**
+  **[Student Overview & Guided Setup (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · **[Watch 2:46 Story Film](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · **[Quick Start](#quick-start-on-windows)** · **[Changelog](CHANGELOG.md)** · **[Student Wiki](docs/wiki/Home.md)** · **[Security](SECURITY.md)**
 </div>
 
 ---
@@ -20,7 +20,7 @@
 
 **Extract the ZIP and double-click `bootstrap.cmd`.** Keep Chrome or Edge installed. The ZIP includes Python, Node.js, the browser driver and a Google Calendar desktop client. You can use it without Git, an AI subscription or a personal Google Cloud project.
 
-[Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
+[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
 
 | Setting | What happens |
 | --- | --- |

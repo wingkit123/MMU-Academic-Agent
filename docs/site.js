@@ -134,6 +134,20 @@ const TRANSLATIONS = {
     footerRelease: "Releases",
     footerSecurity: "Security",
     langSwitched: "Language switched to English.",
+    navChangelog: "Changelog",
+    releaseStripText: "Faster batched sync, optional 15-minute checks, self-contained Windows ZIP (no Python/Node install), and Calendar consent gates.",
+    releaseStripLink: "Full changelog →",
+    clPageTitle: "Changelog — MMU Academic Agent",
+    clNavHome: "Home",
+    clTitleHtml: "Release <em class=\"ink-blue\">Changelog.</em>",
+    clLead: "Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.",
+    clSourceMd: "View CHANGELOG.md ↗",
+    clLatest: "LATEST",
+    clViewRelease: "GitHub Release",
+    clViewCommits: "Commit History",
+    clSecAdded: "Added",
+    clSecImproved: "Improved",
+    clSecFixed: "Fixed",
   },
   zh: {
     pageTitle: "MMU Academic Agent — 本地只读 MMU 学业助手",
@@ -270,6 +284,20 @@ const TRANSLATIONS = {
     footerRelease: "Releases",
     footerSecurity: "安全说明",
     langSwitched: "页面语言已切换为简体中文。",
+    navChangelog: "更新日志",
+    releaseStripText: "批量加速同步、可选 15 分钟轻量检查、免装 Python/Node 的 Windows 便携包与日历写入授权保护。",
+    releaseStripLink: "查看完整更新日志 →",
+    clPageTitle: "更新日志 — MMU Academic Agent",
+    clNavHome: "首页",
+    clTitleHtml: "版本<em class=\"ink-blue\">更新日志</em>。",
+    clLead: "记录每个版本的功能演进、同步提速与 Windows 稳定性修复，直接由仓库 CHANGELOG.md 生成。",
+    clSourceMd: "查看 CHANGELOG.md ↗",
+    clLatest: "最新",
+    clViewRelease: "GitHub 发布页",
+    clViewCommits: "提交记录",
+    clSecAdded: "新增",
+    clSecImproved: "优化",
+    clSecFixed: "修复",
   },
 };
 
@@ -678,7 +706,9 @@ function applyLanguage(lang, { announceChange = false } = {}) {
   const dict = TRANSLATIONS[next];
 
   document.documentElement.lang = next === "zh" ? "zh-Hans" : "en";
-  document.title = dict.pageTitle;
+  document.title = document.body.classList.contains("page-changelog")
+    ? dict.clPageTitle
+    : dict.pageTitle;
 
   for (const el of document.querySelectorAll("[data-i18n]")) {
     const key = el.getAttribute("data-i18n");
@@ -730,4 +760,6 @@ function detectInitialLang() {
 }
 
 applyLanguage(detectInitialLang());
-selectTab("installer");
+if (document.querySelector(".setup-tablist [role='tab']")) {
+  selectTab("installer");
+}

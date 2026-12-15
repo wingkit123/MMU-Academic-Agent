@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Changelog — MMU Academic Agent</title>
+  <meta name="description" content="Release history and student-facing improvements for MMU Academic Agent.">
+  <meta name="theme-color" content="#0d1526">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css?v=0301">
+</head>
+<body class="page-changelog">
+  <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
+  <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand">
+        <img src="assets/logo.png" alt="" class="brand-logo" width="32" height="32">
+        <span class="brand-name">MMU Academic Agent</span>
+      </a>
+      <div class="header-controls">
+        <nav id="primary-nav" class="primary-nav" aria-label="Primary">
+          <ul>
+            <li><a href="index.html"><span class="nav-idx" aria-hidden="true">00</span><span data-i18n="clNavHome">Home</span></a></li>
+            <li><a href="index.html#start"><span class="nav-idx" aria-hidden="true">01</span><span data-i18n="navStart">Setup</span></a></li>
+            <li><a href="changelog.html" aria-current="page"><span class="nav-idx" aria-hidden="true">02</span><span data-i18n="navChangelog">Changelog</span></a></li>
+            <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/releases" target="_blank" rel="noopener noreferrer"><span class="nav-idx" aria-hidden="true">03</span><span data-i18n="footerRelease">Releases</span></a></li>
+          </ul>
+        </nav>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang-btn="zh" aria-pressed="false">中文</button>
+        </div>
+        <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="cl-hero">
+      <div class="container">
+        <p class="spec-line">v0.3.0 · 5 RELEASES · GENERATED FROM CHANGELOG.MD</p>
+        <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
+        <div class="cl-hero-sub">
+          <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
+          <div class="hero-actions">
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.0/MMU-Academic-Agent-v0.3.0-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cl-timeline-section" aria-label="Release timeline">
+      <div class="container">
+        <div class="cl-timeline">
+        <article id="v0.3.0" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.0" class="cl-version">v0.3.0</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary">Faster sync, optional 15-minute checks, self-contained Windows portable runtime, and explicit Google Calendar consent gates.</p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><strong>Self-contained Windows Release ZIP</strong>: Bundles portable Python 3.15.2, Node.js 26.13.1, <code>playwright-core</code>, and the Google Calendar desktop OAuth client so students no longer need to install Python, Node.js, or Git manually (<code>scripts/build_portable.py</code>).</li>
+                <li><strong>Optional 15-minute fast check (<code>#7</code>)</strong>: Lightweight HTTPS check (<code>.\mmu.cmd fast-check</code>) using the verified dedicated browser session with DPAPI-encrypted, account-bound state; triggers a full refresh only when new or changed announcements/deadlines appear between 09:00 and 21:00 runs.</li>
+                <li><strong>Opt-in Google Calendar auto-write (<code>#8</code>)</strong>: Separate consent gate in <code>setup.ps1</code> and <code>.\mmu.cmd configure</code> — requires reviewing the first preview and confirming a manual write before future automatic writes can be enabled; any <code>review_required</code> flag blocks automatic writes.</li>
+                <li><strong>Parallel portal group sync</strong>: Runs selected optional portals (CLiC, Outlook, Teams) concurrently with brief write-lock queueing (<code>scripts/portal-group.ps1</code>).</li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><strong>Sync performance</strong>: Batched eBwise course detail fetching (up to 3 concurrent requests) and 24-hour incremental reuse of unchanged announcement bodies. Live read-only eBwise check: 5-course refresh <code>9.62s</code>, cold deep sync <code>61.11s</code>, warm deep sync <code>30.08s</code> (34/34 posts reused), fast check <code>4.91s</code>.</li>
+                <li><strong>Week-N date resolution (<code>#9</code>)</strong>: Combines configured dates, announcement evidence, and CLiC term data; confirm timetable estimates anytime with <code>.\mmu.cmd set-week1 -Week1Monday YYYY-MM-DD</code>.</li>
+                <li><strong>Student docs &amp; website</strong>: Updated <code>README.md</code> and GitHub Pages (<code>EN</code> / <code>中文</code>) to highlight the portable ZIP workflow, 15-minute checks, and Calendar consent rules.</li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><strong>Browser visibility in packaged terminals (<code>#6</code>)</strong>: <code>scripts/launch-browser.ps1</code> now verifies the dedicated CDP process/targets without activating unrelated personal Chrome/Edge windows and gives clear guidance when packaged terminals suppress windows.</li>
+                <li><strong>Windows &amp; CI reliability (<code>#9</code>)</strong>: Fixed <code>npm.cmd</code> compatibility, offline <code>pytest</code> isolation, and elevated Windows <code>TokenOwner</code> ACL checks in <code>mmu_agent/snapshot_store.py</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.2.2" class="cl-entry">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.2.2" class="cl-version">v0.2.2</a>
+              
+            </div>
+            <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary">Outlook academic email calendar sync and Windows Task Scheduler reliability fix.</p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><strong>Outlook academic emails to Calendar</strong>: Extracts academic deadline/assessment notices from synced Outlook Web emails with 3-tier course link-up into <code>.ics</code> and Google Calendar preview/sync.</li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><strong>Task Scheduler registration (<code>0x80070057</code>)</strong>: Fixed <code>Register-ScheduledTask</code> principal handling on Windows PCs where computer name matches username or under Microsoft/AzureAD accounts (<code>scripts/install-schedule.ps1</code>).</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.2.1" class="cl-entry">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.2.1" class="cl-version">v0.2.1</a>
+              
+            </div>
+            <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary">Onboarding polish and PowerShell 5.1 reliability fixes.</p>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><strong>Release ZIP first</strong>: Updated one-prompt AI setup and GitHub Pages to prefer the pre-packaged Windows Release ZIP with bundled Google Calendar desktop OAuth client.</li>
+                <li><strong>Setup wizard, doctor &amp; weekly digest UX</strong>: Clearer progress reporting, module configuration (<code>.\mmu.cmd configure</code>), and readable weekly summaries.</li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><strong>PowerShell 5.1 exit code bug</strong>: Cached <code>Process.Handle</code> in <code>Invoke-LiveSyncStep</code> so Windows PowerShell 5.1 reliably reads subprocess exit codes during setup.</li>
+                <li><strong>Missing GCal OAuth guard</strong>: Gracefully guides source-checkout users when <code>gcal-client-secrets.json</code> is not present.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.2.0" class="cl-entry">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.2.0" class="cl-version">v0.2.0</a>
+              
+            </div>
+            <time class="cl-date" datetime="2026-12-13">2026-12-13</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary">Student UX v2, read-only Microsoft Teams Web sync, and 2:46 story film.</p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><strong>Read-only Microsoft Teams Web sync</strong>: Added the 16th read-only MCP tool (<code>get_teams_updates</code>) and <code>.\mmu.cmd teams-sync</code> with All Teams grid polling, incremental multi-course DPAPI cache merging, clickable <code>open-teams</code> recovery toasts, and hard blocking of 1:1 private chats.</li>
+                <li><strong>Native Google Calendar OAuth</strong>: PKCE + Windows DPAPI token storage with REST API &amp; legacy CLI fallback.</li>
+                <li><strong>Timetable Planner (Alpha)</strong>: Offline weekly grid scoring next-term section combinations by day-off and morning rules (strictly read-only, zero auto-enrollment).</li>
+                <li><strong>Resumable <code>bootstrap.cmd</code> &amp; Student Wiki</strong>: Guided Windows setup wizard, actionable <code>mmu-agent://</code> recovery toasts, <code>docs/wiki/</code>, and 1080p story film.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.1.0" class="cl-entry">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.1.0" class="cl-version">v0.1.0</a>
+              
+            </div>
+            <time class="cl-date" datetime="2026-12-07">2026-12-07</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/commits/main" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewCommits">Commit History</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary">Initial public release of MMU Academic Agent.</p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><strong>Local read-only eBwise &amp; CLiC sync</strong>: Dedicated Chrome/Edge CDP scraping with Windows DPAPI-encrypted, account-bound local snapshots (<code>%LOCALAPPDATA%\MMU-Academic-Agent</code>).</li>
+                <li><strong>Deadline diff &amp; calendar export</strong>: Detects moved due dates in eBwise assignments and announcements, exports <code>.ics</code>, and previews Google Calendar writes before touching any event.</li>
+                <li><strong>Local MCP server (<code>mmu-ebwise</code>)</strong>: Read-only stdio MCP tools for local AI assistants (Antigravity, OpenAI Codex, Claude Code).</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/logo.png" alt="" width="24" height="24" class="footer-logo">
+        <p data-i18n="footerNote">Independent open-source project by Wing Kit · Unaffiliated with Multimedia University · MIT License</p>
+      </div>
+      <ul class="footer-links">
+        <li><a href="index.html" data-i18n="clNavHome">Home</a></li>
+        <li><a href="changelog.html" aria-current="page" data-i18n="navChangelog">Changelog</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent" target="_blank" rel="noopener noreferrer" data-i18n="footerRepo">GitHub</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/releases" target="_blank" rel="noopener noreferrer" data-i18n="footerRelease">Releases</a></li>
+        <li><a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-i18n="footerSecurity">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script defer src="site.js?v=0301"></script>
+</body>
+</html>
