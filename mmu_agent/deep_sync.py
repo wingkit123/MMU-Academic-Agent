@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import html as html_mod
 import json
+import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from .account_identity import load_pin
 from .announcements_store import load_deep_cache, save_deep_cache
 from .attachment_cache import save as save_attachment_cache
 from .backends import EgoBackend
+from .browser_runtime import resolve_browser_backend
 from .client import ORIGIN, MoodleError
 from .local_fs import emit, failure
 from .snapshot_codec import snapshot_status
@@ -135,6 +137,60 @@ def _inprogress_courses(backend, snapshot):
     return [{"id": c["id"], "name": html_mod.unescape(c["name"])} for c in snapshot.get("courses", [])]
 
 
+_DETAIL_IDS = {
+    "forum_discussions": ("forumModuleId", "forum_module_id"),
+    "discussion_post": ("discussionId", "discussion_id"),
+    "assignment_detail": ("assignmentId", "assignment_id"),
+    "quiz_detail": ("quizId", "quiz_id"),
+}
+
+
+def _batch_size():
+    driver = resolve_browser_backend(default_when_unset="ego" if os.getenv("MMU_BACKEND") == "ego" else "cdp")
+    if driver != "cdp":
+        return 1
+    value = os.getenv("MMU_DEEP_BATCH_SIZE", "3")
+    if value not in ("1", "2", "3"):
+        raise MoodleError("invalid_configuration", "MMU_DEEP_BATCH_SIZE must be 1, 2 or 3.")
+    return int(value)
+
+
+def _fetch_details(backend, jobs, size, limit):
+    results = {}
+    for start in range(0, len(jobs), size):
+        group = jobs[start:start + size]
+        requests = []
+        for op, item_id in group:
+            params = {"op": op, _DETAIL_IDS[op][0]: item_id}
+            if op == "forum_discussions":
+                params["maxDiscussions"] = limit
+            requests.append(params)
+        request = requests[0] if len(group) == 1 else {"batch": requests}
+        reply = backend.call("core_webservice_get_site_info", refresh=True, _deep_fetch=request)
+        if not isinstance(reply, dict):
+            raise MoodleError("invalid_response", "Missing deep-sync response.")
+        rows = [reply] if len(group) == 1 else reply.get("items")
+        if not isinstance(rows, list) or len(rows) != len(group):
+            raise MoodleError("invalid_response", "Incomplete deep-sync batch.")
+        for (op, item_id), row in zip(group, rows):
+            field = _DETAIL_IDS[op][1]
+            if not isinstance(row, dict) or type(row.get(field)) is not int or row[field] != item_id:
+                raise MoodleError("invalid_response", "Deep-sync item did not match its request.")
+            results[op, item_id] = row
+    return results
+
+
+def _reusable(cached, row, cid, forum_id, now):
+    stamp = row.get("modified_at")
+    return (
+        cached is not None and cached.get("course_id") == cid and cached.get("forum_module_id") == forum_id
+        and type(stamp) is int and stamp > 0 and cached.get("listing_modified_at") == stamp
+        and cached.get("listing_title") == row.get("title")
+        and isinstance(cached.get("body_markdown"), str) and cached["body_markdown"].strip()
+        and type(cached.get("observed_at")) is int and 0 <= now - cached["observed_at"] < 86400
+    )
+
+
 def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_posts=False, backend=None):
     _require_sync_opt_in()
     with _acquisition_lock():
@@ -152,6 +208,7 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
             prior_discussions = {}
 
         selected = backend if backend is not None else EgoBackend()
+        size = _batch_size()
         active_courses = _inprogress_courses(selected, snapshot)
         if course_ids:
             wanted = set(course_ids)
@@ -165,7 +222,7 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
         discussions_out = []
         activities_out = []
         seen_discussions = set()
-        errors = []
+        detail_calls = 0
         posts_fetched = 0
         posts_reused = 0
         snapshot_events_by_course = {}
@@ -177,20 +234,23 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
             cname = course["name"]
             catalog = selected.call("core_courseformat_get_state", {"courseid": cid}, refresh=True, _deep_catalog=True)
             if not isinstance(catalog, dict) or catalog.get("coverage") != "visible_active_course_catalog":
-                errors.append({"course_id": cid, "stage": "catalog", "error": "invalid_response"})
-                continue
+                raise MoodleError("invalid_response", "Incomplete active course catalog.")
+
+            jobs = [("forum_discussions", f["id"]) for f in catalog.get("forums", [])]
+            jobs.extend(("assignment_detail", a["id"]) for a in catalog.get("assignments", [])
+                        if a.get("module", "assign") == "assign")
+            jobs.extend(("quiz_detail", q["id"]) for q in catalog.get("quizzes", []))
+            details = _fetch_details(selected, jobs, size, max_discussions_per_forum)
+            detail_calls += (len(jobs) + size - 1) // size
+            pending = []
 
             # 1. Forums & Announcements
             for forum in catalog.get("forums", []):
                 f_id = forum["id"]
                 f_name = html_mod.unescape(forum["name"])
-                try:
-                    listed = selected.call("core_webservice_get_site_info", refresh=True, _deep_fetch={
-                        "op": "forum_discussions", "forumModuleId": f_id, "maxDiscussions": max_discussions_per_forum,
-                    })
-                except MoodleError as exc:
-                    errors.append({"course_id": cid, "forum_id": f_id, "stage": "forum_list", "error": exc.code})
-                    continue
+                listed = details["forum_discussions", f_id]
+                if not isinstance(listed.get("discussions"), list):
+                    raise MoodleError("invalid_response", "Missing forum discussion list.")
                 is_news = bool(listed.get("is_news_forum"))
                 rows = listed.get("discussions") or []
                 forums_out.append({
@@ -204,60 +264,54 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
                         continue
                     seen_discussions.add(did)
                     cached = prior_discussions.get(did)
-                    row_mod = row.get("modified_at")
-                    if (not force_refresh_posts and cached and cached.get("body_markdown") is not None
-                            and row_mod is not None and cached.get("modified_at") == row_mod):
-                        discussions_out.append({**cached, "course_name": cname, "forum_name": f_name, "is_news_forum": is_news})
+                    if not force_refresh_posts and _reusable(cached, row, cid, f_id, now):
+                        discussions_out.append({**cached, "course_name": cname, "forum_name": f_name,
+                                                "is_news_forum": is_news, "pinned": bool(row.get("pinned"))})
                         posts_reused += 1
                         continue
-                    try:
-                        post = selected.call("core_webservice_get_site_info", refresh=True, _deep_fetch={
-                            "op": "discussion_post", "discussionId": did,
-                        })
-                    except MoodleError as exc:
-                        errors.append({"course_id": cid, "discussion_id": did, "stage": "discussion_post", "error": exc.code})
-                        continue
-                    posts_fetched += 1
-                    body_md = html_to_markdown(post.get("body_html", ""))
-                    title = html_mod.unescape(post.get("subject") or row.get("title") or f"Discussion {did}")
-                    author = html_mod.unescape(post.get("author") or row.get("author") or "")
-                    created_at = post.get("created_at") or row.get("created_at")
-                    modified_at = post.get("modified_at") or row.get("modified_at") or created_at
-                    attachments = post.get("attachments") or []
-                    record_core = {"title": title, "author": author, "body_markdown": body_md, "modified_at": modified_at}
-                    discussions_out.append({
-                        "discussion_id": did,
-                        "course_id": cid,
-                        "course_name": cname,
-                        "forum_module_id": f_id,
-                        "forum_name": f_name,
-                        "is_news_forum": is_news,
-                        "pinned": bool(row.get("pinned")),
-                        "title": title,
-                        "author": author,
-                        "created_at": created_at,
-                        "modified_at": modified_at,
-                        "body_markdown": body_md,
-                        "attachments": attachments,
-                        "source_id": f"moodle:forum:discussion:{did}",
-                        "source_url": f"{ORIGIN}/mod/forum/discuss.php?d={did}",
-                        "content_hash": content_hash(record_core),
-                        "observed_at": now,
-                    })
+                    pending.append((did, row, f_id, f_name, is_news))
+
+            jobs = [("discussion_post", item[0]) for item in pending]
+            posts = _fetch_details(selected, jobs, size, max_discussions_per_forum)
+            detail_calls += (len(jobs) + size - 1) // size
+            for did, row, f_id, f_name, is_news in pending:
+                post = posts["discussion_post", did]
+                posts_fetched += 1
+                body_md = html_to_markdown(post.get("body_html", ""))
+                title = html_mod.unescape(post.get("subject") or row.get("title") or f"Discussion {did}")
+                author = html_mod.unescape(post.get("author") or row.get("author") or "")
+                created_at = post.get("created_at") or row.get("created_at")
+                modified_at = post.get("modified_at") or row.get("modified_at") or created_at
+                attachments = post.get("attachments") or []
+                record_core = {"title": title, "author": author, "body_markdown": body_md, "modified_at": modified_at}
+                discussions_out.append({
+                    "discussion_id": did,
+                    "listing_modified_at": row.get("modified_at"),
+                    "listing_title": row.get("title"),
+                    "course_id": cid,
+                    "course_name": cname,
+                    "forum_module_id": f_id,
+                    "forum_name": f_name,
+                    "is_news_forum": is_news,
+                    "pinned": bool(row.get("pinned")),
+                    "title": title,
+                    "author": author,
+                    "created_at": created_at,
+                    "modified_at": modified_at,
+                    "body_markdown": body_md,
+                    "attachments": attachments,
+                    "source_id": f"moodle:forum:discussion:{did}",
+                    "source_url": f"{ORIGIN}/mod/forum/discuss.php?d={did}",
+                    "content_hash": content_hash(record_core),
+                    "observed_at": now,
+                })
 
             # 2. Assignments / Projects
             for assign in catalog.get("assignments", []):
                 aid = assign["id"]
                 aname = html_mod.unescape(assign["name"])
                 mod_type = assign.get("module", "assign")
-                detail = {}
-                if mod_type == "assign":
-                    try:
-                        detail = selected.call("core_webservice_get_site_info", refresh=True, _deep_fetch={
-                            "op": "assignment_detail", "assignmentId": aid,
-                        })
-                    except MoodleError as exc:
-                        errors.append({"course_id": cid, "assignment_id": aid, "stage": "assignment_detail", "error": exc.code})
+                detail = details["assignment_detail", aid] if mod_type == "assign" else {}
                 opened_text, due_text, due_epoch = _extract_due_from_dates(detail.get("dates"), is_quiz=False)
                 if due_epoch is None:
                     # Fallback: match exact title prefix in snapshot calendar events for this course
@@ -320,13 +374,7 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
             for quiz in catalog.get("quizzes", []):
                 qid = quiz["id"]
                 qname = html_mod.unescape(quiz["name"])
-                try:
-                    qdetail = selected.call("core_webservice_get_site_info", refresh=True, _deep_fetch={
-                        "op": "quiz_detail", "quizId": qid,
-                    })
-                except MoodleError as exc:
-                    errors.append({"course_id": cid, "quiz_id": qid, "stage": "quiz_detail", "error": exc.code})
-                    qdetail = {}
+                qdetail = details["quiz_detail", qid]
                 opened_text, due_text, due_epoch = _extract_due_from_dates(qdetail.get("dates"), is_quiz=True)
                 desc_md = html_to_markdown(qdetail.get("description_html", ""))
                 info = qdetail.get("info") or []
@@ -377,7 +425,9 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
             "assignments_cached": sum(1 for a in activities_out if a["module"] != "quiz"),
             "quizzes_cached": sum(1 for a in activities_out if a["module"] == "quiz"),
             "activities_with_due_date": sum(1 for a in activities_out if a.get("due_at_epoch")),
-            "errors": errors,
+            "errors": [],
+            "detail_bridge_calls": detail_calls,
+            "detail_batch_size": size,
         }
 
 

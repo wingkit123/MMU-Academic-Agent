@@ -216,8 +216,13 @@ function Invoke-LiveSyncStep($Step, $Steps, [System.Diagnostics.Stopwatch]$Total
 }
 
 Set-Location -LiteralPath $repo
+$portable = Join-Path (Split-Path $PSScriptRoot -Parent) 'portable'
+if (Test-Path -LiteralPath (Join-Path $portable 'python.exe') -PathType Leaf) {
+  $python = Join-Path $portable 'python.exe'
+  $env:PATH = "$portable;$env:PATH"
+}
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
-  Stop-Setup "Python environment missing. In $repo run: python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -e "".[test,html,pdf]""; npm install --omit=dev"
+  Stop-Setup "Python environment missing. In $repo run: python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -e "".[test,html,pdf]""; npm.cmd install --omit=dev"
 }
 
 Write-Banner 'MMU Academic Agent — Setup' 'Read-only local setup for eBwise, CLiC, Outlook, and Teams'
@@ -312,10 +317,24 @@ if (Test-Path -LiteralPath $prefsPath -PathType Leaf) {
   try { $existingJson = Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
 }
 $calAutoWrite = $false
+$calManual = $false
+$calRequested = $false
 $calConnected = $false
+$useFastCheck = $false
 if ($existingJson -and $existingJson.calendar) {
   if ($null -ne $existingJson.calendar.connected) { $calConnected = [bool]$existingJson.calendar.connected }
-  if ($null -ne $existingJson.calendar.auto_write_authorized) { $calAutoWrite = [bool]$existingJson.calendar.auto_write_authorized }
+  $calManual = $calConnected -and ($existingJson.calendar.manual_write_confirmed -is [bool]) -and $existingJson.calendar.manual_write_confirmed
+  $calAutoWrite = $calManual -and ($existingJson.calendar.auto_write_authorized -is [bool]) -and $existingJson.calendar.auto_write_authorized
+}
+if ($existingJson -and $null -ne $existingJson.fast_check) {
+  $useFastCheck = [bool]$existingJson.fast_check
+}
+if ($useSchedule) {
+  Write-Host ''
+  Write-Host 'Optional: Two-tier fast check (urgent announcements)' -ForegroundColor White
+  Write-Host '  - Runs a lightweight HTTP-only check every 15 minutes (no browser launch, minimal RAM).' -ForegroundColor Gray
+  Write-Host '  - Triggers a full sync immediately only when a new announcement or deadline change is detected.' -ForegroundColor DarkGray
+  $useFastCheck = Read-YesNo 'Enable 15-minute HTTP-only fast check?' $useFastCheck
 }
 
 Write-Host ''
@@ -350,8 +369,17 @@ if (-not $hasGcalConfig) {
         Write-Host '  You can connect anytime later with: .\mmu.cmd calendar-auth' -ForegroundColor Gray
       }
     }
+    if ($calConnected) {
+      Write-Host ''
+      Write-Host '  Optional: Automatic Google Calendar sync' -ForegroundColor White
+      Write-Host '  - Automatically writes new/updated events after sync when review_required is false.' -ForegroundColor Gray
+      Write-Host '  - Ambiguous reschedules are always blocked for manual review. Toggle anytime via: .\mmu.cmd configure' -ForegroundColor DarkGray
+      if (-not $calManual) { Write-Host '  First run shows a preview and asks before writing. Background access needs separate confirmation.' }
+      $calRequested = Read-YesNo 'Set up automatic updates after sync?' $calAutoWrite
+    }
   }
 }
+$calAutoWrite = $calRequested -and $calManual
 $prefsPayload = [ordered]@{
   version = 2
   clic = [ordered]@{
@@ -362,11 +390,12 @@ $prefsPayload = [ordered]@{
   outlook       = $useOutlook
   teams         = $useTeams
   schedule      = $useSchedule
+  fast_check    = $useFastCheck
   calendar_sync = $calAutoWrite
   calendar      = [ordered]@{
     enabled               = $wantsCalendar -or $calConnected
     connected             = $calConnected
-    manual_write_confirmed = $false
+    manual_write_confirmed = $calManual
     auto_write_authorized = $calAutoWrite
   }
 } | ConvertTo-Json -Depth 5
@@ -390,7 +419,11 @@ if ($browserJsonLine) {
   try {
     $b = $browserJsonLine | ConvertFrom-Json
     $browserName = if ($b.browser) { ($b.browser -split '/')[0] } else { 'Chrome/Edge' }
-    if ($b.status -eq 'already_running') {
+    if ($b.warning) { Write-Host $b.warning -ForegroundColor Yellow }
+    if ($b.hint) { Write-Host $b.hint -ForegroundColor Yellow }
+    if (-not $b.window_visible) {
+      Write-Host "Dedicated $browserName visibility could not be confirmed. Check the taskbar before signing in." -ForegroundColor Yellow
+    } elseif ($b.status -eq 'already_running') {
       Write-Host "Dedicated $browserName window is already open and ready." -ForegroundColor Green
     } else {
       Write-Host "Dedicated $browserName window opened." -ForegroundColor Green
@@ -478,6 +511,8 @@ $boardLines = 0
 $boardLines = Render-SyncBoard -Steps $syncSteps -TotalElapsed $totalWatch.Elapsed -Interactive $false -LineCount 0
 
 $coreFailed = $false
+$portalSteps = @($syncSteps | Where-Object { $_.Action -in 'clic-sync','outlook-sync','teams-sync' })
+$parallelPortals = $portalSteps.Count -gt 1 -and $env:MMU_BROWSER_BACKEND -ne 'ego' -and $env:MMU_PARALLEL_PORTALS -ne '0'
 foreach ($s in $syncSteps) {
   if ($coreFailed) {
     $s.Status = 'Skipped'
@@ -485,6 +520,7 @@ foreach ($s in $syncSteps) {
     $boardLines = Render-SyncBoard -Steps $syncSteps -TotalElapsed $totalWatch.Elapsed -Interactive $interactiveTty -LineCount $boardLines
     continue
   }
+  if ($parallelPortals -and $portalSteps -contains $s) { continue }
   $code = Invoke-LiveSyncStep -Step $s -Steps $syncSteps -TotalWatch $totalWatch -Interactive $interactiveTty -BoardLines ([ref]$boardLines)
   if ($code -ne 0) {
     if ($s.Required) {
@@ -492,6 +528,36 @@ foreach ($s in $syncSteps) {
     } else {
       $hasPartialFailure = $true
       $recoveryHints.Add("Retry $($s.Label): $($s.Retry)")
+    }
+  }
+}
+if ($parallelPortals -and -not $coreFailed) {
+  . (Join-Path $PSScriptRoot 'portal-group.ps1')
+  $boardRef = [ref]$boardLines
+  $portalResults = Invoke-PortalGroup -Actions $portalSteps.Action -AgentPath $agent -ShellPath $psExe -Port $CdpPort -ProgressCallback {
+    param($running, $done)
+    foreach ($step in $portalSteps) {
+      if ($running.ContainsKey($step.Action)) {
+        $step.Status = 'Running'
+        $step.Elapsed = $running[$step.Action].Watch.Elapsed
+      } else {
+        $result = $done[$step.Action]
+        $step.Elapsed = $result.elapsed
+        $step.ExitCode = $result.exit_code
+        $step.Status = if ($step.ExitCode -eq 0) { 'Completed' } else { 'Failed' }
+      }
+    }
+    if ($interactiveTty -or -not $running.Count) {
+      $boardRef.Value = Render-SyncBoard -Steps $syncSteps -TotalElapsed $totalWatch.Elapsed -Interactive $interactiveTty -LineCount $boardRef.Value
+    }
+  }
+  foreach ($step in $portalSteps) {
+    if ($portalResults[$step.Action].exit_code -eq 0) {
+      $results[$step.Key] = "ok ($(Format-Elapsed $step.Elapsed))"
+    } else {
+      $results[$step.Key] = "failed (exit $($step.ExitCode))"
+      $hasPartialFailure = $true
+      $recoveryHints.Add("Retry $($step.Label): $($step.Retry)")
     }
   }
 }
@@ -503,13 +569,40 @@ if ($coreFailed) {
   Stop-Setup 'eBwise Refresh failed. Sign in to eBwise in the dedicated browser and run setup again.'
 }
 
+if ($calConnected -and $calRequested -and $syncSteps[1].ExitCode -ne 0) {
+  $results['calendar-sync'] = 'skipped (deep-sync failed)'
+} elseif ($calConnected -and $calRequested -and -not $calManual) {
+  Write-Host 'Review the first Calendar changes. Declining leaves automatic updates off.'
+  & $agent calendar-sync
+  $calExit = $LASTEXITCODE
+  $savedCalendar = (Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json).calendar
+  $calAutoWrite = ($calExit -eq 0) -and $savedCalendar.manual_write_confirmed -and $savedCalendar.auto_write_authorized
+  if (-not $calAutoWrite) { Write-Host 'Automatic updates remain off. Run .\mmu.cmd calendar-sync to review later.' }
+} elseif ($calConnected -and $calAutoWrite) {
+  Write-Host ''
+  Write-Host 'Auto-syncing new/updated events to Google Calendar (skipped if review_required)...' -ForegroundColor Cyan
+  $prevSchedEnv = $env:MMU_SCHEDULED_RUN
+  $env:MMU_SCHEDULED_RUN = '1'
+  try {
+    $calStep = Invoke-AgentStep -Name 'calendar-sync' -Action 'calendar-sync' -Params @{} -Quiet
+  } finally {
+    if ($null -eq $prevSchedEnv) { Remove-Item Env:\MMU_SCHEDULED_RUN -ErrorAction SilentlyContinue } else { $env:MMU_SCHEDULED_RUN = $prevSchedEnv }
+  }
+  if ($calStep.ExitCode -eq 0) {
+    Write-Host '  Google Calendar synced.' -ForegroundColor Green
+  } else {
+    Write-Host '  Google Calendar auto-sync was skipped or needs review. Run .\mmu.cmd calendar-sync -Preview to inspect.' -ForegroundColor Yellow
+  }
+}
+
 if ($useSchedule) {
   Write-Host ''
-  Write-Host 'Installing daily background sync (09:00 & 21:00)...' -ForegroundColor Cyan
+  Write-Host $(if ($useFastCheck) { 'Installing two-tier background sync (15m HTTP fast-check + 09:00 & 21:00 full sync)...' } else { 'Installing daily background sync (09:00 & 21:00)...' }) -ForegroundColor Cyan
   $schedParams = @{
     IncludeOutlook = $useOutlook
     IncludeTeams   = $useTeams
     SkipCalendar   = (-not $calAutoWrite)
+    FastCheck      = $useFastCheck
     ReplaceOptions = $true
   }
   $schedRes = Invoke-AgentStep -Name 'schedule' -Action 'schedule' -Params $schedParams -Quiet

@@ -24,30 +24,24 @@ if (!cfg) {
     }
 
     const origin = String(cfg.origin || "").trim();
-    const cookies = origin ? await ctx.cookies([origin]) : await ctx.cookies();
-
+    let cookies = origin ? await ctx.cookies([origin]) : await ctx.cookies();
     let sesskey = null;
     let userid = null;
-    if (cfg.extractSesskey && origin) {
-      const pages = typeof ctx.pages === "function" ? ctx.pages() : [];
-      for (const page of pages) {
-        try {
-          const url = await page.url();
-          if (isMatchingOrigin(url, origin)) {
-            const info = await page.evaluate(() => ({
-              sesskey: typeof globalThis.M?.cfg?.sesskey === "string" ? globalThis.M.cfg.sesskey : null,
-              userid: globalThis.M?.cfg?.userId ?? globalThis.M?.cfg?.userid ?? null,
-            }));
-            if (info?.sesskey) {
-              sesskey = info.sesskey;
-              userid = info.userid;
-              break;
-            }
-          }
-        } catch (_) {
-          // Ignore non-inspectable page.
-        }
-      }
+    if (cfg.extractSesskey) {
+      if (origin !== "https://ebwise.mmu.edu.my") throw new Error("origin_mismatch");
+      const matches = () => browser.contexts().flatMap(c => c.pages()).filter(p => isMatchingOrigin(p.url(), origin));
+      const pages = matches();
+      if (pages.length !== 1 || pages[0].context() !== ctx) throw new Error(pages.length ? "ambiguous_page" : "login_required");
+      const { verifyMoodleProfile } = await import("./ego_bridge.mjs");
+      const info = await pages[0].evaluate(verifyMoodleProfile, {origin, phase:"probe", expectedUserId:null});
+      if (info.error) throw new Error(info.error);
+      const after = await ctx.cookies([origin]);
+      const signature = list => JSON.stringify(list.map(c => [c.name,c.domain,c.path,c.value]).sort());
+      if (matches().length !== 1 || matches()[0] !== pages[0] || signature(cookies) !== signature(after))
+        throw new Error("session_changed");
+      cookies = after;
+      sesskey = info.sesskey;
+      userid = info.userid;
     }
 
     emit({
@@ -57,7 +51,7 @@ if (!cfg) {
       userid,
     });
   } catch (err) {
-    const known = new Set(["invalid_cdp_url", "browser_dependency_missing", "cdp_unavailable"]);
+    const known = new Set(["request_failed", "login_required", "session_changed", "origin_mismatch", "account_unverified", "ambiguous_page", "rate_limited", "invalid_cdp_url", "browser_dependency_missing", "cdp_unavailable"]);
     emit({ status: known.has(err?.message) ? err.message : "cdp_unavailable" });
   } finally {
     if (browser) {

@@ -1,8 +1,8 @@
 [project]
 name = "mmu-academic-agent"
-version = "0.1.0"
+version = "0.3.0"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.26,<2", "httpx>=0.27,<1", "keyring>=25,<26", "pywin32>=312,<313; sys_platform == 'win32'"]
+dependencies = ["lxml>=6,<7", "mcp>=1.26,<2", "httpx>=0.27,<1", "keyring>=25,<26", "pywin32>=312,<313; sys_platform == 'win32'"]
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
 html = ["scrapling==0.5.2", "markdownify==1.2.4"]

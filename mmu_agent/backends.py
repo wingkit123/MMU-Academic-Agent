@@ -349,7 +349,7 @@ class BrowserBackend:
                     store_cdp_binding({"backend": "cdp", "cdpUrl": cdp_url, "origin": self.origin}, expected_origin=self.origin)
                     return data
                 except MoodleError as err:
-                    if err.code in {"account_mismatch", "login_required", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing"}:
+                    if err.code in {"session_changed", "ambiguous_page", "origin_mismatch", "rate_limited", "account_mismatch", "login_required", "cdp_unavailable", "invalid_cdp_url", "browser_dependency_missing"}:
                         raise
                     # Fall back to browser bridge for unexpected Moodle/HTTP edge cases.
                 except httpx.HTTPError:

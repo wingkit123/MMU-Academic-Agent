@@ -201,22 +201,38 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
         body: JSON.stringify([{index: 0, methodname: "mod_forum_get_discussion_posts", args: {discussionid: discussionId, sortby: "created", sortdirection: "ASC"}}]),
       });
       if (!stable()) return {error:"session_changed"};
+      if (res.status === 429) return {error:"rate_limited"};
+      if (res.status === 401 || res.status === 403) return {error:"login_required"};
       if (res.ok) {
         const env = await res.json();
+        if (!stable()) return {error:"session_changed"};
+        const code = String(env?.[0]?.exception?.errorcode || "").toLowerCase();
+        if (["invalidsesskey", "requireloginerror", "notloggedin", "invalidsession", "servicerequireslogin"].includes(code)) {
+          return {error:"login_required"};
+        }
         if (Array.isArray(env) && env.length === 1 && env[0]?.error === false && Array.isArray(env[0]?.data?.posts) && env[0].data.posts.length) {
           const posts = env[0].data.posts;
-          const root = posts.find(p => !p.hasparent || p.parentid === 0) || posts[0];
+          const root = posts.find(p => p.hasparent === false || p.parentid === 0) || posts[0];
           const tpl = document.createElement("template");
           tpl.innerHTML = typeof root.message === "string" ? root.message : "";
+          // A DocumentFragment has no attributes or innerHTML. Keep the wrapper in the inert template document.
+          const body = tpl.content.ownerDocument.createElement("div");
+          body.append(tpl.content);
           const attachments = [];
           if (Array.isArray(root.attachments)) {
             for (const att of root.attachments.slice(0, 20)) {
               if (att && typeof att.urls?.view === "string") {
-                attachments.push({label: redact(String(att.filename || "attachment").slice(0, 250)), source_url: redact(att.urls.view)});
+                try {
+                  const url = new URL(att.urls.view, origin);
+                  if (url.origin !== origin || url.username || url.password || url.hash || url.href.length > 2048 ||
+                      !url.pathname.startsWith("/pluginfile.php")) continue;
+                  url.searchParams.delete("forcedownload");
+                  attachments.push({label: redact(String(att.filename || "attachment").slice(0, 250)), source_url: redact(url.href)});
+                } catch (_) { continue; }
               }
             }
           }
-          for (const a of extractAttachments(tpl.content)) {
+          for (const a of extractAttachments(body)) {
             if (!attachments.some(x => x.source_url === a.source_url)) attachments.push(a);
           }
           return {data: {
@@ -226,7 +242,7 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
             author: redact(String(root.author?.fullname || "").trim().slice(0, 150)),
             created_at: Number.isSafeInteger(root.timecreated) ? root.timecreated : null,
             modified_at: Number.isSafeInteger(root.timemodified) ? root.timemodified : null,
-            body_html: cleanHtml(tpl.content, 40000),
+            body_html: cleanHtml(body, 40000),
             attachments,
           }};
         }
@@ -234,6 +250,7 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
     } catch (_) {}
 
     // 2. Fallback: fetch rendered discussion HTML inertly
+    if (!stable()) return {error:"session_changed"};
     const fetched = await fetchHtml(`/mod/forum/discuss.php?d=${discussionId}`);
     if (fetched.error) return fetched;
     const {doc} = fetched;
@@ -333,4 +350,28 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
   }
 
   return {error:"invalid_arguments"};
+}
+
+export async function fetchDeepGroup(page, request, origin, localSession, paceRequest, backend) {
+  const jobs = request.batch ?? [request];
+  if (!Array.isArray(jobs) || !jobs.length || jobs.length > 3 || (request.batch && backend !== "cdp"))
+    return {error:"invalid_response"};
+
+  // Keep one identity guard for the entire group. Drain started reads before releasing the page.
+  const pending = [];
+  let failure, items;
+  try {
+    for (const job of jobs) {
+      if (pending.length) await paceRequest();
+      if (failure) break;
+      pending.push(page.evaluate(runDeepFetch, {...job, origin, localSession}).then(result => {
+        if (result?.error || !result?.data) failure ??= {error:result?.error || "invalid_response"};
+        return result?.data;
+      }).catch(() => { failure ??= {error:"request_failed"}; }));
+    }
+  } finally {
+    items = await Promise.all(pending);
+  }
+  if (failure) return failure;
+  return {data:request.batch ? {items} : items[0]};
 }

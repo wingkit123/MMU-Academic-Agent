@@ -61,6 +61,43 @@ function Get-OriginHost {
   return ''
 }
 
+function Test-PackagedTerminal {
+  foreach ($name in @('ANTIGRAVITY_APP_DATA_DIR', 'ANTIGRAVITY_SESSION_ID', 'ELECTRON_RUN_AS_NODE', 'VSCODE_PID', 'CURSOR_TRACE_ID')) {
+    if ([Environment]::GetEnvironmentVariable($name)) { return $true }
+  }
+  if ($env:TERM_PROGRAM -and $env:TERM_PROGRAM -match 'vscode|cursor|antigravity|electron') { return $true }
+  return $false
+}
+
+function Show-DedicatedBrowserWindow {
+  param([string]$BrowserExe, [int]$LaunchedPid = 0)
+  try {
+    if (-not ('MmuWin32Window' -as [type])) {
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MmuWin32Window {
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+}
+'@ -ErrorAction Stop
+    }
+    # Never activate another Chrome/Edge profile when the launched PID cannot be verified.
+    if ($LaunchedPid -le 0 -or -not $BrowserExe) { return $false }
+    $process = Get-Process -Id $LaunchedPid -ErrorAction Stop
+    if ($process.Path -ne $BrowserExe) { return $false }
+    $hwnd = $process.MainWindowHandle
+    if ($hwnd -eq [IntPtr]::Zero) { return $false }
+    [void][MmuWin32Window]::ShowWindowAsync($hwnd, 9)
+    [void][MmuWin32Window]::SetForegroundWindow($hwnd)
+    return [MmuWin32Window]::IsWindowVisible($hwnd) -and -not [MmuWin32Window]::IsIconic($hwnd)
+  } catch {
+    return $false
+  }
+}
+
 $existing = Test-CdpReady -Endpoint $cdpUrl
 if ($Status) {
   if ($existing) {
@@ -115,6 +152,8 @@ if ($existing) {
     }
   }
 
+  $windowVisible = $null
+  $inPackaged = Test-PackagedTerminal
   $payload = [ordered]@{
     status = 'already_running'
     cdp_url = $cdpUrl
@@ -123,9 +162,13 @@ if ($existing) {
     reused_tabs = $reusedTabs
     opened_tabs = $openedTabs
     ebwise_tab_count = $ebwiseCount
+    window_visible = $windowVisible
   }
   if ($ebwiseCount -gt 1) {
     $payload['warning'] = "Multiple eBwise tabs ($ebwiseCount) are open in the dedicated window. Close extra eBwise tabs so exactly one stays open."
+  }
+  if (-not $windowVisible -or $inPackaged) {
+    $payload['hint'] = 'If the dedicated browser window is not visible on your desktop, check the taskbar or run .\mmu.cmd start-browser in a normal Windows PowerShell window.'
   }
   Write-Output ($payload | ConvertTo-Json -Compress)
   exit 0
@@ -157,6 +200,7 @@ New-Item -ItemType Directory -Path $ProfileDir -Force | Out-Null
 $argList = @(
   "--remote-debugging-port=$Port",
   '--remote-debugging-address=127.0.0.1',
+  '--new-window',
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-extensions',
@@ -176,7 +220,7 @@ if ($IncludeTeams) {
   $argList += 'https://teams.cloud.microsoft/'
 }
 
-Start-Process -FilePath $exe -ArgumentList $argList | Out-Null
+$launchedProc = Start-Process -FilePath $exe -ArgumentList $argList -WindowStyle Normal -PassThru
 
 $ready = $null
 for ($i = 0; $i -lt 20; $i++) {
@@ -185,11 +229,24 @@ for ($i = 0; $i -lt 20; $i++) {
   if ($ready) { break }
 }
 
-Write-Output (@{
+$launchedPid = if ($launchedProc) { $launchedProc.Id } else { 0 }
+$windowVisible = Show-DedicatedBrowserWindow -BrowserExe $exe -LaunchedPid $launchedPid
+$inPackaged = Test-PackagedTerminal
+
+$resultPayload = [ordered]@{
   status = if ($ready) { 'started' } else { 'starting' }
   browser_exe = $exe
   browser = if ($ready) { $ready.Browser } else { $null }
   cdp_url = $cdpUrl
   profile_dir = $ProfileDir
-} | ConvertTo-Json -Compress)
+  window_visible = [bool]$windowVisible
+}
+if (-not $windowVisible) {
+  $resultPayload['warning'] = 'Dedicated browser started in the background, but no visible desktop window was detected (common inside packaged app terminals).'
+  $resultPayload['hint'] = 'Check your Windows taskbar or run .\mmu.cmd start-browser in a normal Windows PowerShell window so Chrome/Edge pops up in the foreground.'
+} elseif ($inPackaged) {
+  $resultPayload['hint'] = 'Running inside a packaged app terminal. If the Chrome/Edge window stayed behind other windows, check the taskbar or run .\mmu.cmd start-browser in a normal Windows PowerShell window.'
+}
+
+Write-Output ($resultPayload | ConvertTo-Json -Compress)
 exit 0

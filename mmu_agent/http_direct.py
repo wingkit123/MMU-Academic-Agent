@@ -328,11 +328,13 @@ def call_moodle_ajax(origin, function, params, *, cdp_url, expected_user_id=None
         with _make_client(session["cookies"], timeout=timeout) as client:
             resp = client.post(
                 f"{norm_origin}/lib/ajax/service.php",
-                params={"sesskey": sesskey, "info": function},
+                params={"sesskey": sesskey, "info": function}, follow_redirects=False,
                 headers={"Content-Type": "application/json"},
                 json=[{"index": 0, "methodname": function, "args": params or {}}],
             )
-        if resp.status_code in {401, 403}:
+        if resp.status_code == 429:
+            raise MoodleError("rate_limited", "Moodle rate limit reached.")
+        if resp.status_code in {401, 403} or 300 <= resp.status_code < 400:
             invalidate_cdp_session(cdp_url, norm_origin)
             continue
         if resp.status_code >= 400:
@@ -353,7 +355,7 @@ def call_moodle_ajax(origin, function, params, *, cdp_url, expected_user_id=None
                 if attempt == 0:
                     continue
                 raise MoodleError("login_required", "Moodle session expired. Please reload and sign in.")
-            raise MoodleError("moodle_error", str(exc.get("message") or "Moodle returned an error."))
+            raise MoodleError("moodle_error", "Moodle returned an error.")
         raw_data = first.get("data")
         if function == "core_courseformat_get_state":
             return _format_courseformat_state(raw_data, (params or {}).get("courseid"), sesskey)

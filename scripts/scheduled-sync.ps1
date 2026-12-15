@@ -2,7 +2,8 @@
   [switch]$NotifyTest,
   [switch]$SkipCalendar,
   [switch]$IncludeOutlook,
-  [switch]$IncludeTeams
+  [switch]$IncludeTeams,
+  [switch]$FastCheck
 )
 # Background sync run by Task Scheduler (see install-schedule.ps1).
 # Every step writes one JSON line to %LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log
@@ -111,7 +112,40 @@ if ($NotifyTest) {
 }
 
 Set-Location -LiteralPath $repoRoot
-Write-SyncLog @{ step = 'start'; status = 'running'; include_outlook = [bool]$IncludeOutlook; include_teams = [bool]$IncludeTeams; skip_calendar = [bool]$SkipCalendar }
+# The two tasks share a process-lifetime lock. Only one scheduled pipeline may run at a time.
+try {
+  $syncLock = [IO.File]::Open((Join-Path $runtimeDir 'scheduled-sync.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+} catch [IO.IOException] {
+  Write-SyncLog @{ step = 'complete'; status = 'skipped'; reason = 'sync_busy' }
+  exit 0
+}
+try {
+Write-SyncLog @{ step = 'start'; status = 'running'; mode = if ($FastCheck) { 'fast-check' } else { 'full' }; include_outlook = [bool]$IncludeOutlook; include_teams = [bool]$IncludeTeams; skip_calendar = [bool]$SkipCalendar }
+
+# 0. Two-tier fast path: lightweight HTTP-only check (no browser launch). Skip full sync if unchanged.
+if ($FastCheck) {
+  $fc = Invoke-AgentStep @('fast-check')
+  if ($fc.exit_code -ne 0) {
+    $errCode = Get-ErrorCode $fc 'fast_check_failed'
+    Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = $errCode }
+    Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
+    exit 1
+  }
+  $fcStatus = if ($fc.parsed -and $fc.parsed.status) { [string]$fc.parsed.status } else { 'unchanged' }
+  $fcChanged = [bool]($fc.parsed -and $fc.parsed.changed)
+  Write-SyncLog @{
+    step = 'fast-check'
+    status = $fcStatus
+    changed = $fcChanged
+    new_discussions = if ($fc.parsed) { $fc.parsed.new_discussions } else { $null }
+    deadline_changes = if ($fc.parsed) { $fc.parsed.deadline_changes } else { $null }
+    elapsed_ms = if ($fc.parsed) { $fc.parsed.elapsed_ms } else { $null }
+  }
+  if (-not $fcChanged) {
+    Write-SyncLog @{ step = 'complete'; status = 'ok'; skipped_full_sync = $true }
+    exit 0
+  }
+}
 
 # 1. Refresh encrypted DPAPI snapshot from the dedicated browser (Chrome/Edge CDP or Ego)
 $refresh = Invoke-AgentStep @('refresh')
@@ -151,9 +185,21 @@ if ($deep.exit_code -ne 0) {
 }
 Write-SyncLog @{ step = 'deep-sync'; status = 'ok'; discussions_cached = if ($deep.parsed) { $deep.parsed.discussions_cached } else { $null } }
 
+if ($FastCheck -and $fc.parsed.receipt) {
+  $ack = Invoke-AgentStep @('fast-check','-FastReceipt',[string]$fc.parsed.receipt)
+  if ($ack.exit_code -ne 0) { Write-SyncLog @{ step = 'fast-check-ack'; status = 'error' } }
+}
+$portalResults = $null
+if ($IncludeOutlook -and $IncludeTeams -and $env:MMU_BROWSER_BACKEND -ne 'ego' -and $env:MMU_PARALLEL_PORTALS -ne '0') {
+  . (Join-Path $PSScriptRoot 'portal-group.ps1')
+  $shellCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+  $portalShell = if ($shellCmd) { $shellCmd.Source } else { 'powershell.exe' }
+  $portalResults = Invoke-PortalGroup -Actions @('outlook-sync','teams-sync') -AgentPath $agentScript -ShellPath $portalShell
+}
+
 # 3. Optional: Outlook Web unread academic mail -> desktop notification (counts only)
 if ($IncludeOutlook) {
-  $outlook = Invoke-AgentStep @('outlook-sync')
+  $outlook = if ($portalResults) { $portalResults['outlook-sync'] } else { Invoke-AgentStep @('outlook-sync') }
   if ($outlook.exit_code -ne 0) {
     Write-SyncLog @{ step = 'outlook-sync'; status = 'error'; error = (Get-ErrorCode $outlook 'outlook_sync_failed') }
   } else {
@@ -169,7 +215,7 @@ if ($IncludeOutlook) {
 
 # 4. Optional: Microsoft Teams Web course channel posts / assignments / meetings -> desktop notification (counts only)
 if ($IncludeTeams) {
-  $teams = Invoke-AgentStep @('teams-sync')
+  $teams = if ($portalResults) { $portalResults['teams-sync'] } else { Invoke-AgentStep @('teams-sync') }
   if ($teams.exit_code -ne 0) {
     Write-SyncLog @{ step = 'teams-sync'; status = 'error'; error = (Get-ErrorCode $teams 'teams_sync_failed') }
   } else {
@@ -247,3 +293,4 @@ if ($created -gt 0 -or $updated -gt 0) {
   Send-WindowsToast -Title (L 'MMU 日历已更新' 'MMU calendar updated') -Body (L "本次新增 $created 条、更新 $updated 条提醒，已同步到 Google Calendar。" "$created new and $updated updated reminders synced to Google Calendar.")
 }
 exit 0
+} finally { $syncLock.Dispose() }

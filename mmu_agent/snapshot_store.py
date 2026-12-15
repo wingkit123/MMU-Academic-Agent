@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import tempfile
+import time
 import msvcrt
 from contextlib import contextmanager
 
@@ -84,10 +85,17 @@ def _snapshot_lock(directory, name):
             stream.write(b"0")
             stream.flush()
         stream.seek(0)
-        try:
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            raise ValueError("snapshot_busy") from None
+        # Only sibling portal writers may queue. Acquisition and manual operations stay fail-fast.
+        wait = name == "snapshot.lock" and os.getenv("MMU_PORTAL_GROUP") == "1"
+        deadline = time.monotonic() + (2 if wait else 0)
+        while True:
+            try:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise ValueError("snapshot_busy") from None
+                time.sleep(0.05)
         try:
             yield
         finally:

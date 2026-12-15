@@ -65,6 +65,9 @@ def resolve_browser_backend(*, default_when_unset="cdp"):
 
 
 def node_executable():
+    bundled = Path(__file__).resolve().parents[1] / "portable" / "node.exe"
+    if bundled.is_file():
+        return str(bundled)
     exe = shutil.which("node")
     if not exe:
         raise MoodleError("cdp_unavailable", "Node.js ('node') was not found on PATH.")

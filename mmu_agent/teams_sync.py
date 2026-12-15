@@ -128,7 +128,7 @@ def sync_teams(*, max_items=30, space_id=None, space_name=None, browser_backend=
             "teams_private_chat_excluded": "Private Teams chats are excluded. Open a course Team channel, Assignments, or Calendar view in Teams Web.",
             "ambiguous_page": "Multiple Microsoft Teams Web tabs are open; keep exactly one Teams tab open.",
             "cdp_unavailable": "Cannot connect to local Chrome/Edge CDP endpoint. Run start-browser first.",
-            "browser_dependency_missing": "playwright-core is missing. Run 'npm install --omit=dev'.",
+            "browser_dependency_missing": "playwright-core is missing. Run 'npm.cmd install --omit=dev'.",
             "user_control": "Ego Space is currently under manual user control.",
         }
         raise MoodleError(err_code, messages_by_code.get(err_code, f"Teams sync failed ({err_code})."))

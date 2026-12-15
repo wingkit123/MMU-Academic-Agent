@@ -32,6 +32,7 @@ def test_agent_schedule_switch_combinations_bind_cleanly(tmp_path, shell, outloo
         "function New-ScheduledTaskTrigger { param([switch]$Daily,$At) @{} }\n"
         "function New-ScheduledTaskSettingsSet { param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$ExecutionTimeLimit,$MultipleInstances) @{} }\n"
         "function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) @{} }\n"
+        "function Unregister-ScheduledTask { throw 'Unexpected task removal' }\n"
         "function Register-ScheduledTask { param($TaskName,$Action,$Trigger,$Settings,$Principal,$Description,[switch]$Force) }\n"
         "function Get-ScheduledTaskInfo { param($TaskName) @{ NextRunTime=$null } }\n"
     )
@@ -81,6 +82,7 @@ def test_schedule_can_disable_previously_enabled_modules(tmp_path, shell, mode):
         "function New-ScheduledTaskTrigger { param([switch]$Daily,$At) @{} }\n"
         "function New-ScheduledTaskSettingsSet { param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$ExecutionTimeLimit,$MultipleInstances) @{} }\n"
         "function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) @{} }\n"
+        "function Unregister-ScheduledTask { throw 'Unexpected task removal' }\n"
         "function Register-ScheduledTask { param($TaskName,$Action,$Trigger,$Settings,$Principal,$Description,[switch]$Force) }\n"
         "function Get-ScheduledTaskInfo { param($TaskName) @{ NextRunTime=$null } }\n"
     )

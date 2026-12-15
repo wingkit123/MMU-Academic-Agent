@@ -419,13 +419,71 @@ def _monday_of(d):
     return d - timedelta(days=d.weekday())
 
 
-def infer_week1_monday(discussions, *, config=None):
-    """Determine Week 1 Monday from config override or majority vote of (Week N, Date) pairs in announcements."""
-    cfg = load_calendar_config() if config is None else (config or {})
-    if isinstance(cfg.get("week1_monday"), str):
+def _infer_week1_from_clic(clic_data, cfg):
+    """Infer Week 1 Monday from CLiC class_schedule/attendance metadata or term config."""
+    if not isinstance(clic_data, dict):
+        return None
+    schedule = clic_data.get("class_schedule") or {}
+    attendance = clic_data.get("attendance") or {}
+    for key in ("week1_monday", "term_start_date"):
+        raw = schedule.get(key) or clic_data.get(key)
+        if isinstance(raw, str):
+            try:
+                return _monday_of(date.fromisoformat(raw.strip()))
+            except ValueError:
+                pass
+
+    term_str = str(schedule.get("term") or attendance.get("term") or "")
+    term_map = cfg.get("term_week1_map") if isinstance(cfg.get("term_week1_map"), dict) else {}
+    m_code = re.search(r"\b(\d{4})\b", term_str)
+    if m_code and m_code.group(1) in term_map:
         try:
-            d = date.fromisoformat(cfg["week1_monday"].strip())
-            return _monday_of(d)
+            return _monday_of(date.fromisoformat(str(term_map[m_code.group(1)]).strip()))
+        except ValueError:
+            pass
+
+    # If CLiC class_schedule contains concrete dates (e.g. "Monday, November 9") within the
+    # starting month/year of the Trimester (days 1-14), anchor Week 1 Monday to the earliest date.
+    m_trimester = re.search(
+        r"Trimester\s+([A-Za-z]+)(?:/[A-Za-z]+)?\s+(\d{4})",
+        term_str,
+        re.IGNORECASE,
+    )
+    if m_trimester:
+        mon_token = m_trimester.group(1).lower()[:3]
+        term_year = int(m_trimester.group(2))
+        term_month = {
+            "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+            "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+        }.get(mon_token)
+        if term_month:
+            candidates = []
+            for rec in schedule.get("records") or []:
+                label = str((rec or {}).get("date_label") or "")
+                if not label:
+                    continue
+                for _, _, dt, _ in extract_dates(f"{label} {term_year}"):
+                    if dt.year == term_year and dt.month == term_month and 1 <= dt.day <= 14:
+                        candidates.append(dt)
+            if candidates:
+                return _monday_of(min(candidates))
+    return None
+
+
+def infer_week1_monday(discussions, *, config=None, clic_data=None):
+    """Determine Week 1 Monday from config override, majority vote of (Week N, Date) pairs, or CLiC term data."""
+    cfg = load_calendar_config() if config is None else (config or {})
+    for cfg_key in ("week1_monday", "term_start_date"):
+        if isinstance(cfg.get(cfg_key), str):
+            try:
+                d = date.fromisoformat(cfg[cfg_key].strip())
+                return _monday_of(d)
+            except ValueError:
+                pass
+    if isinstance(cfg.get("teaching_end_date"), str):
+        try:
+            end_d = date.fromisoformat(cfg["teaching_end_date"].strip())
+            return _monday_of(end_d - timedelta(days=14 * 7 - 1))
         except ValueError:
             pass
 
@@ -461,10 +519,10 @@ def infer_week1_monday(discussions, *, config=None):
                     wk1 = _monday_of(dt) - timedelta(days=(w - 1) * 7)
                     votes[wk1] += 2 if has_year else 1
 
-    if not votes:
-        return None
-    best, _ = votes.most_common(1)[0]
-    return best
+    if votes:
+        best, _ = votes.most_common(1)[0]
+        return best
+    return _infer_week1_from_clic(clic_data, cfg)
 
 
 def week_monday(week1_monday, week_num, *, config=None):
@@ -494,9 +552,19 @@ def _extract_label_from_line(line, fallback_title):
     return fallback_title.strip()[:72]
 
 
-def extract_announcement_notices(discussions, *, week1_monday=None, config=None, sections=None):
+def extract_announcement_notices(discussions, *, week1_monday=None, config=None, sections=None, clic_data=None):
     """Extract structured calendar-worthy notices (assessments, blended weeks, class changes) from discussions."""
-    wk1 = week1_monday if week1_monday is not None else infer_week1_monday(discussions, config=config)
+    cfg = load_calendar_config() if config is None else config
+    wk1 = week1_monday if week1_monday is not None else infer_week1_monday(discussions, config=cfg)
+    estimated = False
+    if wk1 is None and clic_data:
+        wk1 = _infer_week1_from_clic(clic_data, cfg)
+        schedule = clic_data.get("class_schedule") or {}
+        term = str(schedule.get("term") or (clic_data.get("attendance") or {}).get("term") or "")
+        code = re.search(r"\b(\d{4})\b", term)
+        mapped = code and code.group(1) in (cfg.get("term_week1_map") or {})
+        estimated = bool(wk1 and not mapped and not any(
+            schedule.get(k) or clic_data.get(k) for k in ("week1_monday", "term_start_date")))
     sections_map = load_section_profile() if sections is None else (sections or {})
     notices = []
     undated = []
@@ -637,11 +705,11 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
             explicit_assessment_found = True
 
         week_assessment_found = False
-        # 3. Week-only assessments (e.g., "Quiz 1" -> "Week: Week 4" with no specific day)
+        # 3. Week-only assessments (e.g., "Quiz 1: Week 6 - Tutorial Class" or body "Week: Week 4")
         if not explicit_assessment_found and _ASSESSMENT_RE.search(title) and wk1 is not None:
-            week_match = re.search(r"(?:week\s*[:\-]\s*week\s*|in\s+week\s+|during\s+week\s+|on\s+week\s+)(\d{1,2})\b", body, re.IGNORECASE)
+            week_match = re.search(r"(?:week\s*[:\-]\s*week\s*|in\s+week\s+|during\s+week\s+|on\s+week\s+)(\d{1,2})\b", full_text, re.IGNORECASE)
             if not week_match:
-                week_match = re.search(r"\bweek\s+(\d{1,2})\b", body, re.IGNORECASE)
+                week_match = re.search(r"\bweek\s+(\d{1,2})\b", full_text, re.IGNORECASE)
             if week_match:
                 w = int(week_match.group(1))
                 mon = week_monday(wk1, w, config=config)
@@ -677,9 +745,10 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                             "source_url": source_url, "source": "announcement", "reason": "ambiguous_reschedule"})
         elif (not explicit_assessment_found and not week_assessment_found and _ASSESSMENT_RE.search(title)
                 and not _RESULT_LINE_RE.search(title)):
+            has_week_ref = bool(re.search(r"\bweek\s*\d", full_text, re.IGNORECASE))
             undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
                             "source_url": source_url, "source": "announcement",
-                            "reason": "week1_unknown" if wk1 is None and re.search(r"\bweek\s*\d", body, re.IGNORECASE) else "no_date_or_week"})
+                            "reason": "week1_unknown" if wk1 is None and has_week_ref else "no_date_or_week"})
 
         # 4. Replacement / Online / Rescheduled class with explicit date
         if not explicit_assessment_found and _CLASS_CHANGE_RE.search(title):
@@ -788,5 +857,10 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     _add(notice)
 
     notices = resolve_corrections(notices)
+    if estimated:
+        for notice in notices:
+            if notice.get("week_num"):
+                notice["review_required"] = True
+                notice["week_anchor"] = "estimated_from_timetable"
     notices.sort(key=lambda n: (n["start_epoch"], n["discussion_id"] or 0, n["slug"]))
-    return {"week1_monday": wk1.isoformat() if wk1 else None, "notices": notices, "undated": undated}
+    return {"week1_monday": wk1.isoformat() if wk1 else None, "week1_estimated": estimated, "notices": notices, "undated": undated}

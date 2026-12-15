@@ -6,6 +6,7 @@ param(
   [string]$GcalSecretsJson = '',
   [string]$GcalClientId = '',
   [string]$GcalClientSecret = '',
+  [switch]$Portable,
   [switch]$RequireGcalOAuth
 )
 $ErrorActionPreference = 'Stop'
@@ -61,7 +62,12 @@ if ($GcalSecretsJson.Trim()) {
   throw 'Missing Google Calendar OAuth secrets (set MMU_GCAL_CLIENT_ID + MMU_GCAL_CLIENT_SECRET or MMU_GCAL_CLIENT_SECRETS_JSON in GitHub Actions Secrets).'
 }
 
-Compress-Archive -Path $bundleDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
+if ($Portable) {
+  & python (Join-Path $PSScriptRoot 'build_portable.py') $bundleDir | Out-Host
+  if ($LASTEXITCODE) { throw 'Portable runtime validation failed.' }
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($bundleDir, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
 $sha256 = [System.Security.Cryptography.SHA256]::Create()
 try {
   $stream = [IO.File]::OpenRead($zipPath)
