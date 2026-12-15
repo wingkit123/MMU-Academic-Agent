@@ -7,7 +7,9 @@ cd D:\path\to\MMU-Academic-Agent
 .\bootstrap.cmd
 ```
 
-You can also double-click `bootstrap.cmd`. The installer checks Python 3.11+, Node 18+ with npm and Git. It asks before using winget for missing tools, then creates the virtual environment, installs packages, runs diagnostics and starts setup. `.\bootstrap.cmd -CheckOnly` previews these steps. Use `.\bootstrap.cmd -SkipSetup` to install dependencies without signing in.
+You can also double-click `bootstrap.cmd`. The v0.3.0 Windows x64 release includes Python, Node, Playwright and the Calendar desktop client. Run `.\bootstrap.cmd -CheckOnly` to verify the bundle offline. Source downloads require Python 3.11+, Node 20+ with npm, and Git. The source bootstrap asks before using winget for missing tools.
+
+When upgrading, extract to a new folder. Run setup from the new folder to refresh scheduled paths, and update your MCP client to use `portable\python.exe`. Source checkouts use `.venv\Scripts\python.exe`.
 
 1. In `.\mmu.cmd setup`, choose which modules to enable (`eBwise` is required; CLiC attendance/timetable/exam, Outlook, Teams, and Daily Background Sync are optional; Google Calendar is configured separately). The dedicated browser automatically opens only the login tabs for your selected services. Sign in yourself and approve MFA on your phone. Keep one tab per site.
 2. When asked for the numeric Moodle user ID, open a course, choose **Participants**, and open your own profile. Use the digits after `id=` in `.../user/view.php?id=123456&course=789` (ignore `course=789`). Your MMU student number is a different identifier.
@@ -20,7 +22,7 @@ Install the missing prerequisites first. If winget is unavailable, use the Pytho
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"
-npm install --omit=dev
+npm.cmd install --omit=dev
 .\mmu.cmd setup
 .\mmu.cmd doctor
 ```

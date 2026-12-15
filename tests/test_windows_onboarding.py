@@ -113,6 +113,7 @@ function New-ScheduledTaskAction { param($Execute,$Argument,$WorkingDirectory) $
 function New-ScheduledTaskTrigger { param([switch]$Daily,[switch]$Weekly,$DaysOfWeek,$At) $atStr = if ($At -is [datetime]) { $At.ToString('HH:mm') } else { [string]$At }; $global:triggers += "$(if ($Daily) {'daily'} else {'weekly'})@$atStr"; return @{} }
 function New-ScheduledTaskSettingsSet { param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$ExecutionTimeLimit,$MultipleInstances) return @{} }
 function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) return @{} }
+function Unregister-ScheduledTask { throw "Unexpected task removal" }
 function Register-ScheduledTask { param($TaskName,$Action,$Trigger,$Settings,$Principal,$Description,[switch]$Force) }
 function Get-ScheduledTaskInfo { param($TaskName) @{ NextRunTime=$null } }
 $global:triggers = @()

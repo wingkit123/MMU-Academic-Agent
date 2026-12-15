@@ -43,6 +43,8 @@ def _check(name, status, detail, hint=None):
 
 def check_python():
     ok = sys.version_info >= (3, 11)
+    if ok and Path(sys.executable).resolve().parent == ROOT / "portable":
+        return _check("python", OK, f"Bundled Python {sys.version_info.major}.{sys.version_info.minor}")
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
     detail = f"Python {sys.version_info.major}.{sys.version_info.minor}" + (" in a virtual environment" if in_venv else "")
     if not ok:
@@ -62,7 +64,7 @@ def check_node():
     driver = ROOT / "node_modules" / "playwright-core" / "package.json"
     if not driver.is_file():
         return _check("node", FAIL, f"Node.js {version}; playwright-core missing",
-                      "In the repo folder run: npm install --omit=dev")
+                      "In the repo folder run: npm.cmd install --omit=dev")
     return _check("node", OK, f"Node.js {version}; playwright-core installed")
 
 

@@ -1,3 +1,86 @@
+export async function verifyMoodleProfile({origin, expectedUserId, localSession, phase, nonce}) {
+  if (location.origin !== origin || location.protocol !== "https:") return {error:"origin_mismatch"};
+  const key = globalThis.M?.cfg?.sesskey;
+  if (typeof key !== "string" || !key || document.body?.classList?.contains("notloggedin")) return {error:"login_required"};
+  const slot = Symbol.for(localSession);
+  if (phase === "after" && !globalThis[slot]?.()) return {error:"session_changed", reason:"identity_guard_missing"};
+  const stable = () => location.origin === origin && location.protocol === "https:" && globalThis.M?.cfg?.sesskey === key;
+  const endpoint = origin + "/user/profile.php";
+  let response;
+  try {
+    response = await fetch(endpoint, {credentials:"same-origin", cache:"no-store", redirect:"manual", signal:AbortSignal.timeout(7000)});
+    if (response.type === "opaqueredirect" || [401, 403].includes(response.status)) return {error:"login_required", http_status:response.status || undefined};
+    if (response.status === 429) return {error:"rate_limited", http_status:429};
+    if (!response.ok || response.url !== endpoint || !/^text\/html(?:;|$)/i.test(response.headers.get("content-type") || "")) return {error:"account_unverified", http_status:response.status};
+    const html = await response.text();
+    if (html.length > 2000000) return {error:"account_unverified"};
+    if (!stable()) return {error:"session_changed", reason:"page_session_changed"};
+    // Template contents stay inert. Do not load assets or run scripts from the profile.
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const trees = template.content.querySelectorAll(".profile_tree");
+    if (trees.length !== 1) return {error:"account_unverified"};
+    function localURL(link) {
+      try {
+        const url = new URL(link.getAttribute("href"), endpoint);
+        return url.protocol === "https:" && url.origin === origin && !url.username && !url.password && !url.hash ? url : null;
+      } catch (_) { return null; }
+    }
+    // Standard Moodle logout in the user menu carries the current session key.
+    const logout = [...template.content.querySelectorAll(".usermenu a[href], #user-action-menu a[href]")]
+      .map(localURL).filter(url => url?.pathname === "/login/logout.php");
+    if (!logout.length) return {error:"login_required"};
+    if (!logout.every(url => {
+      const keys = url.searchParams.getAll("sesskey");
+      return keys.length === 1 && keys[0] === key;
+    })) return {error:"session_changed", reason:"profile_session_mismatch"};
+    // Identity proof from the user's OWN profile page. Two link kinds are accepted:
+    //  - Forum activity links: /mod/forum/user.php?id=<uid>[&mode=discussions]
+    //  - Course profile links: /user/view.php?id=<uid>&course=<cid> (the "Course details"
+    //    list of active courses, the same place users are told to read their ID from).
+    // Every ID found must be the same single value; anything inconsistent fails closed.
+    const ids = {posts:[], discussions:[], course:[]};
+    const validId = value => /^[1-9][0-9]{0,15}$/.test(value) && Number.isSafeInteger(Number(value));
+    for (const anchor of trees[0].querySelectorAll("a[href]")) {
+      const url = localURL(anchor);
+      if (url?.pathname === "/user/view.php") {
+        const values = url.searchParams.getAll("id"), courses = url.searchParams.getAll("course");
+        if (values.length !== 1 || courses.length !== 1 || !validId(values[0]) || !validId(courses[0]) ||
+            [...url.searchParams.keys()].some(name => !["id", "course", "showallcourses"].includes(name))) return {error:"account_unverified", reason:"profile_link_invalid"};
+        ids.course.push(values[0]);
+        continue;
+      }
+      if (url?.pathname !== "/mod/forum/user.php") continue;
+      const modes = url.searchParams.getAll("mode"), values = url.searchParams.getAll("id");
+      const mode = modes.length === 0 ? "posts" : modes[0];
+      if (modes.length > 1 || !["posts", "discussions"].includes(mode) || values.length !== 1 ||
+          [...url.searchParams.keys()].some(name => name !== "id" && name !== "mode") ||
+          !validId(values[0])) return {error:"account_unverified", reason:"profile_link_invalid"};
+      ids[mode].push(values[0]);
+    }
+    if (ids.posts.length > 1 || ids.discussions.length > 1) return {error:"account_unverified", reason:"profile_link_duplicate"};
+    const forumIds = [...ids.posts, ...ids.discussions];
+    if (forumIds.length === 1) return {error:"account_unverified", reason:"profile_link_incomplete"};
+    const distinct = new Set([...forumIds, ...ids.course]);
+    if (distinct.size === 0) return {error:"account_unverified", reason:"profile_identity_missing"};
+    if (distinct.size !== 1) return {error:"account_unverified", reason:"profile_identity_inconsistent"};
+    const profileId = [...distinct][0];
+    if (expectedUserId !== null && Number(profileId) !== expectedUserId) return {error:"account_mismatch"};
+    if (phase === "probe") return stable() ? {userid:profileId, sesskey:key} : {error:"session_changed"};
+    if (nonce) {
+      const encoder = new TextEncoder();
+      const proof = await crypto.subtle.digest("SHA-256", encoder.encode(nonce + ":" + profileId));
+      return stable() ? {proof:Array.from(new Uint8Array(proof), n => n.toString(16).padStart(2, "0")).join("")} : {error:"session_changed", reason:"page_session_changed"};
+    }
+    if (phase === "before") {
+      globalThis[slot] = stable;
+      setTimeout(() => { delete globalThis[slot]; }, 30000);
+    }
+    return stable() ? {verified:true} : {error:"session_changed", reason:"page_session_changed"};
+  } catch (_) { return {error:"request_failed", http_status:response?.status}; }
+  finally { if (phase === "after") delete globalThis[slot]; }
+}
+
 const allowed = new Set(["core_course_get_enrolled_courses_by_timeline_classification", "core_calendar_get_action_events_by_timesort", "core_courseformat_get_state"]);
 function output(obj) { console.log("MMU_RESULT:" + JSON.stringify(obj)); }
 function liveCreator(entry) {
@@ -6,7 +89,7 @@ function liveCreator(entry) {
 }
 let claimedUserSpace = false;
 let cdpSession = null;
-try {
+if (typeof INPUT !== "undefined") try {
   if (!allowed.has(INPUT.function) && !(INPUT.health && INPUT.function === "core_webservice_get_site_info")) throw new Error("not_allowed");
   let expectedUserId = null;
   if (INPUT.mode !== "synthetic" && !INPUT.enrollmentNonce) {
@@ -126,86 +209,7 @@ try {
   }
   async function checkIdentity(phase) {
     await paceRequest();
-    const identity = await page.evaluate(async ({origin, expectedUserId, localSession, phase, nonce}) => {
-      if (location.origin !== origin || location.protocol !== "https:") return {error:"origin_mismatch"};
-      const key = globalThis.M?.cfg?.sesskey;
-      if (typeof key !== "string" || !key || document.body?.classList?.contains("notloggedin")) return {error:"login_required"};
-      const slot = Symbol.for(localSession);
-      if (phase === "after" && !globalThis[slot]?.()) return {error:"session_changed", reason:"identity_guard_missing"};
-      const stable = () => location.origin === origin && location.protocol === "https:" && globalThis.M?.cfg?.sesskey === key;
-      const endpoint = origin + "/user/profile.php";
-      let response;
-      try {
-        response = await fetch(endpoint, {credentials:"same-origin", cache:"no-store", redirect:"manual", signal:AbortSignal.timeout(7000)});
-        if (response.type === "opaqueredirect" || [401, 403].includes(response.status)) return {error:"login_required", http_status:response.status || undefined};
-        if (!response.ok || response.url !== endpoint || !/^text\/html(?:;|$)/i.test(response.headers.get("content-type") || "")) return {error:"account_unverified", http_status:response.status};
-        const html = await response.text();
-        if (html.length > 2000000) return {error:"account_unverified"};
-        if (!stable()) return {error:"session_changed", reason:"page_session_changed"};
-        // Template contents stay inert. Do not load assets or run scripts from the profile.
-        const template = document.createElement("template");
-        template.innerHTML = html;
-        const trees = template.content.querySelectorAll(".profile_tree");
-        if (trees.length !== 1) return {error:"account_unverified"};
-        function localURL(link) {
-          try {
-            const url = new URL(link.getAttribute("href"), endpoint);
-            return url.protocol === "https:" && url.origin === origin && !url.username && !url.password && !url.hash ? url : null;
-          } catch (_) { return null; }
-        }
-        // Standard Moodle logout in the user menu carries the current session key.
-        const logout = [...template.content.querySelectorAll(".usermenu a[href], #user-action-menu a[href]")]
-          .map(localURL).filter(url => url?.pathname === "/login/logout.php");
-        if (!logout.length) return {error:"login_required"};
-        if (!logout.every(url => {
-          const keys = url.searchParams.getAll("sesskey");
-          return keys.length === 1 && keys[0] === key;
-        })) return {error:"session_changed", reason:"profile_session_mismatch"};
-        // Identity proof from the user's OWN profile page. Two link kinds are accepted:
-        //  - Forum activity links: /mod/forum/user.php?id=<uid>[&mode=discussions]
-        //  - Course profile links: /user/view.php?id=<uid>&course=<cid> (the "Course details"
-        //    list of active courses, the same place users are told to read their ID from).
-        // Every ID found must be the same single value; anything inconsistent fails closed.
-        const ids = {posts:[], discussions:[], course:[]};
-        const validId = value => /^[1-9][0-9]{0,15}$/.test(value) && Number.isSafeInteger(Number(value));
-        for (const anchor of trees[0].querySelectorAll("a[href]")) {
-          const url = localURL(anchor);
-          if (url?.pathname === "/user/view.php") {
-            const values = url.searchParams.getAll("id"), courses = url.searchParams.getAll("course");
-            if (values.length !== 1 || courses.length !== 1 || !validId(values[0]) || !validId(courses[0]) ||
-                [...url.searchParams.keys()].some(name => !["id", "course", "showallcourses"].includes(name))) return {error:"account_unverified", reason:"profile_link_invalid"};
-            ids.course.push(values[0]);
-            continue;
-          }
-          if (url?.pathname !== "/mod/forum/user.php") continue;
-          const modes = url.searchParams.getAll("mode"), values = url.searchParams.getAll("id");
-          const mode = modes.length === 0 ? "posts" : modes[0];
-          if (modes.length > 1 || !["posts", "discussions"].includes(mode) || values.length !== 1 ||
-              [...url.searchParams.keys()].some(name => name !== "id" && name !== "mode") ||
-              !validId(values[0])) return {error:"account_unverified", reason:"profile_link_invalid"};
-          ids[mode].push(values[0]);
-        }
-        if (ids.posts.length > 1 || ids.discussions.length > 1) return {error:"account_unverified", reason:"profile_link_duplicate"};
-        const forumIds = [...ids.posts, ...ids.discussions];
-        if (forumIds.length === 1) return {error:"account_unverified", reason:"profile_link_incomplete"};
-        const distinct = new Set([...forumIds, ...ids.course]);
-        if (distinct.size === 0) return {error:"account_unverified", reason:"profile_identity_missing"};
-        if (distinct.size !== 1) return {error:"account_unverified", reason:"profile_identity_inconsistent"};
-        const profileId = [...distinct][0];
-        if (expectedUserId !== null && Number(profileId) !== expectedUserId) return {error:"account_mismatch"};
-        if (nonce) {
-          const encoder = new TextEncoder();
-          const proof = await crypto.subtle.digest("SHA-256", encoder.encode(nonce + ":" + profileId));
-          return stable() ? {proof:Array.from(new Uint8Array(proof), n => n.toString(16).padStart(2, "0")).join("")} : {error:"session_changed", reason:"page_session_changed"};
-        }
-        if (phase === "before") {
-          globalThis[slot] = stable;
-          setTimeout(() => { delete globalThis[slot]; }, 30000);
-        }
-        return stable() ? {verified:true} : {error:"session_changed", reason:"page_session_changed"};
-      } catch (_) { return {error:"request_failed", http_status:response?.status}; }
-      finally { if (phase === "after") delete globalThis[slot]; }
-    }, {origin:INPUT.origin, expectedUserId, localSession, phase, nonce:INPUT.enrollmentNonce});
+    const identity = await page.evaluate(verifyMoodleProfile, {origin:INPUT.origin, expectedUserId, localSession, phase, nonce:INPUT.enrollmentNonce});
     await verifySharedControl();
     return identity;
   }
@@ -244,9 +248,8 @@ try {
         assignmentCourseId:INPUT.rendered.assignmentCourseId ?? null,
       })
       : INPUT.deepFetch
-      ? await page.evaluate((await import(INPUT.deepFetchUri)).runDeepFetch, {
-        origin:INPUT.origin, localSession, ...INPUT.deepFetch,
-      })
+      ? await (await import(INPUT.deepFetchUri)).fetchDeepGroup(
+          page, INPUT.deepFetch, INPUT.origin, localSession, paceRequest, INPUT.browserBackend)
       : await page.evaluate(async ({origin, method, params, summaryOnly, assignmentId, folderId, forumMetadata, deepCatalog, allowRetry, localSession}) => {
       if (location.origin !== origin || location.protocol !== new URL(origin).protocol) return {error:"origin_mismatch"};
       if (globalThis.document?.body?.classList?.contains("notloggedin")) return {error:"login_required"};

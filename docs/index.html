@@ -16,8 +16,8 @@
   <link rel="manifest" href="site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=20261214g">
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css?v=0300">
 </head>
 <body>
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -56,16 +56,15 @@
     <section class="hero">
       <div class="container">
         <div class="hero-top">
-          <p class="spec-line" data-i18n="specLine">WINDOWS 10 / 11 · STRICTLY READ-ONLY · LOCAL DPAPI · MIT LICENSE</p>
-          <h1 id="main-heading" tabindex="-1" data-i18n-html="heroTitleHtml">Every MMU <em class="ink-blue">deadline</em>, <em class="ink-red">attendance line</em>, and class notice — <span class="hl-blue">locally verified.</span></h1>
+          <p class="spec-line" data-i18n="specLine">v0.3.0 · WINDOWS 10 / 11 x64 · LOCAL DPAPI</p>
+          <h1 id="main-heading" tabindex="-1" data-i18n-html="heroTitleHtml">When a <em class="ink-blue">deadline moves,</em> know what changed.</h1>
           <div class="hero-subrow">
-            <p class="hero-lead" data-i18n-html="heroLeadHtml">
-              A quiet Windows companion for Multimedia University students. It watches <span class="kw-blue">eBwise deadline changes</span>, <span class="kw-red">CLiC 80% attendance</span>, Teams course channels, and optional Google Calendar / .ics sync — <span class="kw-safe">without storing your password</span> or touching your submissions.
-            </p>
+            <p class="hero-lead" data-i18n-html="heroLeadHtml">Check eBwise deadlines, CLiC attendance and course notices in one place. MMU Academic Agent keeps a local copy on your PC. You decide what goes into Google Calendar.</p>
             <div class="hero-actions">
-              <a href="#start" class="btn btn-solid" data-i18n="ctaStart">Start Guided Setup</a>
-              <a href="#film" id="hero-watch-btn" class="btn btn-outline" data-i18n="ctaFilm">Watch 2:46 Film</a>
-              <a href="https://github.com/wingkit123/MMU-Academic-Agent" class="btn btn-text" target="_blank" rel="noopener noreferrer" data-i18n="ctaGithub">GitHub ↗</a>
+              <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.0/MMU-Academic-Agent-v0.3.0-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+              <a href="#start" class="btn btn-outline" data-i18n="ctaStart">Setup guide</a>
+              <a href="#film" id="hero-watch-btn" class="btn btn-text" data-i18n="ctaFilm">Watch 2:46 Film</a>
+
             </div>
           </div>
         </div>
@@ -352,19 +351,19 @@
           <span class="rule-tag" data-i18n="browserRuleTag">SESSION RULE</span>
           <p>
             <strong data-i18n="browserRuleTitle">Keep the dedicated Chrome/Edge window minimized — not closed.</strong>
-            <span data-i18n="browserRuleBody"> Because no password is stored, automatic 09:00 and 21:00 syncs rely on that signed-in window. If it closes, Windows pops up a one-click notification to reopen it.</span>
+            <span data-i18n="browserRuleBody"> Scheduled refreshes and optional 15-minute checks use this signed-in session. A closed browser pauses live checks.</span>
           </p>
         </div>
 
         <div class="setup-workbench">
           <div class="workbench-top">
             <div class="setup-tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Setup paths">
-              <button type="button" role="tab" id="tab-ai" aria-selected="true" focusgroupstart data-tab="ai">
+              <button type="button" role="tab" id="tab-ai" aria-selected="false" data-tab="ai">
                 <span data-i18n="tabAiLabel">AI Assistant Setup</span>
-                <span class="tab-tag" data-i18n="tabRecommended">Fastest</span>
+                <span class="tab-tag" data-i18n="tabRecommended">Optional</span>
               </button>
-              <button type="button" role="tab" id="tab-installer" aria-selected="false" data-tab="installer">
-                <span data-i18n="tabInstallerLabel">Double-Click Installer</span>
+              <button type="button" role="tab" id="tab-installer" aria-selected="true" focusgroupstart data-tab="installer">
+                <span data-i18n="tabInstallerLabel">Windows ZIP</span>
               </button>
               <button type="button" role="tab" id="tab-calendar" aria-selected="false" data-tab="calendar">
                 <span data-i18n="tabCalendarLabel">Calendar Only</span>
@@ -374,7 +373,7 @@
 
           <div class="wizard-panels">
             <!-- Panel 1: AI Assistant -->
-            <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" data-panel="ai">
+            <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" data-panel="ai" hidden="until-found">
               <div class="tabpanel-inner">
                 <div class="client-bar">
                   <span class="client-bar-label" data-i18n="chooseClientLabel">AI Client</span>
@@ -392,7 +391,7 @@
                       <span class="step-num" aria-hidden="true">01</span>
                       <div class="step-copy">
                         <strong data-i18n="aiCheck1Title">Copy the tailored setup prompt &amp; paste it into your AI chat</strong>
-                        <span data-i18n="aiCheck1Desc">Clones the repo, installs dependencies, and runs the offline pytest suite.</span>
+                        <span data-i18n="aiCheck1Desc">Checks the release checksum and tests the bundled runtime.</span>
                       </div>
                     </div>
                   </li>
@@ -400,7 +399,7 @@
                     <div class="step-main">
                       <span class="step-num" aria-hidden="true">02</span>
                       <div class="step-copy">
-                        <strong data-i18n="aiCheck2Title">Sign in to eBwise &amp; CLiC inside the dedicated browser window</strong>
+                        <strong data-i18n="aiCheck2Title">Double-click bootstrap.cmd and sign in</strong>
                         <span data-i18n="aiCheck2Desc">Complete MMU MFA in the dedicated Chrome/Edge window, then minimize it.</span>
                       </div>
                     </div>
@@ -409,8 +408,8 @@
                     <div class="step-main">
                       <span class="step-num" aria-hidden="true">03</span>
                       <div class="step-copy">
-                        <strong data-i18n="aiCheck3Title">Run .\mmu.cmd setup in a normal Windows PowerShell window</strong>
-                        <span data-i18n="aiCheck3Desc">Binds your numeric Moodle user ID locally, refreshes snapshots, and verifies MCP health_check.</span>
+                        <strong data-i18n="aiCheck3Title">Verify your local snapshot</strong>
+                        <span data-i18n="aiCheck3Desc">Run .\mmu.cmd doctor. Verify health_check in your AI client.</span>
                       </div>
                     </div>
                   </li>
@@ -430,15 +429,15 @@
             </div>
 
             <!-- Panel 2: Double-Click Installer -->
-            <div role="tabpanel" id="panel-installer" aria-labelledby="tab-installer" data-panel="installer" hidden="until-found">
+            <div role="tabpanel" id="panel-installer" aria-labelledby="tab-installer" data-panel="installer">
               <div class="tabpanel-inner">
                 <ol class="setup-steps">
                   <li class="step-row">
                     <div class="step-main">
                       <span class="step-num" aria-hidden="true">01</span>
                       <div class="step-copy">
-                        <strong data-i18n="pathAStep1Title">Download &amp; extract the ZIP</strong>
-                        <span data-i18n="pathAStep1">Extract the release ZIP to a normal folder (for example D:\MMU-Academic-Agent).</span>
+                        <strong data-i18n="pathAStep1Title">Extract the Windows x64 ZIP</strong>
+                        <span data-i18n="pathAStep1">Choose a new folder. Keep Chrome or Edge installed.</span>
                       </div>
                     </div>
                   </li>
@@ -447,7 +446,7 @@
                       <span class="step-num" aria-hidden="true">02</span>
                       <div class="step-copy">
                         <strong data-i18n="pathAStep2Title">Double-click bootstrap.cmd</strong>
-                        <span data-i18n="pathAStep2">Checks Python 3.11+, Node.js 18+, and Git, then creates the local virtual environment.</span>
+                        <span data-i18n="pathAStep2">Python and Node.js are included. No Git or package installation required.</span>
                       </div>
                     </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\bootstrap.cmd"><code>.\bootstrap.cmd</code></button>
@@ -457,7 +456,7 @@
                       <span class="step-num" aria-hidden="true">03</span>
                       <div class="step-copy">
                         <strong data-i18n="pathAStep3Title">Sign in &amp; verify with doctor</strong>
-                        <span data-i18n="pathAStep3">Sign in to eBwise and CLiC in the dedicated window (keep minimized), then run .\mmu.cmd doctor.</span>
+                        <span data-i18n="pathAStep3">Select services and sign in yourself. Keep the dedicated window open, then check setup with doctor.</span>
                       </div>
                     </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd doctor"><code>.\mmu.cmd doctor</code></button>
@@ -465,7 +464,7 @@
                 </ol>
 
                 <div class="workbench-actions">
-                  <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases" class="btn btn-solid" target="_blank" rel="noopener noreferrer" data-i18n="pathADownload">Download Latest Release ↗</a>
+                  <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.0/MMU-Academic-Agent-v0.3.0-windows.zip" class="btn btn-solid" target="_blank" rel="noopener noreferrer" data-i18n="pathADownload">Download v0.3.0 ZIP</a>
                   <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/wiki/Home.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="pathAWiki">Read Student Wiki ↗</a>
                 </div>
               </div>
@@ -489,8 +488,8 @@
                     <div class="step-main">
                       <span class="step-num" aria-hidden="true">02</span>
                       <div class="step-copy">
-                        <strong data-i18n="pathCStep2Title">Export .ics or preview Google Calendar diff</strong>
-                        <span data-i18n="pathCStep2">Import the generated .ics into Apple/Outlook/Google Calendar, or preview direct Google sync before writing.</span>
+                        <strong data-i18n="pathCStep2Title">Export .ics or preview Google Calendar changes</strong>
+                        <span data-i18n="pathCStep2">Import .ics manually or run .\mmu.cmd calendar-sync -Preview. Signing in writes no events.</span>
                       </div>
                     </div>
                     <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd export-ics"><code>.\mmu.cmd export-ics</code></button>
@@ -499,11 +498,11 @@
                     <div class="step-main">
                       <span class="step-num" aria-hidden="true">03</span>
                       <div class="step-copy">
-                        <strong data-i18n="pathCStep3Title">Enable twice-daily 09:00 &amp; 21:00 auto-sync</strong>
-                        <span data-i18n="pathCStep3">Installs a local Windows Scheduled Task with clickable recovery notifications.</span>
+                        <strong data-i18n="pathCStep3Title">Choose when to sync</strong>
+                        <span data-i18n="pathCStep3">Daily runs are at 09:00 and 21:00. Add 15-minute eBwise checks if needed. Automatic Calendar writes require separate consent after your first preview and confirmation.</span>
                       </div>
                     </div>
-                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd schedule -RunNow"><code>.\mmu.cmd schedule -RunNow</code></button>
+                    <button type="button" class="cmd-copy-btn" data-copy-cmd=".\mmu.cmd configure"><code>.\mmu.cmd configure</code></button>
                   </li>
                 </ol>
 
@@ -577,6 +576,6 @@
     </div>
   </footer>
 
-  <script type="module" src="site.js?v=20261214g"></script></script>
+  <script defer src="site.js?v=0300"></script>
 </body>
 </html>

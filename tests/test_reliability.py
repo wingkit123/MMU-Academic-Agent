@@ -401,7 +401,7 @@ def test_ambiguous_correction_is_blocked_and_visible_in_preview(monkeypatch):
     monkeypatch.setattr(calendar_sync, "extract_announcement_notices", lambda *args: {
         "week1_monday": None, "notices": [{"review_required": True}], "undated": []})
     monkeypatch.setattr(calendar_sync, "load_syllabus_notices", lambda *args, **kwargs: ([], []))
-    monkeypatch.setattr(calendar_sync, "merge_notices", lambda notices, rows: notices)
+    monkeypatch.setattr(calendar_sync, "merge_notices", lambda notices, rows, **kwargs: notices)
     monkeypatch.setattr(calendar_sync, "build_calendar_plan", lambda *args, **kwargs: [])
     monkeypatch.setattr(calendar_sync, "_load_state", lambda: {})
     monkeypatch.setattr(calendar_sync, "_existing_for_plan", lambda *args: ({}, False))

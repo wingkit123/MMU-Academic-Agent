@@ -194,6 +194,7 @@ DEFAULT_USER_PREFERENCES = {
     "outlook": True,
     "teams": True,
     "schedule": True,
+    "fast_check": False,
     "calendar_sync": False,
     "calendar": {
         "enabled": False,
@@ -217,6 +218,7 @@ def load_user_preferences():
         "outlook": DEFAULT_USER_PREFERENCES["outlook"],
         "teams": DEFAULT_USER_PREFERENCES["teams"],
         "schedule": DEFAULT_USER_PREFERENCES["schedule"],
+        "fast_check": DEFAULT_USER_PREFERENCES["fast_check"],
         "calendar_sync": False,
         "calendar": dict(DEFAULT_USER_PREFERENCES["calendar"]),
     }
@@ -232,7 +234,7 @@ def load_user_preferences():
         for key in ("attendance", "class_schedule", "examinations"):
             if key in clic_raw:
                 prefs["clic"][key] = bool(clic_raw[key])
-    for key in ("outlook", "teams", "schedule"):
+    for key in ("outlook", "teams", "schedule", "fast_check"):
         if key in raw:
             prefs[key] = bool(raw[key])
 
@@ -242,7 +244,9 @@ def load_user_preferences():
     if is_v2 and isinstance(cal_raw, dict):
         for key in ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused"):
             if key in cal_raw:
-                prefs["calendar"][key] = bool(cal_raw[key])
+                prefs["calendar"][key] = cal_raw[key] is True
+        if not prefs["calendar"]["manual_write_confirmed"] or not prefs["calendar"]["enabled"]:
+            prefs["calendar"]["auto_write_authorized"] = False
         prefs["calendar_sync"] = bool(prefs["calendar"]["auto_write_authorized"])
     else:
         # Legacy v1 upgrade: preserve read-only choices, never treat legacy calendar_sync=true as explicit auto-write authorization.
@@ -270,6 +274,7 @@ def save_user_preferences(prefs):
         "outlook": bool(prefs.get("outlook", current["outlook"])),
         "teams": bool(prefs.get("teams", current["teams"])),
         "schedule": bool(prefs.get("schedule", current["schedule"])),
+        "fast_check": bool(prefs.get("fast_check", current["fast_check"])),
         "calendar": {
             key: bool((prefs.get("calendar") or {}).get(key, current["calendar"][key]))
             for key in ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused")
@@ -304,10 +309,11 @@ def is_module_enabled(module_key, prefs=None):
         return bool((p.get("clic") or {}).get("examinations", True))
     if module_key == "clic":
         return any(bool(v) for v in (p.get("clic") or {}).values())
-    if module_key in {"outlook", "teams", "schedule"}:
-        return bool(p.get(module_key, True))
+    if module_key in {"outlook", "teams", "schedule", "fast_check"}:
+        return bool(p.get(module_key, False if module_key == "fast_check" else True))
     if module_key == "calendar":
         return bool((p.get("calendar") or {}).get("enabled", False))
-    if module_key == "calendar_auto_write":
-        return bool((p.get("calendar") or {}).get("auto_write_authorized", False))
+    if module_key in {"calendar_auto_write", "calendar.auto_write"}:
+        cal = p.get("calendar") or {}
+        return all(cal.get(k) is True for k in ("enabled", "manual_write_confirmed", "auto_write_authorized"))
     return False

@@ -36,7 +36,7 @@ ENROLL_HINTS = {
     "account_unverified": "eBwise did not show your own course or forum profile links. Open one of your current courses once in the dedicated window, reload eBwise, and retry.",
     "ambiguous_page": "more than one eBwise tab is open in the dedicated window. Close the extras and retry.",
     "cdp_unavailable": "the dedicated Chrome/Edge window is not running. Run `mmu.cmd start-browser` first.",
-    "browser_dependency_missing": "the Chrome/Edge driver is not installed. Run `npm install --omit=dev` in the repo folder.",
+    "browser_dependency_missing": "the Chrome/Edge driver is not installed. Run `npm.cmd install --omit=dev` in the repo folder.",
     "session_changed": "the eBwise session changed while checking. Reload eBwise in the dedicated window and retry.",
     "account_not_pinned": "no account is bound yet. Run `mmu.cmd enroll` first.",
     "confirmation_required": "nothing was saved.",

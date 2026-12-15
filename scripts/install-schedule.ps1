@@ -7,6 +7,10 @@ param(
   [switch]$NoTeams,
   [switch]$SkipCalendar,
   [switch]$EnableCalendar,
+  [switch]$FastCheck,
+  [switch]$NoFastCheck,
+  [ValidateRange(10,60)]
+  [int]$FastCheckIntervalMinutes = 15,
   [switch]$ReplaceOptions,
   # Start the registered task now, wait for it to finish, and report each step from its log.
   [switch]$RunNow,
@@ -19,11 +23,19 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Json($Value) { Write-Output ($Value | ConvertTo-Json -Compress -Depth 6) }
 
+$fastTaskName = "$TaskName-FastCheck"
+
 if ($Uninstall) {
   Set-MmuToastProtocol -Remove
-  if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    Write-Json @{ status = 'uninstalled'; task_name = $TaskName }
+  $removed = @()
+  foreach ($tn in @($TaskName, $fastTaskName)) {
+    if (Get-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue) {
+      Unregister-ScheduledTask -TaskName $tn -Confirm:$false
+      $removed += $tn
+    }
+  }
+  if ($removed.Count -gt 0) {
+    Write-Json @{ status = 'uninstalled'; task_name = $TaskName; removed_tasks = $removed }
   } else {
     Write-Json @{ status = 'not_found'; task_name = $TaskName }
   }
@@ -99,13 +111,17 @@ if ($RunNow) {
 if ($IncludeOutlook -and $NoOutlook) { throw 'Cannot specify both -IncludeOutlook and -NoOutlook.' }
 if ($IncludeTeams -and $NoTeams) { throw 'Cannot specify both -IncludeTeams and -NoTeams.' }
 if ($SkipCalendar -and $EnableCalendar) { throw 'Cannot specify both -SkipCalendar and -EnableCalendar.' }
+if ($FastCheck -and $NoFastCheck) { throw 'Cannot specify both -FastCheck and -NoFastCheck.' }
 
 $effectiveOutlook = $false
 $effectiveTeams = $false
 $effectiveSkipCalendar = $false
+$effectiveFastCheck = $false
 
 $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+$existingFastTask = Get-ScheduledTask -TaskName $fastTaskName -ErrorAction SilentlyContinue
 $existingArgs = if ($existingTask -and $existingTask.Actions) { [string]$existingTask.Actions[0].Arguments } else { '' }
+$existingFastArgs = if ($existingFastTask -and $existingFastTask.Actions) { [string]$existingFastTask.Actions[0].Arguments } else { '' }
 
 if ($PSBoundParameters.ContainsKey('IncludeOutlook')) {
   $effectiveOutlook = [bool]$IncludeOutlook
@@ -129,6 +145,14 @@ if ($PSBoundParameters.ContainsKey('SkipCalendar')) {
   $effectiveSkipCalendar = $false
 } elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|$)') {
   $effectiveSkipCalendar = $true
+}
+
+if ($PSBoundParameters.ContainsKey('FastCheck')) {
+  $effectiveFastCheck = [bool]$FastCheck
+} elseif ($NoFastCheck) {
+  $effectiveFastCheck = $false
+} elseif (-not $ReplaceOptions -and $existingFastTask -and $existingFastArgs -match '(?:^|\s)-FastCheck(?:\s|$)') {
+  $effectiveFastCheck = $true
 }
 
 $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
@@ -206,12 +230,53 @@ if (-not $registered) {
   throw $lastRegError
 }
 
+# Optional two-tier fast path: lightweight HTTP-only check every N minutes (no browser launch).
+$fastRegistered = $false
+if ($effectiveFastCheck) {
+  $fastArgs = $taskArgs + ' -FastCheck'
+  $fastAction = New-ScheduledTaskAction `
+    -Execute $pwshPath `
+    -Argument $fastArgs `
+    -WorkingDirectory (Split-Path $PSScriptRoot -Parent)
+  $fastTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $FastCheckIntervalMinutes)
+  $fastSettings = New-ScheduledTaskSettingsSet `
+    -StartWhenAvailable `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 15) `
+    -MultipleInstances IgnoreNew
+  $fastDesc = "MMU eBwise lightweight HTTP-only fast check (every $FastCheckIntervalMinutes min; triggers full sync only when new announcements or deadline changes are detected)."
+  foreach ($candidate in $principalCandidates) {
+    try {
+      $fastRegParams = @{
+        TaskName    = $fastTaskName
+        Action      = $fastAction
+        Trigger     = $fastTrigger
+        Settings    = $fastSettings
+        Description = $fastDesc
+        Force       = $true
+      }
+      if ($null -ne $candidate) { $fastRegParams['Principal'] = $candidate }
+      Register-ScheduledTask @fastRegParams | Out-Null
+      $fastRegistered = $true
+      break
+    } catch { $fastError = $_ }
+  }
+  if (-not $fastRegistered) { throw $fastError }
+} elseif ($existingFastTask -and $existingFastTask.TaskName -eq $fastTaskName -and
+          $existingFastArgs -match '(?:^|\s)-FastCheck(?:\s|$)') {
+  Unregister-ScheduledTask -TaskName $fastTaskName -Confirm:$false -ErrorAction Stop
+}
+
 Set-MmuToastProtocol
 $info = Get-ScheduledTaskInfo -TaskName $TaskName
 Write-Json @{
   status = 'registered'
   task_name = $TaskName
-  schedule = 'Daily 09:00 and 21:00 local time (StartWhenAvailable)'
+  fast_check_task = if ($fastRegistered) { $fastTaskName } else { $null }
+  fast_check_enabled = [bool]$fastRegistered
+  fast_check_interval_minutes = if ($fastRegistered) { $FastCheckIntervalMinutes } else { $null }
+  schedule = if ($fastRegistered) { "Two-tier: HTTP fast-check every ${FastCheckIntervalMinutes}m + daily full sync at 09:00 and 21:00" } else { 'Daily 09:00 and 21:00 local time (StartWhenAvailable)' }
   include_outlook = [bool]$effectiveOutlook
   include_teams = [bool]$effectiveTeams
   skip_calendar = [bool]$effectiveSkipCalendar

@@ -31,6 +31,8 @@ MODULES = [
     {"id": "6", "key": "teams", "label": "Teams", "required": False, "cache_kind": "teams"},
     {"id": "7", "key": "schedule", "label": "Background Sync", "required": False, "cache_kind": None},
     {"id": "8", "key": "calendar", "label": "Google Calendar", "required": False, "cache_kind": None},
+    {"id": "9", "key": "calendar.auto_write", "label": "Calendar Auto-Sync", "required": False, "cache_kind": None},
+    {"id": "10", "key": "fast_check", "label": "Fast Check (15m)", "required": False, "cache_kind": None},
 ]
 
 _KEY_TO_MODULE = {m["key"]: m for m in MODULES}
@@ -45,6 +47,10 @@ def _get_state(prefs, key):
         return bool((prefs.get("clic") or {}).get(sub, True))
     if key == "calendar":
         return bool((prefs.get("calendar") or {}).get("enabled", False))
+    if key == "calendar.auto_write":
+        return bool((prefs.get("calendar") or {}).get("auto_write_authorized", False))
+    if key == "fast_check":
+        return bool(prefs.get("fast_check", False))
     return bool(prefs.get(key, True))
 
 
@@ -54,6 +60,7 @@ def _set_state(prefs, key, enabled):
         "outlook": bool(prefs.get("outlook", True)),
         "teams": bool(prefs.get("teams", True)),
         "schedule": bool(prefs.get("schedule", True)),
+        "fast_check": bool(prefs.get("fast_check", False)),
         "calendar": dict(prefs.get("calendar") or {}),
     }
     if key.startswith("clic."):
@@ -65,7 +72,12 @@ def _set_state(prefs, key, enabled):
             # Disabling Google Calendar revokes local auto-write authorization without deleting remote events.
             updated["calendar"]["auto_write_authorized"] = False
             updated["calendar"]["manual_write_confirmed"] = False
-    elif key in {"outlook", "teams", "schedule"}:
+    elif key == "calendar.auto_write":
+        updated["calendar"]["auto_write_authorized"] = bool(enabled)
+        if enabled:
+            updated["calendar"]["enabled"] = True
+            updated["calendar"]["legacy_paused"] = False
+    elif key in {"outlook", "teams", "schedule", "fast_check"}:
         updated[key] = bool(enabled)
     return updated
 
@@ -102,6 +114,10 @@ def sync_schedule_with_preferences(prefs, *, apply_schedule=True):
             cmd.append("-IncludeOutlook")
         if prefs.get("teams"):
             cmd.append("-IncludeTeams")
+        if prefs.get("fast_check"):
+            cmd.append("-FastCheck")
+        else:
+            cmd.append("-NoFastCheck")
         if not (prefs.get("calendar") or {}).get("auto_write_authorized", False):
             cmd.append("-SkipCalendar")
 
@@ -123,6 +139,8 @@ def apply_module_change(module_key, enabled, *, delete_cache=False, sync_schedul
         raise MoodleError("module_required", "eBwise is required and cannot be disabled.")
 
     prefs = load_user_preferences()
+    if module_key == "calendar.auto_write" and enabled and not prefs["calendar"]["manual_write_confirmed"]:
+        raise MoodleError("confirmation_required", r"Run .\mmu.cmd calendar-sync and review the first changes before enabling automatic updates.")
     next_prefs = _set_state(prefs, module_key, enabled)
     saved = save_user_preferences(next_prefs)
 
@@ -134,7 +152,7 @@ def apply_module_change(module_key, enabled, *, delete_cache=False, sync_schedul
             cache_status = f"error:{exc}"
 
     sched_result = {"applied": False, "status": "unchanged"}
-    if sync_schedule and module_key in {"outlook", "teams", "schedule", "calendar"}:
+    if sync_schedule and module_key in {"outlook", "teams", "schedule", "calendar", "calendar.auto_write", "fast_check"}:
         if saved.get("schedule") or module_key == "schedule":
             sched_result = sync_schedule_with_preferences(saved, apply_schedule=True)
 
@@ -162,7 +180,11 @@ def render_menu(prefs):
                 suffix = "  Connected (preview required)"
             else:
                 suffix = "  Run: .\\mmu.cmd calendar-auth"
-        lines.append(f" [{mod['id']}] {mod['label']:<22} {state_str}{suffix}")
+        elif mod["key"] == "calendar.auto_write":
+            suffix = "  Auto-writes when review_required=false" if on else "  Manual preview/write only"
+        elif mod["key"] == "fast_check":
+            suffix = "  HTTP-only check every 15m (triggers sync on change)" if on else "  Twice-daily full sync only"
+        lines.append(f" [{mod['id']:>2}] {mod['label']:<22} {state_str}{suffix}")
     lines.append("")
     return "\n".join(lines)
 
@@ -180,7 +202,7 @@ def _interactive_loop(*, sync_schedule=True):
             return 0
         mod = _ID_TO_MODULE.get(choice)
         if not mod:
-            print("Invalid selection. Choose a number between 1 and 8, or press Enter to finish.")
+            print(f"Invalid selection. Choose a number between 1 and {len(MODULES)}, or press Enter to finish.")
             continue
         if mod["required"]:
             print("eBwise is required and cannot be turned off.")
@@ -210,6 +232,9 @@ def _interactive_loop(*, sync_schedule=True):
             if result["schedule_sync"].get("status") == "error":
                 print(f"Warning: preferences saved, but scheduled task update failed: {result['schedule_sync'].get('detail')}")
         else:
+            if mod["key"] == "calendar.auto_write" and not prefs["calendar"]["manual_write_confirmed"]:
+                print(r"Run .\mmu.cmd calendar-sync to preview and confirm the first write, then allow automatic updates.")
+                continue
             result = apply_module_change(mod["key"], True, delete_cache=False, sync_schedule=sync_schedule)
             print(f"{mod['label']} is now ON.")
             if mod["key"] == "calendar":

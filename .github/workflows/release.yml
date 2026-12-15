@@ -34,12 +34,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.15.2'
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '26.13.1'
 
       - name: Install dependencies and run tests
         shell: pwsh
@@ -47,21 +47,24 @@ jobs:
           python -m venv .venv
           .\.venv\Scripts\python.exe -m pip install --upgrade pip
           .\.venv\Scripts\python.exe -m pip install -e ".[test,html,pdf]"
-          npm install --omit=dev
-          .\.venv\Scripts\python.exe -m pytest -q tests/test_batch1_fixes.py tests/test_batch2_setup_ux.py tests/test_batch3_configure_cache.py tests/test_batch4_gcal_auth_gates.py
+          npm.cmd ci --omit=dev --ignore-scripts
+          .\.venv\Scripts\python.exe -m pytest -q tests/test_batch1_fixes.py tests/test_batch2_setup_ux.py tests/test_batch3_configure_cache.py tests/test_batch4_gcal_auth_gates.py tests/test_sync_batch.py tests/test_issues_6_to_9.py
 
       - name: Package Windows Release ZIP
         id: package
         shell: pwsh
         env:
+          INPUT_TAG: ${{ inputs.tag }}
           MMU_GCAL_CLIENT_SECRETS_JSON: ${{ secrets.MMU_GCAL_CLIENT_SECRETS_JSON }}
           MMU_GCAL_CLIENT_ID: ${{ secrets.MMU_GCAL_CLIENT_ID }}
           MMU_GCAL_CLIENT_SECRET: ${{ secrets.MMU_GCAL_CLIENT_SECRET }}
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $tag = if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG } else { $env:GITHUB_REF_NAME }
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$') { throw 'Invalid release tag' }
           $requireOAuth = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.require_gcal_oauth }}" -eq "true" } else { $true }
           $args = @{
             Version = $tag
+            Portable = $true
             GcalSecretsJson = $env:MMU_GCAL_CLIENT_SECRETS_JSON
             GcalClientId = $env:MMU_GCAL_CLIENT_ID
             GcalClientSecret = $env:MMU_GCAL_CLIENT_SECRET
@@ -88,22 +91,8 @@ jobs:
             $tag -match '-'
           }
           $zipName = Split-Path $zipPath -Leaf
-          $notes = @(
-            "## MMU Academic Agent ($tag)",
-            "",
-            "### Quick Start (Windows)",
-            "1. Download and extract ``$zipName``.",
-            "2. Open a normal Windows PowerShell window in the extracted folder and run:",
-            '```powershell',
-            '.\bootstrap.cmd',
-            '```',
-            "3. To connect Google Calendar (desktop OAuth client is already bundled in this release):",
-            '```powershell',
-            '.\mmu.cmd calendar-auth',
-            '.\mmu.cmd calendar-sync',
-            '```',
-            '*(If Google shows "Google hasn''t verified this app", click **Advanced -> Go to MMU Academic Agent**.)*'
-          ) -join "`n"
+          $notes = Get-Content -LiteralPath '.\docs\RELEASE.md' -Raw -Encoding UTF8
+          if (-not $notes.Contains($zipName)) { throw 'Release notes must match the ZIP version.' }
           $ghArgs = @('release', 'create', $tag, $zipPath, $shaPath, '--title', "MMU Academic Agent $tag", '--notes', $notes)
           if ($isPrerelease) { $ghArgs += '--prerelease' }
           if ("${{ github.event_name }}" -eq "workflow_dispatch") { $ghArgs += @('--target', "${{ github.sha }}") }

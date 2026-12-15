@@ -61,6 +61,11 @@ param(
   [switch]$IncludeOutlook,
   [switch]$IncludeTeams,
   [switch]$SkipCalendar,
+  [ValidatePattern('^[0-9a-f]{32}$')][string]$FastReceipt,
+  [switch]$FastCheck,
+  [switch]$NoFastCheck,
+  [ValidateRange(10,60)]
+  [int]$FastCheckIntervalMinutes = 15,
   [switch]$ReplaceOptions,
   [switch]$Json,
   [switch]$List,
@@ -81,7 +86,7 @@ param(
   [string]$Language
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule')
+$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -92,6 +97,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd start-browser            Open the dedicated Chrome/Edge window',
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
+    '  .\mmu.cmd fast-check               Lightweight HTTP-only check for new announcements/deadlines',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
     '  .\mmu.cmd teams-sync               Pull read-only Teams Web channel posts, assignments & meetings',
     '  .\mmu.cmd plan-timetable -FromPlanner Read My Planner and compare classes (Alpha)',
@@ -156,6 +162,14 @@ if ($Action -eq 'schedule') {
   if ($PSBoundParameters.ContainsKey('SkipCalendar')) {
     if ($SkipCalendar) { $installArgs += '-SkipCalendar' } else { $installArgs += '-EnableCalendar' }
   }
+  if ($PSBoundParameters.ContainsKey('FastCheck')) {
+    if ($FastCheck) { $installArgs += '-FastCheck' } else { $installArgs += '-NoFastCheck' }
+  } elseif ($NoFastCheck) {
+    $installArgs += '-NoFastCheck'
+  }
+  if ($PSBoundParameters.ContainsKey('FastCheckIntervalMinutes')) {
+    $installArgs += @('-FastCheckIntervalMinutes', [string]$FastCheckIntervalMinutes)
+  }
   # Registering is idempotent and keeps the options of an existing task unless explicitly passed or -ReplaceOptions is set.
   & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
   if ($LASTEXITCODE -ne 0 -or -not $RunNow) { exit $LASTEXITCODE }
@@ -182,6 +196,11 @@ $effectiveBrowser = if ($PSBoundParameters.ContainsKey('Browser')) {
   'cdp'
 }
 $python = Join-Path (Split-Path $PSScriptRoot -Parent) '.venv\Scripts\python.exe'
+$portable = Join-Path (Split-Path $PSScriptRoot -Parent) 'portable'
+if (Test-Path -LiteralPath (Join-Path $portable 'python.exe') -PathType Leaf) {
+  $python = Join-Path $portable 'python.exe'
+  $env:PATH = "$portable;$env:PATH"
+}
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
   [Console]::Error.WriteLine('Project virtual environment (.venv) is not installed yet.')
   [Console]::Error.WriteLine('Run .\bootstrap.cmd first to install Python/Node dependencies and run setup.')
@@ -208,8 +227,15 @@ if ($Action -eq 'doctor') {
   & $python @doctorArgs
   exit $LASTEXITCODE
 }
+if ($Action -eq 'fast-check') {
+  $fcArgs = @('-I', '-m', 'mmu_agent.fast_check', '--cdp-url', "http://127.0.0.1:$CdpPort")
+  if ($FastReceipt) { $fcArgs += @('--ack', $FastReceipt) }
+  if ($Preview) { $fcArgs += '--dry-run' }
+  & $python @fcArgs
+  exit $LASTEXITCODE
+}
 if (($WaitForSyncMinutes -or $Fast) -and $Action -ne 'verify-local') { throw 'Verification options apply only to verify-local.' }
-if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','teams-sync','export-ics','syllabus-import') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, teams-sync, export-ics, or syllabus-import.' }
+if ($Preview -and $Action -notin 'verify-local','calendar-sync','clic-sync','outlook-sync','teams-sync','export-ics','syllabus-import','fast-check') { throw 'Preview applies only to verify-local, calendar-sync, clic-sync, outlook-sync, teams-sync, export-ics, syllabus-import, or fast-check.' }
 if ($PdfPath -and $Action -ne 'syllabus-import') { throw 'Use -PdfPath only with syllabus-import.' }
 if ($CourseCode -and $Action -notin 'syllabus-import','syllabus-remove') { throw 'Use -CourseCode only with syllabus-import or syllabus-remove.' }
 if ($Action -eq 'syllabus-import' -and (-not $PdfPath -or -not $CourseCode)) { throw 'syllabus-import needs -PdfPath <file.pdf> and -CourseCode <e.g. MESF6223>.' }
@@ -221,6 +247,7 @@ if ($IncludeClic -and $Action -ne 'start-browser') { throw 'Use -IncludeClic onl
 if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeOutlook only with start-browser or schedule.' }
 if ($IncludeTeams -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeTeams only with start-browser or schedule.' }
 if ($SkipCalendar -and $Action -ne 'schedule') { throw 'Use -SkipCalendar only with schedule.' }
+if (($FastCheck -or $NoFastCheck -or $PSBoundParameters.ContainsKey('FastCheckIntervalMinutes')) -and $Action -ne 'schedule') { throw 'Use -FastCheck, -NoFastCheck, and -FastCheckIntervalMinutes only with schedule.' }
 if ($ReplaceOptions -and $Action -ne 'schedule') { throw 'Use -ReplaceOptions only with schedule.' }
 if ($Json -and $Action -notin 'doctor','configure','weekly-digest') { throw 'Use -Json only with doctor, configure, or weekly-digest.' }
 if (($List -or $Enable -or $Disable -or $DeleteCache) -and $Action -ne 'configure') { throw 'Use -List, -Enable, -Disable, and -DeleteCache only with configure.' }

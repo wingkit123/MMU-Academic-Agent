@@ -77,6 +77,17 @@ try {
   Test-MmuAppData
   $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = 'false'
   Remove-Item Env:PYLAUNCHER_ALLOW_INSTALL -ErrorAction SilentlyContinue
+  $portable = Join-Path $PWD 'portable'
+  if (Test-Path -LiteralPath $portable -PathType Container) {
+    $exe = Join-Path $portable 'python.exe'
+    $node = Join-Path $portable 'node.exe'
+    Invoke-MmuInstaller $exe @('-I','-B','-c','import mmu_agent.server, win32crypt, pypdf, scrapling')
+    Invoke-MmuInstaller $node @('-e',"require('playwright-core')")
+    Write-Host 'Portable Windows x64 runtime ready. No Python, Node or Git installation needed.'
+    if ($CheckOnly -or $SkipSetup) { exit 0 }
+    & .\mmu.cmd setup
+    exit $LASTEXITCODE
+  }
   $tools = Get-MmuTools
   $needNode = $ForceReinstall -or -not (Test-Path -LiteralPath $driver -PathType Leaf)
   Write-Host 'Step 1/4 - Python 3.11+, Node 18+ with npm, Git'

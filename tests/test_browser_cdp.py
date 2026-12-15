@@ -516,7 +516,8 @@ def test_http_direct_moodle_ajax_uses_cached_session_and_retries_on_invalidsessk
             return self
         def __exit__(self, *args):
             return False
-        def post(self, url, params=None, headers=None, json=None):
+        def post(self, url, params=None, headers=None, json=None, follow_redirects=None):
+            assert follow_redirects is False
             posts.append((params["sesskey"], json[0]["methodname"]))
             if len(posts) == 1:
                 return FakeResp(200, [{"error": True, "exception": {"errorcode": "invalidsesskey", "message": "expired"}}])

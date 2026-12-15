@@ -164,7 +164,7 @@ def sync_clic(*, space_id=None, space_name=None, browser_backend=None, cdp_url=N
     if raw.get("status") != "ok":
         err_code = raw.get("status", "clic_sync_failed")
         if err_code == "browser_dependency_missing":
-            raise MoodleError(err_code, "playwright-core is not installed. Run 'npm install --omit=dev' in the repo root.")
+            raise MoodleError(err_code, "playwright-core is not installed. Run 'npm.cmd install --omit=dev' in the repo root.")
         if err_code == "cdp_unavailable":
             raise MoodleError(err_code, "Could not connect to Chrome/Edge CDP. Start the dedicated browser via scripts/agent.ps1 start-browser.")
         raise MoodleError(err_code, "CLIC tab or browser session was not ready.")

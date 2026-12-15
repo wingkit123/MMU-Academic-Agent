@@ -1002,11 +1002,24 @@ def _save_state(state):
     atomic_replace(tmp, path)
 
 
+def _safe_load_clic_cache(pin, now=None):
+    try:
+        from .clic_store import load_clic_cache
+        return load_clic_cache(pin, now=now)
+    except (OSError, ValueError, MoodleError):
+        return None
+
+
+def _announcement_dates(pin, deep, now):
+    clic = _safe_load_clic_cache(pin, now=now)
+    return extract_announcement_notices(deep.get("discussions", []), **({"clic_data": clic} if clic else {}))
+
+
 def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
     _require_local_opt_in()
     pin = load_pin()
     items, deep, snapshot = collect_deadlines(pin, now=now)
-    parsed_notices = extract_announcement_notices(deep.get("discussions", []))
+    parsed_notices = _announcement_dates(pin, deep, now)
     outlook_loaded = load_outlook_notices(pin, snapshot=snapshot, deep=deep, now=now, return_review=True)
     if isinstance(outlook_loaded, tuple):
         outlook_notices, outlook_review = outlook_loaded
@@ -1023,6 +1036,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             "status": "dry_run",
             "calendar_id": calendar_id,
             "week1_monday": parsed_notices["week1_monday"],
+            "week1_estimated": parsed_notices.get("week1_estimated", False),
             "deadlines_found": len(items),
             "notices_found": len(notices),
             "planned_events": len(plan),
@@ -1173,7 +1187,7 @@ def weekly_digest(*, days=14, now=None):
             "source_url": item["source_url"],
         })
 
-    parsed_notices = extract_announcement_notices(deep.get("discussions", []))
+    parsed_notices = _announcement_dates(pin, deep, now)
     outlook_loaded = load_outlook_notices(pin, snapshot=snapshot, deep=deep, now=now, return_review=True)
     if isinstance(outlook_loaded, tuple):
         outlook_notices, outlook_review = outlook_loaded
@@ -1233,14 +1247,17 @@ def _interactive_calendar_sync(calendar_id):
     if not cal_prefs.get("auto_write_authorized", False):
         preview = sync_to_google_calendar(calendar_id=calendar_id, dry_run=True)
         comp = preview.get("remote_comparison") or {}
-        if comp.get("status") == "ok":
-            create_n = comp.get("would_create", 0)
-            update_n = comp.get("would_update", 0)
-            skip_n = comp.get("would_skip", 0)
-        else:
-            create_n = preview.get("planned_events", 0)
-            update_n = 0
-            skip_n = 0
+        if (preview.get("review_required") or preview.get("write_gate", {}).get("status") == "blocked"
+                or comp.get("status") != "ok" or preview.get("remote_search_truncated")):
+            raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked",
+                                        "reason": preview.get("write_gate", {}).get("reason", "preview_incomplete"),
+                                        "writes_performed": 0, "hint": "Check calendar-sync -Preview and resolve the warning."})
+        create_n = comp.get("would_create", 0)
+        update_n = comp.get("would_update", 0)
+        skip_n = comp.get("would_skip", 0)
+        for event in preview.get("events", []):
+            if event.get("action") != "skip":
+                print(event.get("action"), event.get("start"), event.get("summary"), file=sys.stderr)
         print(
             "\nCalendar Preview\n\n"
             f" Create     {create_n} events\n"
@@ -1254,12 +1271,12 @@ def _interactive_calendar_sync(calendar_id):
             return {"status": "cancelled", "writes_performed": 0}
         if ans not in {"y", "yes"}:
             return {"status": "cancelled", "writes_performed": 0}
-        cal_prefs["manual_write_confirmed"] = True
-        prefs["calendar"] = cal_prefs
-        save_user_preferences(prefs)
 
     res = sync_to_google_calendar(calendar_id=calendar_id, dry_run=False)
     if res.get("status") == "ok" and not cal_prefs.get("auto_write_authorized", False):
+        cal_prefs["manual_write_confirmed"] = True
+        prefs["calendar"] = cal_prefs
+        save_user_preferences(prefs)
         print(
             "\nAllow future automatic calendar updates\n"
             "during your daily background sync? [y/N] ",
@@ -1340,7 +1357,11 @@ def main():
         parser.error("--accept-current applies only to timetable, without --dry-run")
     try:
         if args.action == "sync":
-            if not args.dry_run and os.getenv("MMU_SCHEDULED_RUN") != "1" and sys.stdin.isatty() and sys.stderr.isatty():
+            _require_local_opt_in()
+            if not args.dry_run and os.getenv("MMU_SCHEDULED_RUN") != "1":
+                if not (sys.stdin.isatty() and sys.stderr.isatty()):
+                    raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked",
+                                                "reason": "interactive_confirmation_required", "writes_performed": 0})
                 res = _interactive_calendar_sync(args.calendar_id)
             else:
                 res = sync_to_google_calendar(calendar_id=args.calendar_id, dry_run=args.dry_run)

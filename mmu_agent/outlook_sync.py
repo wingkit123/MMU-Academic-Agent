@@ -126,7 +126,7 @@ def sync_outlook(*, max_messages=30, space_id=None, space_name=None, browser_bac
             "outlook_tab_not_found": "No Outlook Web tab found in the dedicated browser. Launch with -IncludeOutlook or open https://outlook.office.com/mail/.",
             "ambiguous_page": "Multiple Outlook Web tabs are open; keep exactly one Outlook tab open.",
             "cdp_unavailable": "Cannot connect to local Chrome/Edge CDP endpoint. Run start-browser first.",
-            "browser_dependency_missing": "playwright-core is missing. Run 'npm install --omit=dev'.",
+            "browser_dependency_missing": "playwright-core is missing. Run 'npm.cmd install --omit=dev'.",
             "user_control": "Ego Space is currently under manual user control.",
         }
         raise MoodleError(err_code, messages_by_code.get(err_code, f"Outlook sync failed ({err_code})."))
