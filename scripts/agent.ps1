@@ -182,7 +182,12 @@ $effectiveBrowser = if ($PSBoundParameters.ContainsKey('Browser')) {
   'cdp'
 }
 $python = Join-Path (Split-Path $PSScriptRoot -Parent) '.venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Project virtual environment not found. See README.md.' }
+if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+  [Console]::Error.WriteLine('Project virtual environment (.venv) is not installed yet.')
+  [Console]::Error.WriteLine('Run .\bootstrap.cmd first to install Python/Node dependencies and run setup.')
+  [Console]::Error.WriteLine('For a no-change preflight check, run: .\bootstrap.cmd -CheckOnly')
+  exit 1
+}
 if ($Action -eq 'setup') {
   & (Join-Path $PSScriptRoot 'setup.ps1') -CdpPort $CdpPort
   exit $LASTEXITCODE
@@ -217,7 +222,7 @@ if ($IncludeOutlook -and $Action -notin 'start-browser','schedule') { throw 'Use
 if ($IncludeTeams -and $Action -notin 'start-browser','schedule') { throw 'Use -IncludeTeams only with start-browser or schedule.' }
 if ($SkipCalendar -and $Action -ne 'schedule') { throw 'Use -SkipCalendar only with schedule.' }
 if ($ReplaceOptions -and $Action -ne 'schedule') { throw 'Use -ReplaceOptions only with schedule.' }
-if ($Json -and $Action -notin 'doctor','configure') { throw 'Use -Json only with doctor or configure.' }
+if ($Json -and $Action -notin 'doctor','configure','weekly-digest') { throw 'Use -Json only with doctor, configure, or weekly-digest.' }
 if (($List -or $Enable -or $Disable -or $DeleteCache) -and $Action -ne 'configure') { throw 'Use -List, -Enable, -Disable, and -DeleteCache only with configure.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync','teams-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
@@ -360,7 +365,7 @@ switch ($Action) {
   'set-week1' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-week1', '--date', $Week1Monday) }
   'set-language' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-language', '--language', $Language) }
   'export-ics' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.ics_export', '--scope', $Scope); if ($OutputPath) { $command += '--output', $OutputPath }; if ($Preview) { $command += '--dry-run' } }
-  'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest') }
+  'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest'); if ($Json) { $command += '--json' } }
   'sync-loop' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'loop', '--interval-minutes', $IntervalMinutes, '--append-status-log'); if ($TrackContent) { $command += '--track-content' }; if ($TrackOpenContent) { $command += '--track-open-content' } }
   'refresh-tracked' { $backend = 'ego'; $command = @('-m', 'mmu_agent.tracked_content') }
   'refresh-open-content' { $backend = 'ego'; $command = @('-m', 'mmu_agent.refresh_open_content') }
