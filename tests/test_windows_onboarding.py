@@ -298,3 +298,54 @@ def test_bootstrap_dry_run(tmp_path, shell, flag):
     assert result.returncode == 0, result.stderr
     assert b"Check only. No changes" in result.stdout and b"Create venv: True" in result.stdout
     assert set(tmp_path.rglob("*")) == before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_setup_live_sync_step_reads_exit_code_in_ps51_and_pwsh(tmp_path, shell):
+    exe = shutil.which(shell)
+    if not exe:
+        pytest.skip(f"{shell} not installed")
+    fake_agent = tmp_path / "agent.ps1"
+    fake_agent.write_text(
+        "param([string]$Action, [int]$CdpPort = 9224)\n"
+        "if ($Action -eq 'refresh') { Write-Output '{\"status\":\"ok\"}'; exit 0 }\n"
+        "Write-Output '{\"status\":\"unavailable\"}'; exit 3\n",
+        encoding="utf-8",
+    )
+    runner = r'''
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MMU_SETUP_PS1, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw "parse error" }
+foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in @('Format-Elapsed','Render-SyncBoard','Invoke-LiveSyncStep') }, $true)) {
+  Invoke-Expression $fn.Extent.Text
+}
+$agent = $env:MMU_FAKE_AGENT
+$psExe = $env:MMU_SHELL_EXE
+$CdpPort = 9224
+$results = [ordered]@{}
+$okStep = [pscustomobject]@{ Key='refresh'; Label='eBwise Refresh'; Action='refresh'; Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$true; Retry='.\mmu.cmd refresh' }
+$failStep = [pscustomobject]@{ Key='deep-sync'; Label='Course Deep Sync'; Action='deep-sync'; Status='Waiting'; Elapsed=[TimeSpan]::Zero; ExitCode=$null; Output=''; Required=$false; Retry='.\mmu.cmd deep-sync' }
+$steps = @($okStep, $failStep)
+$watch = [System.Diagnostics.Stopwatch]::StartNew()
+$lines = 0
+$okCode = Invoke-LiveSyncStep -Step $okStep -Steps $steps -TotalWatch $watch -Interactive $false -BoardLines ([ref]$lines)
+$failCode = Invoke-LiveSyncStep -Step $failStep -Steps $steps -TotalWatch $watch -Interactive $false -BoardLines ([ref]$lines)
+[pscustomobject]@{
+  ok_code = $okCode; ok_status = $okStep.Status; ok_out = $okStep.Output
+  fail_code = $failCode; fail_status = $failStep.Status
+} | ConvertTo-Json -Compress
+'''
+    env = {
+        **os.environ,
+        "MMU_SETUP_PS1": str(ROOT / "scripts/setup.ps1"),
+        "MMU_FAKE_AGENT": str(fake_agent),
+        "MMU_SHELL_EXE": exe,
+    }
+    result = subprocess.run([exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", runner], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload["ok_code"] == 0 and payload["ok_status"] == "Completed"
+    assert '{"status":"ok"}' in payload["ok_out"]
+    assert payload["fail_code"] == 3 and payload["fail_status"] == "Failed"
+

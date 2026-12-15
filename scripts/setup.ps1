@@ -176,6 +176,8 @@ function Invoke-LiveSyncStep($Step, $Steps, [System.Diagnostics.Stopwatch]$Total
     $childArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $quotedAgent, $Step.Action, '-CdpPort', "$CdpPort")
     $proc = Start-Process -FilePath $psExe -ArgumentList $childArgs -NoNewWindow -PassThru `
       -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    # Windows PowerShell 5.1 leaves Process.ExitCode as $null after Start-Process -PassThru unless Handle is cached.
+    $null = $proc.Handle
 
     $lastDraw = -1
     while (-not $proc.HasExited) {
@@ -188,16 +190,18 @@ function Invoke-LiveSyncStep($Step, $Steps, [System.Diagnostics.Stopwatch]$Total
       Start-Sleep -Milliseconds 250
     }
     $proc.WaitForExit()
+    $proc.Refresh()
     $stepWatch.Stop()
+    $exitCode = if ($null -ne $proc.ExitCode) { [int]$proc.ExitCode } else { 1 }
     $Step.Elapsed = $stepWatch.Elapsed
-    $Step.ExitCode = $proc.ExitCode
+    $Step.ExitCode = $exitCode
     $stdoutText = if (Test-Path -LiteralPath $outFile) { (Get-Content -LiteralPath $outFile -Raw -ErrorAction SilentlyContinue) } else { '' }
     $stderrText = if (Test-Path -LiteralPath $errFile) { (Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue) } else { '' }
     $Step.Output = ($stdoutText + "`n" + $stderrText).Trim()
-    $Step.Status = if ($proc.ExitCode -eq 0) { 'Completed' } else { 'Failed' }
-    $results[$Step.Key] = if ($proc.ExitCode -eq 0) { "ok ($(Format-Elapsed $Step.Elapsed))" } else { "failed (exit $($proc.ExitCode))" }
+    $Step.Status = if ($exitCode -eq 0) { 'Completed' } else { 'Failed' }
+    $results[$Step.Key] = if ($exitCode -eq 0) { "ok ($(Format-Elapsed $Step.Elapsed))" } else { "failed (exit $exitCode)" }
     $BoardLines.Value = Render-SyncBoard -Steps $Steps -TotalElapsed $TotalWatch.Elapsed -Interactive $Interactive -LineCount $BoardLines.Value
-    return $proc.ExitCode
+    return $exitCode
   } finally {
     Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
