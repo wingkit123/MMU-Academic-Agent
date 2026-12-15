@@ -22,6 +22,7 @@ from .ego_runtime import runtime_dir
 from .snapshot_backend import _require_local_opt_in
 from .snapshot_store import _read_snapshot
 from .local_fs import atomic_replace, emit, failure
+from .outlook_calendar import load_outlook_notices
 from .syllabus_calendar import load_syllabus_notices, merge_notices
 
 MYT = timezone(timedelta(hours=8))
@@ -176,6 +177,7 @@ _TEXT = {
         "blended": "[MMU 混合周]", "class_change": "[MMU 调课/网课]",
         "assessment_week": "[MMU 本周测验]", "assessment": "[MMU 考试/测验]",
         "source_syllabus": "来源: 课程大纲 {v}", "source_post": "来源公告: {title} ({forum})",
+        "source_outlook": "来源: Outlook 邮件 — {v}", "link_outlook": "Outlook 链接: {v}",
         "date_only_line": "日期: {v}（时间未公布，请留意后续公告）",
         "week_line": "周次: {v}（具体日期未公布）",
         "time_line": "时间: {start} - {end} (MYT)",
@@ -200,6 +202,7 @@ _TEXT = {
         "blended": "[MMU Blended week]", "class_change": "[MMU Class change/online]",
         "assessment_week": "[MMU Test this week]", "assessment": "[MMU Exam/Test]",
         "source_syllabus": "Source: syllabus {v}", "source_post": "Source announcement: {title} ({forum})",
+        "source_outlook": "Source: Outlook email — {v}", "link_outlook": "Outlook link: {v}",
         "date_only_line": "Date: {v} (time not announced yet; watch for a later announcement)",
         "week_line": "Week: {v} (exact date not announced yet)",
         "time_line": "Time: {start} - {end} (MYT)",
@@ -335,8 +338,13 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24,
         timing = notice.get("timing", "timed")
         if notice.get("source") == "syllabus":
             source_line = t("source_syllabus", v=notice.get('source_title', ''))
+            link_line = t("link", v=notice.get('source_url', ''))
+        elif notice.get("source") == "outlook":
+            source_line = t("source_outlook", v=notice.get('source_title', ''))
+            link_line = t("link_outlook", v=notice.get('source_url', ''))
         else:
             source_line = t("source_post", title=notice.get('source_title', ''), forum=notice.get('forum_name', 'Announcements'))
+            link_line = t("link", v=notice.get('source_url', ''))
         if timing == "date_only":
             time_line = t("date_only_line", v=start_dt.strftime('%Y-%m-%d'))
         elif timing == "week":
@@ -347,7 +355,7 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24,
             t("course", v=notice.get('course_name', '')),
             source_line,
             time_line,
-            t("link", v=notice.get('source_url', '')),
+            link_line,
         ]
         if notice.get("weight"):
             desc_lines.append(t("weight", v=notice['weight']))
@@ -999,8 +1007,13 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
     pin = load_pin()
     items, deep, snapshot = collect_deadlines(pin, now=now)
     parsed_notices = extract_announcement_notices(deep.get("discussions", []))
+    outlook_loaded = load_outlook_notices(pin, snapshot=snapshot, deep=deep, now=now, return_review=True)
+    if isinstance(outlook_loaded, tuple):
+        outlook_notices, outlook_review = outlook_loaded
+    else:
+        outlook_notices, outlook_review = outlook_loaded, []
     syllabus_notices, syllabus_undated = load_syllabus_notices(pin, week1_monday=parsed_notices["week1_monday"], snapshot=snapshot)
-    notices = merge_notices(parsed_notices["notices"], syllabus_notices)
+    notices = merge_notices(parsed_notices["notices"], syllabus_notices, outlook_notices=outlook_notices)
     undated = parsed_notices.get("undated", []) + syllabus_undated
     plan = build_calendar_plan(items, notices=notices, now=now)
     ambiguous = (any(notice.get("review_required") for notice in notices) or
@@ -1013,6 +1026,8 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             "deadlines_found": len(items),
             "notices_found": len(notices),
             "planned_events": len(plan),
+            "outlook_events": sum(1 for n in outlook_notices if n in notices),
+            "outlook_review_candidates": outlook_review,
             "syllabus_events": sum(1 for n in syllabus_notices if n in notices),
             "undated_items": [{k: u.get(k) for k in ("course_name", "title", "source", "reason")} for u in undated],
             "writes_performed": 0,
@@ -1159,11 +1174,18 @@ def weekly_digest(*, days=14, now=None):
         })
 
     parsed_notices = extract_announcement_notices(deep.get("discussions", []))
+    outlook_loaded = load_outlook_notices(pin, snapshot=snapshot, deep=deep, now=now, return_review=True)
+    if isinstance(outlook_loaded, tuple):
+        outlook_notices, outlook_review = outlook_loaded
+    else:
+        outlook_notices, outlook_review = outlook_loaded, []
+    merged_digest_notices = merge_notices(parsed_notices["notices"], [], outlook_notices=outlook_notices)
     upcoming_notices = [
         {
             "course_code": course_code(n.get("course_name", "")),
             "course_name": n.get("course_name"),
             "category": n.get("category"),
+            "source": n.get("source", "announcement"),
             "title": n.get("title"),
             "event_date": n.get("event_date"),
             "start_local": datetime.fromtimestamp(n["start_epoch"], tz=MYT).strftime("%Y-%m-%d %H:%M"),
@@ -1172,7 +1194,7 @@ def weekly_digest(*, days=14, now=None):
             "source_title": n.get("source_title"),
             "source_url": n.get("source_url"),
         }
-        for n in parsed_notices["notices"]
+        for n in merged_digest_notices
         if n["end_epoch"] >= now - 86400
     ]
 
@@ -1185,6 +1207,7 @@ def weekly_digest(*, days=14, now=None):
         "active_courses": len(deep.get("active_course_ids", [])),
         "upcoming_deadlines": upcoming,
         "upcoming_announcement_notices": upcoming_notices,
+        "outlook_review_candidates": outlook_review,
         "recent_announcements_days": days,
         "recent_announcements_count": len(recent_discussions),
         "action_flagged_announcements_count": len(flagged_discussions),

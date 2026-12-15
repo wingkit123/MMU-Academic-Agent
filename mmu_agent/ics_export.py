@@ -21,6 +21,7 @@ from .client import MoodleError
 from .ego_runtime import runtime_dir
 from .snapshot_backend import _require_local_opt_in
 from .local_fs import atomic_replace, emit, failure
+from .outlook_calendar import load_outlook_notices
 from .syllabus_calendar import load_syllabus_notices, merge_notices
 
 _CRLF = "\r\n"
@@ -152,8 +153,9 @@ def export_ics(*, scope="all", output_path=None, dry_run=False, duration_minutes
     if scope in {"all", "deadlines"}:
         items, deep, snapshot = collect_deadlines(pin, now=now_epoch)
         parsed_notices = extract_announcement_notices(deep.get("discussions", []))
+        outlook_notices = load_outlook_notices(pin, snapshot=snapshot, deep=deep, now=now_epoch)
         syllabus_notices, _ = load_syllabus_notices(pin, week1_monday=parsed_notices["week1_monday"], snapshot=snapshot)
-        notices = merge_notices(parsed_notices["notices"], syllabus_notices)
+        notices = merge_notices(parsed_notices["notices"], syllabus_notices, outlook_notices=outlook_notices)
         deadline_events = build_calendar_plan(items, notices=notices, now=now_epoch)
 
     if scope in {"all", "timetable"}:
