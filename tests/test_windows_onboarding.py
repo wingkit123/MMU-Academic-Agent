@@ -349,3 +349,48 @@ $failCode = Invoke-LiveSyncStep -Step $failStep -Steps $steps -TotalWatch $watch
     assert '{"status":"ok"}' in payload["ok_out"]
     assert payload["fail_code"] == 3 and payload["fail_status"] == "Failed"
 
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_setup_gcal_oauth_detection(tmp_path, shell):
+    exe = shutil.which(shell)
+    if not exe:
+        pytest.skip(f"{shell} not installed")
+    repo_dir = tmp_path / "repo"
+    runtime_dir = tmp_path / "runtime"
+    repo_dir.mkdir()
+    runtime_dir.mkdir()
+    runner = r'''
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MMU_SETUP_PS1, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw "parse error" }
+foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-GcalOAuthConfigured' }, $true)) {
+  Invoke-Expression $fn.Extent.Text
+}
+$env:MMU_GCAL_CLIENT_ID = ''
+$none = Test-GcalOAuthConfigured -RepoDir $env:MMU_REPO -RuntimeDir $env:MMU_RUNTIME
+Set-Content -LiteralPath (Join-Path $env:MMU_REPO 'gcal-client-secrets.json') -Value '{}' -Encoding UTF8
+$bundled = Test-GcalOAuthConfigured -RepoDir $env:MMU_REPO -RuntimeDir $env:MMU_RUNTIME
+Remove-Item -LiteralPath (Join-Path $env:MMU_REPO 'gcal-client-secrets.json') -Force
+Set-Content -LiteralPath (Join-Path $env:MMU_RUNTIME 'gcal-client-secrets.json') -Value '{}' -Encoding UTF8
+$local = Test-GcalOAuthConfigured -RepoDir $env:MMU_REPO -RuntimeDir $env:MMU_RUNTIME
+[pscustomobject]@{ none = $none; bundled = $bundled; local = $local } | ConvertTo-Json -Compress
+'''
+    env = {
+        **os.environ,
+        "MMU_SETUP_PS1": str(ROOT / "scripts/setup.ps1"),
+        "MMU_REPO": str(repo_dir),
+        "MMU_RUNTIME": str(runtime_dir),
+    }
+    result = subprocess.run([exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", runner], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload == {"none": False, "bundled": True, "local": True}
+
+
+def test_readme_one_prompt_prefers_windows_release_zip():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "releases/latest" in readme
+    assert "MMU-Academic-Agent-*-windows.zip" in readme
+
+

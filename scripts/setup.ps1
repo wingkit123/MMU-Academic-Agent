@@ -86,6 +86,13 @@ function Stop-Setup([string]$Message) {
   exit 1
 }
 
+function Test-GcalOAuthConfigured([string]$RepoDir, [string]$RuntimeDir) {
+  if ($env:MMU_GCAL_CLIENT_ID -and $env:MMU_GCAL_CLIENT_ID.Trim()) { return $true }
+  if (Test-Path -LiteralPath (Join-Path $RuntimeDir 'gcal-client-secrets.json') -PathType Leaf) { return $true }
+  if (Test-Path -LiteralPath (Join-Path $RepoDir 'gcal-client-secrets.json') -PathType Leaf) { return $true }
+  return $false
+}
+
 function Load-ExistingPreferences([string]$Path) {
   $state = [ordered]@{
     clic_attendance     = $true
@@ -313,26 +320,35 @@ if ($existingJson -and $existingJson.calendar) {
 
 Write-Host ''
 Write-Host 'Optional: Google Calendar sync' -ForegroundColor White
-Write-Host '  - Syncs deadlines & class events to Google Calendar (preview before first write).' -ForegroundColor Gray
-Write-Host '  - You can skip this now and enable it later via: .\mmu.cmd configure' -ForegroundColor DarkGray
-Write-Host ''
-$wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false
-if ($wantsCalendar) {
+$hasGcalConfig = $calConnected -or (Test-GcalOAuthConfigured -RepoDir $repo -RuntimeDir $runtimeDir)
+if (-not $hasGcalConfig) {
+  $wantsCalendar = $false
+  $results['calendar-auth'] = 'skipped (source clone)'
+  Write-Host '  - Skipped during setup: this source checkout does not bundle Google Calendar OAuth secrets.' -ForegroundColor DarkGray
+  Write-Host '  - Use the Windows Release ZIP for 1-click Google Calendar sign-in, or export anytime with .\mmu.cmd export-ics.' -ForegroundColor Gray
+  Write-Host '  - Custom OAuth setup guide: docs\CALENDAR.md' -ForegroundColor DarkGray
+} else {
+  Write-Host '  - Syncs deadlines & class events to Google Calendar (preview before first write).' -ForegroundColor Gray
+  Write-Host '  - You can skip this now and enable it later via: .\mmu.cmd configure' -ForegroundColor DarkGray
   Write-Host ''
-  if ($calConnected) {
-    Write-Host '  Google Calendar is already connected.' -ForegroundColor Green
-    $results['calendar-auth'] = 'ok (already connected)'
-  } else {
-    Write-Host '  Starting Google Calendar sign-in (OAuth only — no events will be written during setup)...' -ForegroundColor Cyan
-    & $agent calendar-auth
-    if ($LASTEXITCODE -eq 0) {
-      $calConnected = $true
-      $results['calendar-auth'] = 'ok'
-      Write-Host '  Google Calendar connected. Preview changes after setup with: .\mmu.cmd calendar-sync -Preview' -ForegroundColor Green
+  $wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false
+  if ($wantsCalendar) {
+    Write-Host ''
+    if ($calConnected) {
+      Write-Host '  Google Calendar is already connected.' -ForegroundColor Green
+      $results['calendar-auth'] = 'ok (already connected)'
     } else {
-      $results['calendar-auth'] = 'skipped (optional)'
-      Write-Host '  Google Calendar sign-in was not completed now — continuing setup.' -ForegroundColor Yellow
-      Write-Host '  You can connect anytime later with: .\mmu.cmd calendar-auth' -ForegroundColor Gray
+      Write-Host '  Starting Google Calendar sign-in (OAuth only — no events will be written during setup)...' -ForegroundColor Cyan
+      & $agent calendar-auth
+      if ($LASTEXITCODE -eq 0) {
+        $calConnected = $true
+        $results['calendar-auth'] = 'ok'
+        Write-Host '  Google Calendar connected. Preview changes after setup with: .\mmu.cmd calendar-sync -Preview' -ForegroundColor Green
+      } else {
+        $results['calendar-auth'] = 'skipped (optional)'
+        Write-Host '  Google Calendar sign-in was not completed now — continuing setup.' -ForegroundColor Yellow
+        Write-Host '  You can connect anytime later with: .\mmu.cmd calendar-auth' -ForegroundColor Gray
+      }
     }
   }
 }
