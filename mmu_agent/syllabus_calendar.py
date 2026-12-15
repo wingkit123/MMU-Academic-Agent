@@ -163,11 +163,33 @@ def rows_to_notices(course_code, rows, *, course_id, course_name, week1_monday, 
     return notices, undated
 
 
-def merge_notices(announcement_notices, syllabus_notices):
-    """Announcements win over the syllabus for the same course + assessment (newer, more specific)."""
+def merge_notices(announcement_notices, syllabus_notices, *, outlook_notices=None):
+    """Merge notices with priority: eBwise announcements > Outlook academic emails > syllabus."""
     taken = {n.get("stable_key") for n in announcement_notices if n.get("stable_key")}
-    taken |= {(n.get("course_id"), canonical_assessment(n.get("title"))) for n in announcement_notices}
+    taken |= {
+        (n.get("course_id"), canonical_assessment(n.get("title")))
+        for n in announcement_notices
+        if canonical_assessment(n.get("title"))
+    }
+    taken_day_cat = {
+        (n.get("course_id"), n.get("event_date"), n.get("category"))
+        for n in announcement_notices
+        if n.get("course_id") is not None and n.get("event_date")
+    }
     merged = list(announcement_notices)
+    for notice in outlook_notices or []:
+        key = notice.get("stable_key")
+        canon = canonical_assessment(notice.get("title")) or canonical_assessment(notice.get("source_title"))
+        day_cat = (notice.get("course_id"), notice.get("event_date"), notice.get("category"))
+        if (key and key in taken) or (canon and (notice.get("course_id"), canon) in taken) or day_cat in taken_day_cat:
+            continue
+        merged.append(notice)
+        if key:
+            taken.add(key)
+        if canon:
+            taken.add((notice.get("course_id"), canon))
+        if notice.get("course_id") is not None and notice.get("event_date"):
+            taken_day_cat.add(day_cat)
     for notice in syllabus_notices:
         key = notice["stable_key"]
         course_id, canonical = key.split(":", 1)

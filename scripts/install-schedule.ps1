@@ -154,10 +154,10 @@ $action = New-ScheduledTaskAction `
   -Argument $taskArgs `
   -WorkingDirectory (Split-Path $PSScriptRoot -Parent)
 
-# Every day at 09:00 and 21:00 local time (MYT)
+# Every day at 09:00 and 21:00 local time (locale-safe DateTime values)
 $trigger = @(
-  (New-ScheduledTaskTrigger -Daily -At 09:00),
-  (New-ScheduledTaskTrigger -Daily -At 21:00)
+  (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(9))),
+  (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(21)))
 )
 
 $settings = New-ScheduledTaskSettingsSet `
@@ -167,16 +167,44 @@ $settings = New-ScheduledTaskSettingsSet `
   -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
   -MultipleInstances IgnoreNew
 
-$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+$taskDescription = 'MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (daily 09:00 and 21:00, catches up if the PC was off).'
+$currentIdentity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+$principalCandidates = @()
+if ($currentIdentity -and $currentIdentity.Name) {
+  $principalCandidates += (New-ScheduledTaskPrincipal -UserId $currentIdentity.Name -LogonType Interactive -RunLevel Limited)
+}
+if ($currentIdentity -and $currentIdentity.User -and $currentIdentity.User.Value) {
+  $principalCandidates += (New-ScheduledTaskPrincipal -UserId $currentIdentity.User.Value -LogonType Interactive -RunLevel Limited)
+}
+# Final fallback: omit -Principal so Task Scheduler binds the current interactive user directly
+# (avoids 0x80070057 "The parameter is incorrect." when PC name == username or under MSA/AzureAD).
+$principalCandidates += $null
 
-Register-ScheduledTask `
-  -TaskName $TaskName `
-  -Action $action `
-  -Trigger $trigger `
-  -Settings $settings `
-  -Principal $principal `
-  -Description 'MMU eBwise snapshot + announcement deep-sync + Google Calendar sync (daily 09:00 and 21:00, catches up if the PC was off).' `
-  -Force | Out-Null
+$registered = $false
+$lastRegError = $null
+foreach ($candidate in $principalCandidates) {
+  try {
+    $regParams = @{
+      TaskName    = $TaskName
+      Action      = $action
+      Trigger     = $trigger
+      Settings    = $settings
+      Description = $taskDescription
+      Force       = $true
+    }
+    if ($null -ne $candidate) {
+      $regParams['Principal'] = $candidate
+    }
+    Register-ScheduledTask @regParams | Out-Null
+    $registered = $true
+    break
+  } catch {
+    $lastRegError = $_
+  }
+}
+if (-not $registered) {
+  throw $lastRegError
+}
 
 Set-MmuToastProtocol
 $info = Get-ScheduledTaskInfo -TaskName $TaskName

@@ -110,7 +110,7 @@ def test_reinstall_preserves_existing_optional_switches(tmp_path, shell):
     runner = r'''
 function Get-ScheduledTask { param($TaskName,$ErrorAction) @{ Actions=@(@{ Arguments='-File x -IncludeOutlook -SkipCalendar' }) } }
 function New-ScheduledTaskAction { param($Execute,$Argument,$WorkingDirectory) $script:captured=$Argument; return @{ Arguments=$Argument } }
-function New-ScheduledTaskTrigger { param([switch]$Daily,[switch]$Weekly,$DaysOfWeek,$At) $global:triggers += "$(if ($Daily) {'daily'} else {'weekly'})@$At"; return @{} }
+function New-ScheduledTaskTrigger { param([switch]$Daily,[switch]$Weekly,$DaysOfWeek,$At) $atStr = if ($At -is [datetime]) { $At.ToString('HH:mm') } else { [string]$At }; $global:triggers += "$(if ($Daily) {'daily'} else {'weekly'})@$atStr"; return @{} }
 function New-ScheduledTaskSettingsSet { param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$ExecutionTimeLimit,$MultipleInstances) return @{} }
 function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) return @{} }
 function Register-ScheduledTask { param($TaskName,$Action,$Trigger,$Settings,$Principal,$Description,[switch]$Force) }
@@ -392,5 +392,44 @@ def test_readme_one_prompt_prefers_windows_release_zip():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "releases/latest" in readme
     assert "MMU-Academic-Agent-*-windows.zip" in readme
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_install_schedule_falls_back_when_principal_rejected(tmp_path, shell):
+    if not shutil.which(shell):
+        pytest.skip(f"{shell} not installed")
+    src = (ROOT / "scripts" / "install-schedule.ps1").read_text(encoding="utf-8")
+    assert "-UserId $env:USERNAME" not in src
+    assert "[System.Security.Principal.WindowsIdentity]::GetCurrent()" in src
+    assert "[datetime]::Today.AddHours(9)" in src
+    assert "[datetime]::Today.AddHours(21)" in src
+
+    runner = r'''
+function Get-ScheduledTask { param($TaskName,$ErrorAction) $null }
+function New-ScheduledTaskAction { param($Execute,$Argument,$WorkingDirectory) return @{ Arguments=$Argument } }
+function New-ScheduledTaskTrigger { param([switch]$Daily,$At) return @{} }
+function New-ScheduledTaskSettingsSet { param([switch]$StartWhenAvailable,[switch]$AllowStartIfOnBatteries,[switch]$DontStopIfGoingOnBatteries,$ExecutionTimeLimit,$MultipleInstances) return @{} }
+function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) return @{ UserId=$UserId } }
+$global:attempts = 0
+function Register-ScheduledTask {
+  param($TaskName,$Action,$Trigger,$Settings,$Principal,$Description,[switch]$Force)
+  $global:attempts++
+  if ($null -ne $Principal) { throw 'The parameter is incorrect.' }
+}
+function Get-ScheduledTaskInfo { param($TaskName) @{ NextRunTime=$null } }
+& $env:MMU_TEST_SCHEDULE
+Write-Output "ATTEMPTS:$global:attempts"
+'''
+    for name in ("install-schedule.ps1", "scheduled-sync.ps1"):
+        shutil.copy(ROOT / "scripts" / name, tmp_path / name)
+    (tmp_path / "toast-protocol.ps1").write_text("function Set-MmuToastProtocol {}", encoding="ascii")
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path), "MMU_TEST_SCHEDULE": str(tmp_path / "install-schedule.ps1")}
+    result = subprocess.run([shutil.which(shell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", runner], env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout.splitlines()[0])
+    assert payload["status"] == "registered"
+    assert "ATTEMPTS:3" in result.stdout
+
 
 
