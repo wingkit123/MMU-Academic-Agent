@@ -21,6 +21,11 @@ def _user_sid():
     return win32security.GetTokenInformation(token, win32security.TokenUser)[0]
 
 
+def _token_owner_sid():
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+    return win32security.GetTokenInformation(token, win32security.TokenOwner)
+
+
 def _check_path(path):
     path = Path(os.path.abspath(path))
     for component in (path, *path.parents):
@@ -43,7 +48,9 @@ def _check_acl(path, sid, *, directory=False):
     security = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT, win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION)
     acl = security.GetSecurityDescriptorDacl()
     control, _ = security.GetSecurityDescriptorControl()
-    if security.GetSecurityDescriptorOwner() != sid or acl is None or acl.GetAceCount() != 1:
+    # Elevated Windows processes assign TokenOwner (BUILTIN\Administrators) to new files/dirs
+    # while TokenUser remains the signed-in user; DACL below still restricts access strictly to sid.
+    if security.GetSecurityDescriptorOwner() not in (sid, _token_owner_sid()) or acl is None or acl.GetAceCount() != 1:
         raise ValueError("snapshot_permissions_unsafe")
     ace = acl.GetAce(0)
     flags = ace[0][1]
