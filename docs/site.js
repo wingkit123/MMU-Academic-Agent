@@ -340,38 +340,39 @@ const CLIENT_PROMPTS = {
   antigravity: {
     labelEn: "Antigravity · Auto-loads .agents/plugins/mmu-academic-agent/",
     labelZh: "Antigravity · 自动加载工作区插件 .agents/plugins/mmu-academic-agent/",
-    step4:
-      "4. Antigravity auto-loads `.agents/plugins/mmu-academic-agent/` from this workspace. Verify `health_check` reports a fresh local snapshot.",
+    step5:
+      "5. Antigravity auto-loads `.agents/plugins/mmu-academic-agent/` from this workspace. Verify `health_check` reports a fresh local snapshot.",
   },
   codex: {
     labelEn: "OpenAI Codex · Merge config.example.toml into ~/.codex/config.toml",
     labelZh: "OpenAI Codex · 将 config.example.toml 合并进 ~/.codex/config.toml",
-    step4:
-      "4. Register the read-only `mmu-ebwise` stdio MCP server by merging `config.example.toml` into `%USERPROFILE%\\.codex\\config.toml` (pointing to `.venv\\Scripts\\python.exe -I -m mmu_agent.local_snapshot_stdio`). Verify `health_check` reports a fresh local snapshot.",
+    step5:
+      "5. Register the read-only `mmu-ebwise` stdio MCP server by merging `config.example.toml` into `%USERPROFILE%\\.codex\\config.toml` (pointing to `.venv\\Scripts\\python.exe -I -m mmu_agent.local_snapshot_stdio`). Verify `health_check` reports a fresh local snapshot.",
   },
   claude: {
     labelEn: "Claude Code · Copy .mcp.json.example to .mcp.json",
     labelZh: "Claude Code · 复制 .mcp.json.example 为 .mcp.json",
-    step4:
-      "4. Copy `.mcp.json.example` to `.mcp.json` so Claude Code loads the read-only `mmu-ebwise` stdio MCP server (`.venv\\Scripts\\python.exe -I -m mmu_agent.local_snapshot_stdio`). Verify `health_check` reports a fresh local snapshot.",
+    step5:
+      "5. Copy `.mcp.json.example` to `.mcp.json` so Claude Code loads the read-only `mmu-ebwise` stdio MCP server (`.venv\\Scripts\\python.exe -I -m mmu_agent.local_snapshot_stdio`). Verify `health_check` reports a fresh local snapshot.",
   },
   other: {
     labelEn: "Kiro / Cursor / Any MCP Client · Register local_snapshot_stdio",
     labelZh: "Kiro / Cursor / 任意 MCP 客户端 · 注册 local_snapshot_stdio",
-    step4:
-      "4. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\\Scripts\\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config. Verify `health_check` reports a fresh local snapshot.",
+    step5:
+      "5. Register the read-only `mmu-ebwise` stdio MCP server pointing to `.venv\\Scripts\\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config. Verify `health_check` reports a fresh local snapshot.",
   },
 };
 
 function buildSetupPrompt(clientKey) {
   const cfg = CLIENT_PROMPTS[clientKey] || CLIENT_PROMPTS.antigravity;
   return [
-    "Clone https://github.com/wingkit123/MMU-Academic-Agent.git into a local workspace and set up MMU-Academic-Agent on my Windows machine (strictly read-only, local-first):",
+    "Download and set up MMU-Academic-Agent on my Windows machine (strictly read-only, local-first):",
     "",
-    "1. Run `.\\bootstrap.cmd -CheckOnly` first (or create `.venv` with Python 3.11+, run `.\\.venv\\Scripts\\python.exe -m pip install -e \".[test,html,pdf]\"`, and `npm install --omit=dev`), then verify the offline baseline with `.\\.venv\\Scripts\\python.exe -m pytest -q`.",
-    "2. Start the dedicated browser window via `.\\mmu.cmd start-browser` (add `-IncludeTeams` / `-IncludeOutlook` if I want Teams or Outlook Web read-only checks). Pause and ask me to sign in to MMU eBwise and CLiC inside that dedicated window.",
-    "3. Once I confirm login, ask me to open a NORMAL Windows PowerShell window (outside packaged desktop app terminals to avoid WinError 17), `cd` to the repo folder, and run `.\\mmu.cmd setup`. Use `.\\mmu.cmd doctor` to diagnose any issue.",
-    cfg.step4,
+    "1. Prefer downloading and extracting the latest Windows Release ZIP (`MMU-Academic-Agent-*-windows.zip`) from https://github.com/wingkit123/MMU-Academic-Agent/releases/latest into a local folder (it bundles the Google Calendar desktop OAuth client so `calendar-auth` works out of the box). Only fall back to `git clone https://github.com/wingkit123/MMU-Academic-Agent.git` if no release ZIP can be downloaded or I ask for source development.",
+    "2. Run `.\\bootstrap.cmd -CheckOnly` first (or create `.venv` with Python 3.11+, run `.\\.venv\\Scripts\\python.exe -m pip install -e \".[test,html,pdf]\"`, and `npm install --omit=dev`), then verify the offline baseline with `.\\.venv\\Scripts\\python.exe -m pytest -q`.",
+    "3. Start the dedicated browser window via `.\\mmu.cmd start-browser` (add `-IncludeTeams` / `-IncludeOutlook` if I want Teams or Outlook Web read-only checks). Pause and ask me to sign in to MMU eBwise and CLiC inside that dedicated window.",
+    "4. Once I confirm login, ask me to open a NORMAL Windows PowerShell window (outside packaged desktop app terminals to avoid WinError 17), `cd` to the extracted/repo folder, and run `.\\mmu.cmd setup`. Use `.\\mmu.cmd doctor` to diagnose any issue.",
+    cfg.step5,
   ].join("\n");
 }
 
