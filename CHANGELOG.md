@@ -1,0 +1,72 @@
+# Changelog
+
+All notable student-facing changes to **MMU Academic Agent** are documented here.  
+This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
+
+## [v0.3.0] - 2026-12-15
+
+Faster sync, optional 15-minute checks, self-contained Windows portable runtime, and explicit Google Calendar consent gates.
+
+### Added
+- **Self-contained Windows Release ZIP**: Bundles portable Python 3.15.2, Node.js 26.13.1, `playwright-core`, and the Google Calendar desktop OAuth client so students no longer need to install Python, Node.js, or Git manually (`scripts/build_portable.py`).
+- **Optional 15-minute fast check (`#7`)**: Lightweight HTTPS check (`.\mmu.cmd fast-check`) using the verified dedicated browser session with DPAPI-encrypted, account-bound state; triggers a full refresh only when new or changed announcements/deadlines appear between 09:00 and 21:00 runs.
+- **Opt-in Google Calendar auto-write (`#8`)**: Separate consent gate in `setup.ps1` and `.\mmu.cmd configure` — requires reviewing the first preview and confirming a manual write before future automatic writes can be enabled; any `review_required` flag blocks automatic writes.
+- **Parallel portal group sync**: Runs selected optional portals (CLiC, Outlook, Teams) concurrently with brief write-lock queueing (`scripts/portal-group.ps1`).
+
+### Improved
+- **Sync performance**: Batched eBwise course detail fetching (up to 3 concurrent requests) and 24-hour incremental reuse of unchanged announcement bodies. Live read-only eBwise check: 5-course refresh `9.62s`, cold deep sync `61.11s`, warm deep sync `30.08s` (34/34 posts reused), fast check `4.91s`.
+- **Week-N date resolution (`#9`)**: Combines configured dates, announcement evidence, and CLiC term data; confirm timetable estimates anytime with `.\mmu.cmd set-week1 -Week1Monday YYYY-MM-DD`.
+- **Student docs & website**: Updated `README.md` and GitHub Pages (`EN` / `中文`) to highlight the portable ZIP workflow, 15-minute checks, and Calendar consent rules.
+
+### Fixed
+- **Browser visibility in packaged terminals (`#6`)**: `scripts/launch-browser.ps1` now verifies the dedicated CDP process/targets without activating unrelated personal Chrome/Edge windows and gives clear guidance when packaged terminals suppress windows.
+- **Windows & CI reliability (`#9`)**: Fixed `npm.cmd` compatibility, offline `pytest` isolation, and elevated Windows `TokenOwner` ACL checks in `mmu_agent/snapshot_store.py`.
+
+---
+
+## [v0.2.2] - 2026-12-15
+
+Outlook academic email calendar sync and Windows Task Scheduler reliability fix.
+
+### Added
+- **Outlook academic emails to Calendar**: Extracts academic deadline/assessment notices from synced Outlook Web emails with 3-tier course link-up into `.ics` and Google Calendar preview/sync.
+
+### Fixed
+- **Task Scheduler registration (`0x80070057`)**: Fixed `Register-ScheduledTask` principal handling on Windows PCs where computer name matches username or under Microsoft/AzureAD accounts (`scripts/install-schedule.ps1`).
+
+---
+
+## [v0.2.1] - 2026-12-15
+
+Onboarding polish and PowerShell 5.1 reliability fixes.
+
+### Improved
+- **Release ZIP first**: Updated one-prompt AI setup and GitHub Pages to prefer the pre-packaged Windows Release ZIP with bundled Google Calendar desktop OAuth client.
+- **Setup wizard, doctor & weekly digest UX**: Clearer progress reporting, module configuration (`.\mmu.cmd configure`), and readable weekly summaries.
+
+### Fixed
+- **PowerShell 5.1 exit code bug**: Cached `Process.Handle` in `Invoke-LiveSyncStep` so Windows PowerShell 5.1 reliably reads subprocess exit codes during setup.
+- **Missing GCal OAuth guard**: Gracefully guides source-checkout users when `gcal-client-secrets.json` is not present.
+
+---
+
+## [v0.2.0] - 2026-12-13
+
+Student UX v2, read-only Microsoft Teams Web sync, and 2:46 story film.
+
+### Added
+- **Read-only Microsoft Teams Web sync**: Added the 16th read-only MCP tool (`get_teams_updates`) and `.\mmu.cmd teams-sync` with All Teams grid polling, incremental multi-course DPAPI cache merging, clickable `open-teams` recovery toasts, and hard blocking of 1:1 private chats.
+- **Native Google Calendar OAuth**: PKCE + Windows DPAPI token storage with REST API & legacy CLI fallback.
+- **Timetable Planner (Alpha)**: Offline weekly grid scoring next-term section combinations by day-off and morning rules (strictly read-only, zero auto-enrollment).
+- **Resumable `bootstrap.cmd` & Student Wiki**: Guided Windows setup wizard, actionable `mmu-agent://` recovery toasts, `docs/wiki/`, and 1080p story film.
+
+---
+
+## [v0.1.0] - 2026-12-07
+
+Initial public release of MMU Academic Agent.
+
+### Added
+- **Local read-only eBwise & CLiC sync**: Dedicated Chrome/Edge CDP scraping with Windows DPAPI-encrypted, account-bound local snapshots (`%LOCALAPPDATA%\MMU-Academic-Agent`).
+- **Deadline diff & calendar export**: Detects moved due dates in eBwise assignments and announcements, exports `.ics`, and previews Google Calendar writes before touching any event.
+- **Local MCP server (`mmu-ebwise`)**: Read-only stdio MCP tools for local AI assistants (Antigravity, OpenAI Codex, Claude Code).
