@@ -61,9 +61,16 @@ function Get-MmuTools {
   return @{ Python=$python; Missing=$missing }
 }
 
-function Invoke-MmuInstaller([string]$File, [string[]]$Arguments) {
-  & $File @Arguments
-  if ($LASTEXITCODE -ne 0) { throw "Installer failed ($LASTEXITCODE). Fix the error and rerun .\bootstrap.cmd." }
+function Invoke-MmuInstaller([string]$File, [string[]]$Arguments, [int]$Retries = 1) {
+  for ($attempt = 1; $attempt -le $Retries; $attempt++) {
+    & $File @Arguments
+    if ($LASTEXITCODE -eq 0) { return }
+    if ($attempt -lt $Retries) {
+      Write-Warning "Step failed ($LASTEXITCODE). Retrying ($($attempt + 1)/$Retries)..."
+      Start-Sleep -Seconds 3
+    }
+  }
+  throw "Installer failed ($LASTEXITCODE). Fix the error and rerun .\bootstrap.cmd."
 }
 
 try {
@@ -97,9 +104,12 @@ try {
   Write-Host 'Step 2/4 - Python environment'
   if (-not [IO.File]::Exists($venv)) { Invoke-MmuInstaller $tools.Python @('-m','venv','.venv') }
   Invoke-MmuInstaller $venv @('-I','-c','import sys; sys.exit(sys.version_info < (3,11))')
-  if (-not $SkipInstall) { Invoke-MmuInstaller $venv @('-m','pip','install','-e','.[test,html,pdf]') }
+  if (-not $SkipInstall) {
+    Write-Host 'Installing Python packages (first run may take several minutes on slow connections)...' -ForegroundColor Gray
+    Invoke-MmuInstaller $venv @('-m','pip','install','-e','.[test,html,pdf]')
+  }
   Write-Host 'Step 3/4 - Browser driver'
-  if ($needNode -and -not $SkipInstall) { Invoke-MmuInstaller 'npm.cmd' @('install','--omit=dev') }
+  if ($needNode -and -not $SkipInstall) { Invoke-MmuInstaller 'npm.cmd' @('install','--omit=dev') 3 }
   Write-Host 'Step 4/4 - Diagnostics and setup'
   & .\mmu.cmd doctor
   if ($LASTEXITCODE) { Write-Warning 'Review the doctor report. First-time setup may resolve these checks.' }

@@ -342,8 +342,56 @@ def run(cdp_url="http://127.0.0.1:9224"):
     }
 
 
+_CHECK_LABELS = {
+    "python": "Python",
+    "node": "Node.js",
+    "browser": "Browser",
+    "dedicated_window": "Dedicated window",
+    "ebwise_tab": "eBwise tab",
+    "clic_tab": "CLiC tab",
+    "outlook_tab": "Outlook tab",
+    "teams_tab": "Teams tab",
+    "app_data": "Local storage",
+    "dpapi": "Windows encryption",
+    "account": "eBwise account",
+    "snapshot": "Cached snapshot",
+    "gcalendar": "Google Calendar",
+    "schedule": "Background sync",
+}
+
+_STATUS_LABELS = {
+    "ready": "Ready",
+    "action_needed": "Action needed",
+    "blocked": "Blocked",
+}
+
+
+def _enable_windows_vt():
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        if handle in (0, -1):
+            return False
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        if mode.value & 0x0004:
+            return True
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004))
+    except Exception:
+        return False
+
+
 def render_text(report, *, color=None):
-    use_color = (sys.stdout.isatty() and not os.getenv("NO_COLOR")) if color is None else bool(color)
+    if color is None:
+        use_color = bool(sys.stdout.isatty() and not os.getenv("NO_COLOR") and _enable_windows_vt())
+    else:
+        use_color = bool(color)
+    status_label = _STATUS_LABELS.get(report["status"], report["status"])
     if use_color:
         marks = {
             OK: "\033[32m[ OK ]\033[0m",
@@ -353,14 +401,16 @@ def render_text(report, *, color=None):
         }
         status_color = {"ready": "\033[32m", "action_needed": "\033[33m", "blocked": "\033[31m"}.get(report["status"], "")
         reset = "\033[0m"
-        lines = [f"\033[1mMMU Academic Agent doctor:\033[0m {status_color}{report['status']}{reset}"]
+        lines = [f"\033[1mMMU Academic Agent Doctor\033[0m — {status_color}{status_label}{reset}"]
     else:
         marks = {OK: "[ OK ]", WARN: "[TODO]", FAIL: "[FAIL]", INFO: "[info]"}
-        lines = [f"MMU Academic Agent doctor: {report['status']}"]
+        lines = [f"MMU Academic Agent Doctor — {status_label}"]
     for c in report["checks"]:
-        lines.append(f"{marks[c['status']]} {c['name']}: {c['detail']}")
+        label = _CHECK_LABELS.get(c["name"], c["name"])
+        lines.append(f"  {marks[c['status']]} {label:<19} {c['detail']}")
         if c.get("hint") and c["status"] in {WARN, FAIL}:
-            lines.append(f"        -> {c['hint']}")
+            lines.append(f"         -> {c['hint']}")
+    lines.append("")
     lines.append(f"Next: {report['next_step']}")
     return "\n".join(lines)
 

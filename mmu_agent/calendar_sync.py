@@ -1258,6 +1258,47 @@ def _interactive_calendar_sync(calendar_id):
     return res
 
 
+def _format_weekly_digest_text(res):
+    lines = [
+        f"MMU Weekly Digest ({res.get('generated_at', '')[:16].replace('T', ' ')})",
+        f"Active courses: {res.get('active_courses', 0)}",
+    ]
+    deadlines = res.get("upcoming_deadlines") or []
+    lines.append("")
+    lines.append(f"Upcoming Deadlines ({len(deadlines)}):")
+    if not deadlines:
+        lines.append("  (none)")
+    for item in deadlines:
+        due = item.get("due_local") or item.get("due_date") or "?"
+        days_left = item.get("days_left")
+        left_str = f" ({days_left}d left)" if days_left is not None else ""
+        status = item.get("submission_status")
+        status_str = f" [{status}]" if status else ""
+        lines.append(f"  - [{item.get('course_code', '?')}] {item.get('title', '')} — {due}{left_str}{status_str}")
+
+    notices = res.get("upcoming_announcement_notices") or []
+    lines.append("")
+    lines.append(f"Upcoming Announcement Notices ({len(notices)}):")
+    if not notices:
+        lines.append("  (none)")
+    for item in notices:
+        when = item.get("start_local") or item.get("event_date") or "?"
+        lines.append(f"  - [{item.get('course_code', '?')}] {item.get('title', '')} — {when}")
+
+    recent = res.get("recent_announcements") or []
+    flagged = [a for a in recent if a.get("action_flagged")]
+    lines.append("")
+    lines.append(f"Recent Announcements ({len(recent)} in last {res.get('recent_announcements_days', 14)}d, {len(flagged)} action-flagged):")
+    for item in flagged[:5]:
+        lines.append(f"  - [ACTION] [{item.get('course_code', '?')}] {item.get('title', '')} ({item.get('date_local', '')})")
+    if not flagged and recent:
+        for item in recent[:3]:
+            lines.append(f"  - [{item.get('course_code', '?')}] {item.get('title', '')} ({item.get('date_local', '')})")
+    lines.append("")
+    lines.append("Tip: Run .\\mmu.cmd weekly-digest -Json for raw JSON.")
+    return "\n".join(lines)
+
+
 def main():
     import sys
 
@@ -1270,6 +1311,7 @@ def main():
     parser.add_argument("--term-end-date", default=None)
     parser.add_argument("--accept-current", action="store_true",
                         help="timetable only: record the class series already in Google Calendar as current; writes nothing to the calendar")
+    parser.add_argument("--json", action="store_true", help="digest only: print raw JSON")
     args = parser.parse_args()
     if args.accept_current and (args.action != "timetable" or args.dry_run):
         parser.error("--accept-current applies only to timetable, without --dry-run")
@@ -1290,6 +1332,9 @@ def main():
             )
         else:
             res = weekly_digest(days=args.days)
+            if not args.json and res.get("status") == "ok":
+                print(_format_weekly_digest_text(res))
+                return
         emit(res)
         if res.get("status") not in {"ok", "dry_run", "cancelled"}:
             raise SystemExit(1)

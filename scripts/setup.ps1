@@ -52,9 +52,16 @@ function Invoke-AgentStep {
   param(
     [Parameter(Mandatory = $true)][string]$Name,
     [Parameter(Mandatory = $true)][string]$Action,
-    [hashtable]$Params = @{}
+    [hashtable]$Params = @{},
+    [switch]$Quiet
   )
   # Same-process Hashtable splatting preserves [int] CdpPort and [switch]/[bool] types on PS 5.1 & 7.
+  if ($Quiet) {
+    $output = & $agent $Action @Params 2>&1
+    $code = $LASTEXITCODE
+    $results[$Name] = if ($code -eq 0) { 'ok' } else { "failed (exit $code)" }
+    return @{ ExitCode = $code; Output = @($output) }
+  }
   & $agent $Action @Params | Out-Host
   $code = $LASTEXITCODE
   $results[$Name] = if ($code -eq 0) { 'ok' } else { "failed (exit $code)" }
@@ -113,16 +120,21 @@ function Load-ExistingPreferences([string]$Path) {
 
 function Render-ModuleSelection($State) {
   $mark = { param([bool]$On) if ($On) { '✓' } else { ' ' } }
+  $header = if ($State['existing']) {
+    'Choose what you want to sync (✓ = enabled)'
+  } else {
+    'Choose what you want to sync (✓ = enabled, default: all on)'
+  }
   Write-Host ''
-  Write-Host 'Choose what you want to sync' -ForegroundColor White
+  Write-Host $header -ForegroundColor White
   Write-Host ''
-  Write-Host ' [1] ✓ eBwise                    Required' -ForegroundColor Green
-  Write-Host (" [2] {0} CLiC Attendance" -f (& $mark $State['clic_attendance']))
-  Write-Host (" [3] {0} CLiC Class Timetable" -f (& $mark $State['clic_class_schedule']))
-  Write-Host (" [4] {0} CLiC Exam Timetable" -f (& $mark $State['clic_examinations']))
-  Write-Host (" [5] {0} Outlook Academic Emails" -f (& $mark $State['outlook']))
-  Write-Host (" [6] {0} Microsoft Teams" -f (& $mark $State['teams']))
-  Write-Host (" [7] {0} Daily Background Sync     09:00 & 21:00" -f (& $mark $State['schedule']))
+  Write-Host ' [1] ✓ eBwise                    Courses, assignments, deadlines & slides (Required)' -ForegroundColor Green
+  Write-Host (" [2] {0} CLiC Attendance           Attendance percentage & class records" -f (& $mark $State['clic_attendance']))
+  Write-Host (" [3] {0} CLiC Class Timetable      Weekly class schedule & room locations" -f (& $mark $State['clic_class_schedule']))
+  Write-Host (" [4] {0} CLiC Exam Timetable       Final exam dates, times & venues" -f (& $mark $State['clic_examinations']))
+  Write-Host (" [5] {0} Outlook Academic Emails   MMU announcements & lecturer emails (read-only)" -f (& $mark $State['outlook']))
+  Write-Host (" [6] {0} Microsoft Teams           Course channels & class updates (read-only)" -f (& $mark $State['teams']))
+  Write-Host (" [7] {0} Daily Background Sync     Auto-sync at 09:00 & 21:00 locally" -f (& $mark $State['schedule']))
   Write-Host ''
 }
 
@@ -160,7 +172,8 @@ function Invoke-LiveSyncStep($Step, $Steps, [System.Diagnostics.Stopwatch]$Total
   $outFile = [System.IO.Path]::GetTempFileName()
   $errFile = [System.IO.Path]::GetTempFileName()
   try {
-    $childArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $agent, $Step.Action, '-CdpPort', "$CdpPort")
+    $quotedAgent = '"' + $agent.Replace('"', '\"') + '"'
+    $childArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $quotedAgent, $Step.Action, '-CdpPort', "$CdpPort")
     $proc = Start-Process -FilePath $psExe -ArgumentList $childArgs -NoNewWindow -PassThru `
       -RedirectStandardOutput $outFile -RedirectStandardError $errFile
 
@@ -214,7 +227,9 @@ $prefsPath = Join-Path $runtimeDir 'user-preferences.json'
 $prefsState = Load-ExistingPreferences -Path $prefsPath
 
 if ($prefsState['existing']) {
-  Write-Host 'Loaded your saved preferences. Enter numbers to toggle modules on/off.' -ForegroundColor Gray
+  Write-Host 'Loaded your saved preferences. Enter numbers to toggle on/off.' -ForegroundColor Gray
+} else {
+  Write-Host 'All modules are enabled by default. Enter numbers to turn off any you do not need.' -ForegroundColor Gray
 }
 Render-ModuleSelection -State $prefsState
 
@@ -227,12 +242,14 @@ $keyMap = @{
   7 = 'schedule'
 }
 
+$hasToggled = $false
 while ($true) {
-  Write-Host 'Press Enter to keep these settings.'
-  $promptLabel = if ($prefsState['existing']) {
-    'Enter numbers to toggle (2-7), for example 3,5'
+  $promptLabel = if ($hasToggled) {
+    'Enter numbers to toggle more (2-7), or press Enter to confirm'
+  } elseif ($prefsState['existing']) {
+    'Enter numbers to toggle on/off (2-7, e.g. 3,5), or press Enter to keep'
   } else {
-    'Enter numbers to turn off, for example 3,5'
+    'Enter numbers to turn off (2-7, e.g. 3,5), or press Enter to keep all'
   }
   $rawInput = Read-Host $promptLabel
   if ([string]::IsNullOrWhiteSpace($rawInput)) { break }
@@ -257,8 +274,8 @@ while ($true) {
     $k = $keyMap[$id]
     $prefsState[$k] = -not [bool]$prefsState[$k]
   }
+  $hasToggled = $true
   Render-ModuleSelection -State $prefsState
-  break
 }
 
 $useClicAttendance = [bool]$prefsState['clic_attendance']
@@ -278,23 +295,7 @@ Write-Host ("  eBwise=ON | CLiC(Attendance={0}, Timetable={1}, Exams={2}) | Outl
   $(if ($useTeams) {'ON'} else {'OFF'}),
   $(if ($useSchedule) {'ON'} else {'OFF'})) -ForegroundColor Gray
 
-Write-Host ''
-Write-Host 'Connect Google Calendar? [y/N]' -ForegroundColor White
-Write-Host ''
-Write-Host 'This can create or update events in your Google Calendar.' -ForegroundColor Gray
-Write-Host 'You will review changes before your first write.' -ForegroundColor Gray
-Write-Host ''
-Write-Host 'You can also connect later using mmu.cmd configure.' -ForegroundColor Gray
-$wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false
-if ($wantsCalendar) {
-  Write-Host ''
-  Write-Host 'Google Calendar will NOT be written during setup.' -ForegroundColor Cyan
-  Write-Host 'After setup finishes, connect and preview changes with:' -ForegroundColor Gray
-  Write-Host '  1. .\mmu.cmd calendar-auth' -ForegroundColor White
-  Write-Host '  2. .\mmu.cmd calendar-sync -Preview' -ForegroundColor White
-}
-
-# Persist unified v2 preferences (preserving any existing calendar auth metadata if present).
+# Load existing calendar metadata before prompting so we know if Google Calendar is already connected.
 $existingJson = $null
 if (Test-Path -LiteralPath $prefsPath -PathType Leaf) {
   try { $existingJson = Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
@@ -304,6 +305,32 @@ $calConnected = $false
 if ($existingJson -and $existingJson.calendar) {
   if ($null -ne $existingJson.calendar.connected) { $calConnected = [bool]$existingJson.calendar.connected }
   if ($null -ne $existingJson.calendar.auto_write_authorized) { $calAutoWrite = [bool]$existingJson.calendar.auto_write_authorized }
+}
+
+Write-Host ''
+Write-Host 'Optional: Google Calendar sync' -ForegroundColor White
+Write-Host '  - Syncs deadlines & class events to Google Calendar (preview before first write).' -ForegroundColor Gray
+Write-Host '  - You can skip this now and enable it later via: .\mmu.cmd configure' -ForegroundColor DarkGray
+Write-Host ''
+$wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false
+if ($wantsCalendar) {
+  Write-Host ''
+  if ($calConnected) {
+    Write-Host '  Google Calendar is already connected.' -ForegroundColor Green
+    $results['calendar-auth'] = 'ok (already connected)'
+  } else {
+    Write-Host '  Starting Google Calendar sign-in (OAuth only — no events will be written during setup)...' -ForegroundColor Cyan
+    & $agent calendar-auth
+    if ($LASTEXITCODE -eq 0) {
+      $calConnected = $true
+      $results['calendar-auth'] = 'ok'
+      Write-Host '  Google Calendar connected. Preview changes after setup with: .\mmu.cmd calendar-sync -Preview' -ForegroundColor Green
+    } else {
+      $results['calendar-auth'] = 'skipped (optional)'
+      Write-Host '  Google Calendar sign-in was not completed now — continuing setup.' -ForegroundColor Yellow
+      Write-Host '  You can connect anytime later with: .\mmu.cmd calendar-auth' -ForegroundColor Gray
+    }
+  }
 }
 $prefsPayload = [ordered]@{
   version = 2
@@ -333,8 +360,33 @@ $browserParams = @{ CdpPort = $CdpPort }
 if ($useClic) { $browserParams['IncludeClic'] = $true }
 if ($useOutlook) { $browserParams['IncludeOutlook'] = $true }
 if ($useTeams) { $browserParams['IncludeTeams'] = $true }
-if ((Invoke-AgentStep -Name 'browser' -Action 'start-browser' -Params $browserParams) -ne 0) {
+$browserStep = Invoke-AgentStep -Name 'browser' -Action 'start-browser' -Params $browserParams -Quiet
+if ($browserStep.ExitCode -ne 0) {
+  if ($browserStep.Output) { $browserStep.Output | Out-Host }
   Stop-Setup 'The dedicated browser did not start.'
+}
+$browserJsonLine = @($browserStep.Output | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1
+if ($browserJsonLine) {
+  try {
+    $b = $browserJsonLine | ConvertFrom-Json
+    $browserName = if ($b.browser) { ($b.browser -split '/')[0] } else { 'Chrome/Edge' }
+    if ($b.status -eq 'already_running') {
+      Write-Host "Dedicated $browserName window is already open and ready." -ForegroundColor Green
+    } else {
+      Write-Host "Dedicated $browserName window opened." -ForegroundColor Green
+    }
+    $tabs = @()
+    if ($b.reused_tabs) { $tabs += @($b.reused_tabs) }
+    if ($b.opened_tabs) { $tabs += @($b.opened_tabs) }
+    if ($tabs.Count -gt 0) {
+      Write-Host ("Tabs ready: {0}" -f ($tabs -join ', ')) -ForegroundColor Gray
+    }
+    Write-Host 'Isolated local profile — your personal browser bookmarks, history, and passwords stay untouched.' -ForegroundColor Gray
+  } catch {
+    $browserStep.Output | Out-Host
+  }
+} else {
+  $browserStep.Output | Out-Host
 }
 
 Write-Step '4/7' 'Sign in (you do this part)'
@@ -367,7 +419,23 @@ if ($account.status -ne 'ok') {
   $results['enroll'] = 'ok (already bound)'
   Write-Host 'An account is already bound.' -ForegroundColor Green
 }
-if ((Invoke-AgentStep -Name 'verify-account' -Action 'verify-account' -Params @{ CdpPort = $CdpPort }) -ne 0) {
+$recoveryMarker = Join-Path $runtimeDir 'recovery-required'
+$sharedIntent = Join-Path $runtimeDir 'shared-archive-intent.json'
+if ((Test-Path -LiteralPath $recoveryMarker -PathType Leaf) -and -not (Test-Path -LiteralPath $sharedIntent -PathType Leaf)) {
+  $markerText = ''
+  try { $markerText = (Get-Content -LiteralPath $recoveryMarker -Raw -Encoding UTF8).Trim() } catch {}
+  if ($markerText -eq 'Dedicated read-only Ego operation in progress or interrupted.') {
+    Remove-Item -LiteralPath $recoveryMarker -Force -ErrorAction SilentlyContinue
+    Write-Host 'Cleared stale interrupted read-only sync marker.' -ForegroundColor Gray
+  }
+}
+$verifyRes = Invoke-AgentStep -Name 'verify-account' -Action 'verify-account' -Params @{ CdpPort = $CdpPort } -Quiet
+if ($verifyRes.ExitCode -ne 0) {
+  $verifyOut = ($verifyRes.Output | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) -join ' '
+  if ($verifyOut -match 'recovery_required') {
+    Stop-Setup "A previous browser operation did not finish cleanly ($recoveryMarker). Inspect the dedicated browser, remove that marker if idle, and run setup again."
+  }
+  if ($verifyOut) { Write-Host "  $verifyOut" -ForegroundColor DarkGray }
   Stop-Setup 'The browser is not signed in to the bound account. Reload eBwise in the dedicated window and run setup again.'
 }
 
@@ -424,9 +492,35 @@ if ($useSchedule) {
     SkipCalendar   = (-not $calAutoWrite)
     ReplaceOptions = $true
   }
-  if ((Invoke-AgentStep -Name 'schedule' -Action 'schedule' -Params $schedParams) -ne 0) {
+  $schedRes = Invoke-AgentStep -Name 'schedule' -Action 'schedule' -Params $schedParams -Quiet
+  if ($schedRes.ExitCode -ne 0) {
+    foreach ($line in $schedRes.Output) {
+      if ("$line".Trim()) { Write-Host "  $line" -ForegroundColor DarkGray }
+    }
     $hasPartialFailure = $true
     $recoveryHints.Add('Retry daily background sync setup: .\mmu.cmd schedule')
+  } else {
+    $schedJsonLine = $schedRes.Output | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^\{.*\}$' } | Select-Object -Last 1
+    $schedInfo = $null
+    if ($schedJsonLine) {
+      try { $schedInfo = $schedJsonLine | ConvertFrom-Json } catch {}
+    }
+    if ($schedInfo) {
+      Write-Host '  Background sync scheduled (daily at 09:00 and 21:00).' -ForegroundColor Green
+      if ($schedInfo.next_run_time) {
+        $nextRunText = "$($schedInfo.next_run_time)"
+        try {
+          $dt = [datetimeoffset]::Parse($nextRunText)
+          $nextRunText = $dt.ToString('yyyy-MM-dd HH:mm')
+        } catch {}
+        Write-Host "  Next run: $nextRunText" -ForegroundColor Gray
+      }
+      Write-Host '  Runs locally via Windows Task Scheduler (keep the dedicated browser open or minimized).' -ForegroundColor DarkGray
+    } else {
+      foreach ($line in $schedRes.Output) {
+        if ("$line".Trim()) { Write-Host "  $line" -ForegroundColor Gray }
+      }
+    }
   }
 }
 
