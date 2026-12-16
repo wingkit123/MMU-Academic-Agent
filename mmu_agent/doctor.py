@@ -304,6 +304,18 @@ def check_schedule():
                   "Verify a run any time: .\\mmu.cmd schedule -RunNow")
 
 
+def check_version():
+    # Offline: reads only the cache the background sync refreshes once a day.
+    from .app_update import check
+    try:
+        res = check(offline=True)
+    except Exception:
+        return _check("version", INFO, "Version unknown")
+    if res.get("update_available"):
+        return _check("version", INFO, f"Version {res['current']} (update {res['latest']} available)", r"Run: .\mmu.cmd update")
+    return _check("version", INFO, f"Version {res['current']}")
+
+
 def run(cdp_url="http://127.0.0.1:9224"):
     from concurrent.futures import ThreadPoolExecutor
 
@@ -318,6 +330,7 @@ def run(cdp_url="http://127.0.0.1:9224"):
         check_snapshot,
         check_gcalendar,
         check_schedule,
+        check_version,
     ]
     with ThreadPoolExecutor(max_workers=6) as pool:
         futures = [pool.submit(fn) for fn in tasks]
@@ -359,6 +372,7 @@ _CHECK_LABELS = {
     "snapshot": "Cached snapshot",
     "gcalendar": "Google Calendar",
     "schedule": "Background sync",
+    "version": "Version",
 }
 
 _STATUS_LABELS = {

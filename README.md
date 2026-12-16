@@ -27,7 +27,7 @@
 | Daily sync | Windows refreshes at 09:00 and 21:00 local time when enabled. Keep the dedicated browser signed in. |
 | Optional 15-minute check | Checks the latest discussions in known announcement forums and upcoming eBwise deadlines. The first check sets a baseline. Later changes trigger a full refresh. |
 | Calendar | Review the first changes, confirm the write and choose separately whether to allow future updates. Dates needing review block writes. |
-| Upgrading | Extract into a new folder. Run setup there to update scheduled task paths and point your MCP client to the new folder. |
+| Upgrading | Run `.\mmu.cmd update`. It downloads the newest release from GitHub, checks its SHA-256, installs it in `%LOCALAPPDATA%\MMU-Academic-Agent\app\<version>` and points `app\current` at it. Background sync moves to the new version by itself. Point your MCP client once to `app\current\portable\python.exe`; that path stays the same for later updates. Background sync shows a Windows notification when a new version is out (checked at most once a day). Your data is shared, and the old folder keeps working. |
 
 ## Story Film (2 min 46 sec)
 
