@@ -5,6 +5,11 @@ import pytest
 from mmu_agent import account_enroll
 
 
+@pytest.fixture(autouse=True)
+def no_live_detection(monkeypatch):
+    monkeypatch.setattr(account_enroll, "detect_user_id", lambda: None)
+
+
 def test_existing_pin_failure_reports_only_allowlisted_diagnostics(monkeypatch, capsys):
     from mmu_agent.client import MoodleError
     monkeypatch.setattr(account_enroll, "load_pin", lambda: "123456")
@@ -118,3 +123,28 @@ def test_noninteractive_enrollment_only_stores_matching_browser_proof(monkeypatc
             backend.call("core_webservice_get_site_info", _enrollment="5234567")
         assert error.value.code == "account_mismatch"
         assert not vault
+
+
+@pytest.mark.parametrize("answer,expected", [("", "108717"), ("n", "7654321")])
+def test_detected_id_is_accepted_or_overridden(monkeypatch, answer, expected):
+    monkeypatch.setattr(account_enroll.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(account_enroll.sys.stderr, "isatty", lambda: True)
+    monkeypatch.setenv("MMU_BACKEND", "ego")
+    monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "yes")
+    monkeypatch.setattr(account_enroll, "detect_user_id", lambda: "108717")
+    answers = iter([answer, "7654321", "YES"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    stored = []
+    monkeypatch.setattr(account_enroll.EgoBackend, "call", lambda self, m, *, _enrollment: stored.append(_enrollment) or {"status": "account_pinned_and_verified"})
+    assert account_enroll.main([]) == 0
+    assert stored == [expected]
+
+
+def test_detect_user_id_returns_none_on_failure(monkeypatch):
+    from mmu_agent.client import MoodleError
+    monkeypatch.undo()
+    monkeypatch.setattr(account_enroll, "resolve_cdp_url", lambda: "http://127.0.0.1:9224")
+    def boom(*a, **k):
+        raise MoodleError("login_required", "x")
+    monkeypatch.setattr(account_enroll, "extract_cdp_session", boom)
+    assert account_enroll.detect_user_id() is None
