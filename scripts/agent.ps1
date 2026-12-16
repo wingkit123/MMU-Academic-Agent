@@ -83,10 +83,12 @@ param(
   [switch]$Timetable,
   [switch]$AcceptTimetable,
   [ValidateSet('zh','en')]
-  [string]$Language
+  [string]$Language,
+  [switch]$Check,
+  [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule')
+$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule', 'update')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -109,6 +111,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd calendar-sync -Timetable Write weekly CLIC classes to Google Calendar',
     '  .\mmu.cmd export-ics               Save an .ics file for Google/Apple/Outlook calendar',
     '  .\mmu.cmd schedule -RunNow         Install 09:00/21:00 sync and run now (can write to Google)',
+    '  .\mmu.cmd update                   Install the newest version from GitHub (-Check only looks)',
     '  .\mmu.cmd set-language -Language en Calendar & notification language: en or zh (default: Windows language)',
     '',
     'All commands: .\mmu.cmd help -All     Calendar details: docs\CALENDAR.md',
@@ -139,6 +142,7 @@ if (([int][bool]$FromClic + [int][bool]$FromPlanner + [int][bool]$SearchCourses 
 if ($SearchCourses -and !$Term) { throw 'Specify -Term exactly as displayed in CLiC.' }
 if ($Term -and ($InputPath -or $FromClic)) { throw 'Use -Term with -SearchCourses, -FromPlanner or cached data.' }
 if ($All) { throw 'Use -All only with help.' }
+if (($Check -or $Yes) -and $Action -ne 'update') { throw 'Use -Check and -Yes only with update.' }
 if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow and -Uninstall only with schedule.' }
 if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
 if (($Timetable -or $AcceptTimetable) -and $Action -ne 'calendar-sync') { throw 'Use -Timetable and -AcceptTimetable only with calendar-sync.' }
@@ -234,6 +238,29 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
 if ($Action -eq 'setup') {
   & (Join-Path $PSScriptRoot 'setup.ps1') -CdpPort $CdpPort
   exit $LASTEXITCODE
+}
+if ($Action -eq 'update') {
+  $updateArgs = @('-I', '-m', 'mmu_agent.app_update', $(if ($Check) { 'check' } else { 'install' }))
+  if ($Yes) { $updateArgs += '--yes' }
+  # stdout carries the JSON result; prompts and progress go to stderr so they stay visible.
+  $out = & $python @updateArgs
+  $code = $LASTEXITCODE
+  $line = @($out | ForEach-Object { "$_".Trim() } | Where-Object { $_.StartsWith('{') }) | Select-Object -Last 1
+  $info = $null
+  if ($line) { try { $info = $line | ConvertFrom-Json } catch {} }
+  if ($code -eq 0 -and $info -and $info.status -eq 'updated') {
+    $newCmd = Join-Path $info.install_path 'mmu.cmd'
+    if (Get-ScheduledTask -TaskName 'MMU-eBwise-Academic-Sync' -ErrorAction SilentlyContinue) {
+      # Point the background task at the new folder; existing options are kept.
+      $prevOutput = $env:MMU_OUTPUT
+      $env:MMU_OUTPUT = 'json'
+      try { $null = & $newCmd schedule; $info | Add-Member -NotePropertyName schedule_moved -NotePropertyValue ($LASTEXITCODE -eq 0) }
+      finally { if ($null -eq $prevOutput) { Remove-Item Env:\MMU_OUTPUT -ErrorAction SilentlyContinue } else { $env:MMU_OUTPUT = $prevOutput } }
+    }
+    $line = $info | ConvertTo-Json -Compress
+  }
+  Write-MmuResult 'update' $(if ($line) { $line } else { $out })
+  exit $code
 }
 if ($Action -eq 'configure') {
   $configArgs = @('-I', '-m', 'mmu_agent.configure')

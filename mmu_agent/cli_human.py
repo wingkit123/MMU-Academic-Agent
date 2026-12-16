@@ -192,7 +192,33 @@ def _schedule(payload):
     return lines
 
 
+def _update(payload):
+    status = payload.get("status")
+    if status == "up_to_date":
+        return [f"You have the newest version ({payload.get('current')})."]
+    if status == "cancelled":
+        return ["Update cancelled. Nothing changed."]
+    if status == "ok" and "update_available" in payload:
+        if payload.get("update_available"):
+            return [f"New version {payload.get('latest')} is ready (you have {payload.get('current')}).",
+                    r"  Install it: .\mmu.cmd update"]
+        return [f"You have the newest version ({payload.get('current')})."]
+    if status == "updated":
+        lines = [f"Updated {payload.get('previous')} -> {payload.get('current')}.",
+                 f"  New folder: {payload.get('install_path')}",
+                 f"  Use from now on: {payload.get('install_path')}\\mmu.cmd"]
+        if payload.get("schedule_moved"):
+            lines.append("  Background sync now runs the new version.")
+        lines += ["  AI assistant (one time): set the MCP command to",
+                  f"    {payload.get('mcp_python')}",
+                  "  This path stays the same for future updates.",
+                  f"  Old folder still works as a fallback: {payload.get('previous_path')}"]
+        return lines
+    return None
+
+
 _RENDERERS = {
+    "update": _update,
     "calendar-sync": _calendar_sync,
     "calendar-auth": _calendar_auth,
     "teams-sync": _teams,

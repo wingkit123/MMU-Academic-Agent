@@ -153,6 +153,18 @@ if ($FastCheck) {
   }
 }
 
+# Update notice: at most one GitHub request a day and one toast per new version. Never blocks the sync.
+try {
+  $upPy = Join-Path $repoRoot 'portable\python.exe'
+  if (-not (Test-Path -LiteralPath $upPy -PathType Leaf)) { $upPy = Join-Path $repoRoot '.venv\Scripts\python.exe' }
+  $upLine = @(& $upPy -I -m mmu_agent.app_update notify-check 2>$null) | Select-Object -Last 1
+  $up = $upLine | ConvertFrom-Json -ErrorAction Stop
+  if ($up.notify) {
+    Write-SyncLog @{ step = 'update-check'; status = 'update_available'; latest = [string]$up.latest; current = [string]$up.current }
+    Send-WindowsToast -Title (L "MMU Academic Agent 有新版本 $($up.latest)" "MMU Academic Agent $($up.latest) is available") -Body (L "当前是 $($up.current)。在 PowerShell 运行 .\mmu.cmd update 即可更新。" "You have $($up.current). Run .\mmu.cmd update in PowerShell to update.")
+  }
+} catch {}
+
 # 1. Refresh encrypted DPAPI snapshot from the dedicated browser (Chrome/Edge CDP or Ego)
 $refresh = Invoke-AgentStep @('refresh')
 if ($refresh.exit_code -ne 0) {
