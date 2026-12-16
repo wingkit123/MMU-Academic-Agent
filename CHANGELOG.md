@@ -3,6 +3,23 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.3] - 2026-12-17
+
+Update with one command, set up Google Calendar with one command, and no JSON on screen.
+
+### Added
+- **One-command update**: `.\mmu.cmd update` downloads the newest release, checks its SHA256 checksum and switches to it. Your data and settings stay. The old version is kept as a fallback. `.\mmu.cmd update -Check` only checks.
+- **Update notice**: The scheduled sync checks GitHub once a day and shows one Windows notification per new version. `.\mmu.cmd doctor` also shows whether you are up to date.
+
+### Improved
+- **One calendar command**: `.\mmu.cmd calendar-sync` now signs in to Google first when needed, then syncs. It asks before writing only when there are new or changed events. There is no separate preview step.
+- **Plain text output**: Commands print readable text instead of JSON. Add `-Json` to get JSON.
+
+### Fixed
+- **Teams sync during setup**: Setup retries a failed Teams sync once, and a slow Teams page no longer times out after 30 seconds per team.
+
+---
+
 ## [v0.3.2] - 2026-12-16
 
 Choose English or Chinese for calendar events and notifications, plus a lighter download and website.

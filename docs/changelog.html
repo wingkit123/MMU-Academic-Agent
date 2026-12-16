@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.2 · <span class="i18n-en" lang="en">7 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 7 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.3 · <span class="i18n-en" lang="en">8 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 8 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.2/MMU-Academic-Agent-v0.3.2-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.3/MMU-Academic-Agent-v0.3.3-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,45 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.2" class="cl-entry is-latest">
+        <article id="v0.3.3" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.3" class="cl-version">v0.3.3</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-17">2026-12-17</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.3" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Update with one command, set up Google Calendar with one command, and no JSON on screen.</span><span class="i18n-zh" lang="zh-Hans">一条命令更新，一条命令设置 Google Calendar，屏幕上不再显示 JSON。</span></p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>One-command update</strong>: <code>.\mmu.cmd update</code> downloads the newest release, checks its SHA256 checksum and switches to it. Your data and settings stay. The old version is kept as a fallback. <code>.\mmu.cmd update -Check</code> only checks.</span><span class="i18n-zh" lang="zh-Hans"><strong>一条命令更新</strong>：<code>.\mmu.cmd update</code> 会下载最新版本，核对 SHA256 校验值，然后切换过去。数据和设置都会保留，旧版本留作备用。<code>.\mmu.cmd update -Check</code> 只检查不安装。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Update notice</strong>: The scheduled sync checks GitHub once a day and shows one Windows notification per new version. <code>.\mmu.cmd doctor</code> also shows whether you are up to date.</span><span class="i18n-zh" lang="zh-Hans"><strong>更新提醒</strong>：定时同步每天检查一次 GitHub，每个新版本只弹一次 Windows 通知。<code>.\mmu.cmd doctor</code> 也会显示是否为最新版本。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>One calendar command</strong>: <code>.\mmu.cmd calendar-sync</code> now signs in to Google first when needed, then syncs. It asks before writing only when there are new or changed events. There is no separate preview step.</span><span class="i18n-zh" lang="zh-Hans"><strong>日历只需一条命令</strong>：<code>.\mmu.cmd calendar-sync</code> 需要时会先登录 Google，再同步。只有新增或变动的事件才会在写入前询问。不再有单独的预览步骤。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Plain text output</strong>: Commands print readable text instead of JSON. Add <code>-Json</code> to get JSON.</span><span class="i18n-zh" lang="zh-Hans"><strong>纯文字输出</strong>：命令显示易读的文字，不再显示 JSON。需要 JSON 时加上 <code>-Json</code>。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Teams sync during setup</strong>: Setup retries a failed Teams sync once, and a slow Teams page no longer times out after 30 seconds per team.</span><span class="i18n-zh" lang="zh-Hans"><strong>安装时的 Teams 同步</strong>：Teams 同步失败时，安装程序会自动重试一次；Teams 页面较慢时，也不会再因每个团队 30 秒超时而失败。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.2" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.2" class="cl-version">v0.3.2</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
