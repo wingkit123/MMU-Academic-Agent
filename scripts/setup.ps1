@@ -347,7 +347,9 @@ if (-not $hasGcalConfig) {
   Write-Host '  - Use the Windows Release ZIP for 1-click Google Calendar sign-in, or export anytime with .\mmu.cmd export-ics.' -ForegroundColor Gray
   Write-Host '  - Custom OAuth setup guide: docs\CALENDAR.md' -ForegroundColor DarkGray
 } else {
-  Write-Host '  - Syncs deadlines & class events to Google Calendar (preview before first write).' -ForegroundColor Gray
+  Write-Host '  - Strictly read-only, local-first only means the AI assistant will not authorize or trigger Calendar writes for you.' -ForegroundColor Gray
+  Write-Host '  - To write deadlines/notices yourself: .\mmu.cmd calendar-sync (preview and confirm before writing).' -ForegroundColor Gray
+  Write-Host '  - To write weekly CLIC classes yourself: .\mmu.cmd calendar-sync -Timetable' -ForegroundColor Gray
   Write-Host '  - You can skip this now and enable it later via: .\mmu.cmd configure' -ForegroundColor DarkGray
   Write-Host ''
   $wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false

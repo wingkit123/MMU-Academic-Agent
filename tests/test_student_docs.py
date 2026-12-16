@@ -31,6 +31,16 @@ def test_wiki_pages_links_and_wrapper_commands():
         assert f"({name}.md)" in (WIKI / "Home.md").read_text(encoding="utf-8")
 
 
+def test_read_only_setup_clarifies_direct_calendar_writes():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    setup = (ROOT / "scripts/setup.ps1").read_text(encoding="utf-8")
+    for text in (readme, setup):
+        assert "authorize or trigger Calendar writes" in text
+        assert r".\mmu.cmd calendar-sync" in text
+        assert r".\mmu.cmd calendar-sync -Timetable" in text
+    assert "asks before writing" in readme
+
+
 def test_wiki_examples_are_usable(tmp_path):
     guide = (WIKI / "Timetable-Planner.md").read_text(encoding="utf-8")
     data = tmp_path / "sections.csv"
