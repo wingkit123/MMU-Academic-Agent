@@ -3,6 +3,23 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.3] - 2026-12-17
+
+一条命令更新，一条命令设置 Google Calendar，屏幕上不再显示 JSON。
+
+### Added
+- **一条命令更新**：`.\mmu.cmd update` 会下载最新版本，核对 SHA256 校验值，然后切换过去。数据和设置都会保留，旧版本留作备用。`.\mmu.cmd update -Check` 只检查不安装。
+- **更新提醒**：定时同步每天检查一次 GitHub，每个新版本只弹一次 Windows 通知。`.\mmu.cmd doctor` 也会显示是否为最新版本。
+
+### Improved
+- **日历只需一条命令**：`.\mmu.cmd calendar-sync` 需要时会先登录 Google，再同步。只有新增或变动的事件才会在写入前询问。不再有单独的预览步骤。
+- **纯文字输出**：命令显示易读的文字，不再显示 JSON。需要 JSON 时加上 `-Json`。
+
+### Fixed
+- **安装时的 Teams 同步**：Teams 同步失败时，安装程序会自动重试一次；Teams 页面较慢时，也不会再因每个团队 30 秒超时而失败。
+
+---
+
 ## [v0.3.2] - 2026-12-16
 
 日历事件和通知可选英文或中文，下载包和网站也更轻。
