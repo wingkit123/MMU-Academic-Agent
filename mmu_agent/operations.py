@@ -3,7 +3,6 @@ import argparse
 import asyncio
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 from .ego_runtime import runtime_dir
@@ -28,7 +27,7 @@ async def verify_mock_stdio():
                     await session.initialize()
                     if {tool.name for tool in (await session.list_tools()).tools} != tools:
                         raise ValueError("unexpected mock tools")
-                    change = None
+                    change = record = None
                     for name in ("health_check", "get_courses", "get_deadlines", "get_upcoming_tasks",
                                  "get_academic_changes", "get_calendar_deadlines", "get_assignment_bundle"):
                         result = await session.call_tool(name, {"assignment_id": 7} if name == "get_assignment_bundle" else {})
@@ -48,7 +47,7 @@ async def verify_mock_stdio():
                             raise ValueError("missing synthetic course")
                         if name in {"get_academic_changes", "get_calendar_deadlines", "get_assignment_bundle"} and payload.get("synthetic") is not True:
                             raise ValueError("missing synthetic projection")
-                        if name == "get_assignment_bundle" and (payload.get("status") != "available" or payload.get("complete") is not False or
+                        if name == "get_assignment_bundle" and (record is None or payload.get("status") != "available" or payload.get("complete") is not False or
                                 payload.get("sources", {}).get("description", {}).get("record", {}).get("text") != "Synthetic instructions." or
                                 payload.get("deadline", {}).get("status") != "last_verified_due" or
                                 payload.get("deadline", {}).get("record", {}).get("source_id") != record["source_id"] or

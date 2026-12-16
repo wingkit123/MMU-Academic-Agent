@@ -1,8 +1,7 @@
-import json
 
 import pytest
 
-from mmu_agent import outlook_parser, outlook_store, outlook_sync, server, snapshot_store
+from mmu_agent import outlook_parser, outlook_store, outlook_sync, server
 from mmu_agent.client import MoodleError
 
 

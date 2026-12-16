@@ -62,7 +62,7 @@ def _metrics(plan):
     gaps = moves = 0
     for slots in days.values():
         slots.sort(key=lambda x: x["start_min"])
-        for prev, curr in zip(slots, slots[1:]):
+        for prev, curr in zip(slots, slots[1:], strict=False):
             gap = curr["start_min"] - prev["end_min"]
             gaps += gap
             if not gap and prev["room"] and curr["room"] and prev["room"] != curr["room"]:

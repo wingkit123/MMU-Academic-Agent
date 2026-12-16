@@ -66,7 +66,7 @@ foreach ($notifyLang in 'zh','en') {
                               (rows[5:], "Open eBwise Login", "View Log")]:
         assert group[0].find(".//text").text == "title & <ok>"
         assert group[0].find(".//action").get("content") == login
-        for row, action in zip(group, ("open-ebwise", "start-browser", "open-outlook", "open-log")):
+        for row, action in zip(group, ("open-ebwise", "start-browser", "open-outlook", "open-log"), strict=False):
             buttons = row.findall(".//action")
             assert len(buttons) == (1 if action == "open-log" else 2)
             assert row.get("launch") == buttons[0].get("arguments") == "mmu-agent://action/" + action

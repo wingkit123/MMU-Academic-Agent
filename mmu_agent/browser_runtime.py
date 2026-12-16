@@ -3,12 +3,13 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from .client import MoodleError, ORIGIN
 from .ego_runtime import runtime_dir
-from .local_fs import atomic_replace
+from .local_fs import atomic_write_json
 
 DEFAULT_CDP_PORT = 9224
 VALID_BROWSER_BACKENDS = frozenset({"cdp", "ego"})
@@ -80,6 +81,28 @@ def browser_runner_command(script_path, *, browser_backend):
     return ["ego-browser", "nodejs", "-e", "await import(" + json.dumps(Path(script_path).as_uri()) + ")"]
 
 
+def run_configured_script(exe, script_path, config_global, cfg, *, browser_backend="cdp", timeout):
+    """Run a browser .mjs script with ``cfg`` set on ``globalThis[config_global]``; the wrapper is always removed."""
+    script_url = Path(script_path).resolve().as_uri()
+    wrapper_src = f"globalThis.{config_global} = {json.dumps(cfg)};\nawait import({json.dumps(script_url)});\n"
+    with NamedTemporaryFile("w", suffix=".mjs", encoding="utf-8", delete=False) as stream:
+        stream.write(wrapper_src)
+        wrapper_path = stream.name
+    try:
+        if browser_backend == "cdp":
+            cmd = [exe, wrapper_path]
+        else:
+            cmd = [exe, "nodejs", "-e", f"await import('{Path(wrapper_path).resolve().as_uri()}')"]
+        return subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
+        )
+    finally:
+        try:
+            os.unlink(wrapper_path)
+        except OSError:
+            pass
+
+
 def validate_cdp_binding(item, *, expected_origin=ORIGIN):
     if not isinstance(item, dict) or set(item) != {"backend", "cdpUrl", "origin"}:
         raise MoodleError("invalid_cdp_url", "CDP browser binding is invalid.")
@@ -101,15 +124,6 @@ def store_cdp_binding(item, *, expected_origin=ORIGIN):
     checked = validate_cdp_binding(item, expected_origin=expected_origin)
     path = runtime_dir() / "cdp-binding.json"
     try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            try:
-                json.dump(checked, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
-                stream.close()
-                atomic_replace(temporary, path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        atomic_write_json(path, checked)
     except OSError:
         raise MoodleError("local_storage_unavailable", "The CDP browser binding could not be saved.") from None

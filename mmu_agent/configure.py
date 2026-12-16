@@ -5,7 +5,6 @@ or delete local encrypted cache partitions when disabling a module, and keep
 background schedule options synchronized without re-running setup or re-binding.
 """
 import argparse
-import json
 import os
 import shutil
 import subprocess
