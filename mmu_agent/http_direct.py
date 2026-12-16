@@ -2,18 +2,16 @@
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import threading
 import time
 from urllib.parse import quote
 
 import httpx
 
-from .browser_runtime import node_executable, validate_cdp_url
+from .browser_runtime import node_executable, run_configured_script, validate_cdp_url
 from .clic_parser import is_clic_session_expired
 from .client import MoodleError
 
@@ -247,28 +245,10 @@ def _probe_cdp_via_node(cdp_url, origin, *, extract_sesskey=False, timeout=15):
     endpoint = validate_cdp_url(cdp_url)
     exe = node_executable()
     cfg = {"cdpUrl": endpoint, "origin": origin, "extractSesskey": bool(extract_sesskey)}
-    script_url = _PROBE_SCRIPT.resolve().as_uri()
-    wrapper_src = f"globalThis.__MMU_SESSION_PROBE_CFG__ = {json.dumps(cfg)};\nawait import({json.dumps(script_url)});\n"
-    with tempfile.NamedTemporaryFile("w", suffix=".mjs", encoding="utf-8", delete=False) as tf:
-        tf.write(wrapper_src)
-        wrapper_path = tf.name
     try:
-        proc = subprocess.run(
-            [exe, wrapper_path],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
+        proc = run_configured_script(exe, _PROBE_SCRIPT, "__MMU_SESSION_PROBE_CFG__", cfg, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise MoodleError("cdp_unavailable", "CDP session probe timed out.") from exc
-    finally:
-        try:
-            os.unlink(wrapper_path)
-        except OSError:
-            pass
     for line in reversed((proc.stdout or "").splitlines()):
         stripped = line.strip()
         if stripped.startswith("MMU_SESSION_PROBE:"):

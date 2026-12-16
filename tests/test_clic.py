@@ -119,6 +119,7 @@ def test_mcp_clic_tools_mock_and_snapshot(monkeypatch):
 def test_sync_clic_fails_closed_on_expired_session(monkeypatch):
     monkeypatch.setenv("MMU_BACKEND", "snapshot")
     monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "yes")
+    monkeypatch.setenv("MMU_CLIC_FORCE_BROWSER", "1")
     monkeypatch.setattr(clic_sync, "load_pin", lambda: "42")
     monkeypatch.setattr(clic_sync, "_run_ego_clic", lambda **kwargs: {"status": "session_expired"})
     try:

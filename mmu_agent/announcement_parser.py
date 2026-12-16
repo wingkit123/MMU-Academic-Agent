@@ -3,7 +3,6 @@ import json
 import re
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 from .ego_runtime import runtime_dir
 from .local_fs import atomic_replace

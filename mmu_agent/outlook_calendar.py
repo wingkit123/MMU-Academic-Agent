@@ -2,7 +2,7 @@
 import hashlib
 import re
 import time
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from email.utils import parsedate_to_datetime
 
 from .announcement_parser import (

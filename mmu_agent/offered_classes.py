@@ -24,7 +24,7 @@ COMPONENTS = {"lec": "lecture", "tut": "tutorial", "laboratory": "lab", "practic
 
 def day_name(value):
     day = str(value).strip().upper()
-    for short, full in zip(DAYS, "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".upper().split()):
+    for short, full in zip(DAYS, "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".upper().split(), strict=True):
         if day in (short, full, short[:2]):
             return short
     raise ValueError("invalid_day")
@@ -136,7 +136,7 @@ def parse_tables(tables, *, course=None, requirements=None):
                 continue
             if len(cells) != len(headers):
                 raise ValueError("invalid_class_search_row")
-            row = dict(zip(headers, cells))
+            row = dict(zip(headers, cells, strict=False))
             if course and "course" not in row:
                 row["course"] = course
             if re.fullmatch(r"[A-Za-z]{2,8}\s+\d{3,6}[A-Za-z]?", row["course"]):
@@ -224,7 +224,7 @@ def import_file(path):
                              line.strip(), re.I)
         if not match:
             raise ValueError("invalid_pasted_row")
-        rows.append(dict(zip("course component section day start end room lecturer seats_open".split(), match.groups())))
+        rows.append(dict(zip("course component section day start end room lecturer seats_open".split(), match.groups(), strict=True)))
     return normalize(rows)
 
 

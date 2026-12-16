@@ -10,6 +10,12 @@ pdf = ["pypdf==6.21.4"]
 [project.scripts]
 mmu-academic-agent = "mmu_agent.server:main"
 mmu-credential = "mmu_agent.credential:main"
+[tool.ruff]
+target-version = "py311"
+line-length = 160
+include = ["mmu_agent/**/*.py", "scripts/**/*.py", "tests/**/*.py"]
+[tool.ruff.lint]
+select = ["F", "B905", "E9"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 [tool.setuptools]

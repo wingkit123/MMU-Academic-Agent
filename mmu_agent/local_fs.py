@@ -14,6 +14,8 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 ERROR_NOT_SAME_DEVICE = 17
 REDIRECT_HINT = (
@@ -40,6 +42,22 @@ def atomic_replace(source, target):
         if getattr(error, "winerror", None) == ERROR_NOT_SAME_DEVICE:
             raise AppDataRedirectedError() from None
         raise
+
+
+def atomic_write_json(path, data, *, indent=None):
+    """Write JSON next to ``path`` and swap it in, so readers never see a half-written file."""
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=Path(path).parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(data, stream, indent=indent)
+            if indent is not None:
+                stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.close()
+            atomic_replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def final_path(path):

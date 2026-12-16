@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .announcement_parser import (
-    MYT, _ASSESSMENT_RE, _MAJOR_ASSESSMENT_RE, canonical_assessment, extract_dates, extract_time_span,
+    MYT, _MAJOR_ASSESSMENT_RE, canonical_assessment, extract_dates, extract_time_span,
     load_calendar_config, save_calendar_config, week_monday,
 )
 from .client import MoodleError

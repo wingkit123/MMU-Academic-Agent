@@ -172,7 +172,7 @@ def _fetch_details(backend, jobs, size, limit):
         rows = [reply] if len(group) == 1 else reply.get("items")
         if not isinstance(rows, list) or len(rows) != len(group):
             raise MoodleError("invalid_response", "Incomplete deep-sync batch.")
-        for (op, item_id), row in zip(group, rows):
+        for (op, item_id), row in zip(group, rows, strict=True):
             field = _DETAIL_IDS[op][1]
             if not isinstance(row, dict) or type(row.get(field)) is not int or row[field] != item_id:
                 raise MoodleError("invalid_response", "Deep-sync item did not match its request.")

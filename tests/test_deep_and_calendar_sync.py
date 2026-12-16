@@ -2,9 +2,8 @@ import json
 import time
 from datetime import datetime, timedelta, timezone
 
-import pytest
 
-from mmu_agent import announcement_parser, announcements_store, calendar_sync, deep_sync, server, snapshot_backend
+from mmu_agent import announcement_parser, calendar_sync, deep_sync, server, snapshot_backend
 from mmu_agent.snapshot_codec import empty_snapshot
 
 MYT = timezone(timedelta(hours=8))

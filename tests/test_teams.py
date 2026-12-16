@@ -210,7 +210,7 @@ def test_teams_merge_preserves_other_courses_and_updates_existing_ids():
     assert len(teams_parser.merge_teams_items(existing, fresh, max_items=2)) == 2
 
 
-def test_teams_sync_merges_multi_course_cache_and_reports_teams_scanned(monkeypatch):
+def test_teams_sync_merges_multi_course_cache_and_reports_teams_scanned_first(monkeypatch):
     monkeypatch.setattr(teams_sync, "_require_local_opt_in", lambda: None)
     monkeypatch.setattr(teams_sync, "load_pin", lambda: "42")
     saved = []
@@ -243,7 +243,7 @@ def test_teams_sync_merges_multi_course_cache_and_reports_teams_scanned(monkeypa
     assert {item["item_id"] for item in saved[0]["items"]} == {"old-course-1", "new-course-2"}
 
 
-def test_doctor_counts_teams_and_modern_outlook_origins():
+def test_doctor_counts_teams_and_modern_outlook_origins_first():
     from mmu_agent import doctor
 
     targets = [
@@ -272,7 +272,7 @@ def test_schedule_and_agent_wire_include_teams():
     assert "Send-WindowsToast -Action 'open-teams'" in sched_ps1
 
 
-def test_teams_merge_preserves_other_courses_and_updates_existing():
+def test_teams_merge_preserves_other_courses_and_updates_existing_first():
     existing = [
         {"item_id": "a1", "team_name": "CMA6134", "title": "Old title"},
         {"item_id": "a2", "team_name": "CMA6134", "title": "Keep me"},
@@ -407,7 +407,7 @@ def test_doctor_counts_teams_and_modern_outlook_origins():
     assert counts["teams"] == 2
 
 
-def test_schedule_and_agent_scripts_wire_include_teams():
+def test_schedule_and_agent_scripts_wire_include_teams_first():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
