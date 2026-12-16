@@ -62,7 +62,8 @@ Download and set up MMU-Academic-Agent on my Windows machine (strictly read-only
 2. Run .\bootstrap.cmd -CheckOnly in that folder. The Windows ZIP includes Python, Node.js and the Google Calendar desktop client. Stop if the check fails and explain the error.
 3. Have me run .\bootstrap.cmd in a normal Windows PowerShell window, select services and sign in myself. Never ask for passwords, MFA codes or my Moodle ID in chat.
 4. Wait for me to finish setup. Run .\mmu.cmd doctor and report only status and recovery steps. Do not authorize Calendar writes or change scheduled tasks on my behalf.
-5. For clients without workspace auto-discovery, register the read-only `mmu-ebwise` stdio MCP server pointing to `portable\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (Antigravity auto-loads `.agents/plugins/mmu-academic-agent/`; for OpenAI Codex merge `config.example.toml` into `%USERPROFILE%\.codex\config.toml`; for Claude Code use `.mcp.json` from `.mcp.json.example`). Verify `health_check` reports a fresh local snapshot.
+5. “Strictly read-only, local-first” means you must not authorize or trigger Calendar writes for me; I can opt in and run them myself in PowerShell. .\mmu.cmd calendar-sync previews deadlines/notices and asks before writing; .\mmu.cmd calendar-sync -Timetable writes weekly CLIC classes. Never run either write command for me.
+6. For clients without workspace auto-discovery, register the read-only `mmu-ebwise` stdio MCP server pointing to `portable\python.exe -I -m mmu_agent.local_snapshot_stdio` in my MCP client config (Antigravity auto-loads `.agents/plugins/mmu-academic-agent/`; for OpenAI Codex merge `config.example.toml` into `%USERPROFILE%\.codex\config.toml`; for Claude Code use `.mcp.json` from `.mcp.json.example`). Verify `health_check` reports a fresh local snapshot.
 ```
 
 ### Option 2: Double-click `bootstrap.cmd`
@@ -98,7 +99,7 @@ Run `.\.venv\Scripts\python.exe -m pytest -q` for the offline test suite. See [i
 ## Choose your path
 
 - **AI assistant** — Open the workspace in Antigravity (auto-loads `.agents/plugins/mmu-academic-agent/`), configure **OpenAI Codex** via `%USERPROFILE%\.codex\config.toml` ([config.example.toml](config.example.toml)) or **Claude Code** via `.mcp.json` ([.mcp.json.example](.mcp.json.example)), or [connect any local MCP client](docs/wiki/AI-Agents-MCP.md). Ask “Which assignments are due this week, and how fresh is the data?”
-- **Calendar** — `.\mmu.cmd export-ics` creates a file you can import without an AI client. For direct Google sync, [use the bundled client or configure a source checkout](docs/CALENDAR.md), run `.\mmu.cmd calendar-auth` and review `.\mmu.cmd calendar-sync -Preview` before writing. The legacy `gcalendar` CLI remains optional.
+- **Calendar** — “Strictly read-only, local-first” limits what the AI assistant may do: it must not authorize or trigger Calendar writes on your behalf. You can opt in and write directly yourself: [connect Google Calendar](docs/CALENDAR.md), then run `.\mmu.cmd calendar-sync` to preview and confirm deadlines/notices, or `.\mmu.cmd calendar-sync -Timetable` to write weekly CLIC classes. Use `.\mmu.cmd calendar-sync -Preview` for a no-write preview, or `.\mmu.cmd export-ics` to create an importable file without connecting an AI client. The legacy `gcalendar` CLI remains optional.
 - **Timetable Planner · Alpha** — In the dedicated Chrome or Edge window, open one CLiC tab and select your term in My Planner. Try `.\mmu.cmd plan-timetable -FromPlanner -DayOff FRI -HtmlOut "$env:TEMP\week.html"`. See [course search and offline alternatives](docs/wiki/Timetable-Planner.md). No automatic enrollment.
 
 ## Daily workflow
