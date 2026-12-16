@@ -249,6 +249,13 @@ def test_setup_does_not_contradict_scheduled_browser_requirement():
     assert "minimized" in setup and "schedule" in setup
 
 
+def test_setup_suggests_calendar_sync_after_deep_sync_retry():
+    setup = (ROOT / "scripts/setup.ps1").read_text(encoding="utf-8")
+    assert "$results['calendar-sync'] -eq 'skipped (deep-sync failed)' -and $results['calendar-auth'] -like 'ok*'" in setup
+    assert "Write-Host '     1. .\\mmu.cmd deep-sync'" in setup
+    assert "Write-Host '     2. .\\mmu.cmd calendar-sync'" in setup
+
+
 @pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
 def test_toast_allowlist(shell):
     if not shutil.which(shell):
