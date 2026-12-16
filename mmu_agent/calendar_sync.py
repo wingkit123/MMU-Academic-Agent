@@ -219,10 +219,28 @@ _TEXT = {
 }
 
 
+def system_language():
+    """``zh`` when the Windows display language is Chinese, otherwise ``en``."""
+    try:
+        import ctypes
+        import locale
+        name = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+    except (AttributeError, OSError):
+        import locale
+        name = locale.getlocale()[0] or ""
+    return "zh" if name.lower().startswith("zh") else "en"
+
+
 def calendar_language(config=None):
+    """Saved choice first. Unset: keep ``zh`` for anyone who already synced (it was the old
+    default and is part of saved fingerprints), else follow the Windows display language."""
     cfg = load_calendar_config() if config is None else config
     lang = cfg.get("language") if isinstance(cfg, dict) else None
-    return lang if lang in _TEXT else "zh"
+    if lang in _TEXT:
+        return lang
+    if _state_path().is_file():
+        return "zh"
+    return system_language()
 
 
 def _translator(lang=None):

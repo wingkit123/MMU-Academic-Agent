@@ -11,14 +11,31 @@ CLIC = {"class_schedule": {"term": "T", "records": [
     "attendance": {"term": "2630"}}
 
 
-def test_language_defaults_to_chinese_and_can_switch(monkeypatch, tmp_path):
+def test_language_follows_windows_until_chosen_and_can_switch(monkeypatch, tmp_path):
     monkeypatch.setattr(announcement_parser, "runtime_dir", lambda: tmp_path)
+    monkeypatch.setattr(calendar_sync, "runtime_dir", lambda: tmp_path)
+    monkeypatch.setattr(calendar_sync, "system_language", lambda: "en")
+    assert calendar_sync.calendar_language() == "en"
+    monkeypatch.setattr(calendar_sync, "system_language", lambda: "zh")
     assert calendar_sync.calendar_language() == "zh"
     result = syllabus_calendar.set_language("en")
     assert result["language"] == "en" and "-AcceptTimetable" in result["note"]
     assert json.loads((tmp_path / "academic-calendar.json").read_text(encoding="utf-8"))["language"] == "en"
     assert calendar_sync.calendar_language() == "en"
     assert "note" not in syllabus_calendar.set_language("en")
+
+
+def test_existing_calendar_users_keep_chinese_when_unset(monkeypatch, tmp_path):
+    monkeypatch.setattr(announcement_parser, "runtime_dir", lambda: tmp_path)
+    monkeypatch.setattr(calendar_sync, "runtime_dir", lambda: tmp_path)
+    monkeypatch.setattr(calendar_sync, "system_language", lambda: "en")
+    (tmp_path / "calendar-sync-state.json").write_text("{}", encoding="utf-8")
+    assert calendar_sync.calendar_language() == "zh"
+
+
+def test_system_language_reads_windows_display_language():
+    from conftest import REAL_SYSTEM_LANGUAGE
+    assert REAL_SYSTEM_LANGUAGE() in {"zh", "en"}
 
 
 def test_english_plan_has_no_chinese_and_same_sync_key():

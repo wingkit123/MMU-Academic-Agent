@@ -87,7 +87,7 @@ Then run it interactively (it previews changes first, asks `Apply these changes 
 
 ### Language
 
-Calendar text and Windows notifications are in Chinese by default. Switch to English (or back) with:
+Setup asks which language to use for calendar text and Windows notifications: English or Chinese. Until you choose, it follows your Windows display language (Chinese only when Windows is in Chinese). Anyone who already synced before v0.3.2 keeps Chinese. Change it later in `.\mmu.cmd configure`, or with:
 
 ```powershell
 .\mmu.cmd set-language -Language en

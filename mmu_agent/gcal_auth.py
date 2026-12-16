@@ -90,8 +90,10 @@ def _update_calendar_prefs(*, connected, revoke_writes=False):
             cal["legacy_paused"] = False
         prefs["calendar"] = cal
         save_user_preferences(prefs)
-    except Exception:
-        pass
+    except Exception as exc:
+        # Sign-in itself succeeded; only the local status flag is stale, so warn instead of failing.
+        print(f"Warning: could not save the Calendar connection status ({type(exc).__name__}). "
+              r"Run .\mmu.cmd doctor to check it.", file=sys.stderr)
 
 
 def connect(path=None, *, interactive=False):

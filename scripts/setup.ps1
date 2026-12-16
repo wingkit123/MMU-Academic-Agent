@@ -337,6 +337,32 @@ if ($useSchedule) {
   $useFastCheck = Read-YesNo 'Enable 15-minute HTTP-only fast check?' $useFastCheck
 }
 
+$calConfigPath = Join-Path $runtimeDir 'academic-calendar.json'
+$savedLang = $null
+if (Test-Path -LiteralPath $calConfigPath -PathType Leaf) {
+  try { $savedLang = (Get-Content -LiteralPath $calConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json).language } catch {}
+}
+$defaultLang = if ($savedLang -in 'zh','en') { [string]$savedLang }
+  elseif (Test-Path -LiteralPath (Join-Path $runtimeDir 'calendar-sync-state.json') -PathType Leaf) { 'zh' }
+  elseif ((Get-UICulture).TwoLetterISOLanguageName -eq 'zh') { 'zh' } else { 'en' }
+Write-Host ''
+Write-Host 'Language for calendar events and Windows notifications' -ForegroundColor White
+Write-Host ('  [1] English   [2] {0} (Simplified Chinese)' -f [string]::new([char[]]@(0x4E2D, 0x6587))) -ForegroundColor Gray
+$defaultChoice = if ($defaultLang -eq 'zh') { '2' } else { '1' }
+while ($true) {
+  $rawLang = Read-Host "Choose 1 or 2 (Enter = $defaultChoice)"
+  if ([string]::IsNullOrWhiteSpace($rawLang)) { $rawLang = $defaultChoice }
+  if ($rawLang.Trim() -in '1','2') { break }
+  Write-Host 'Please enter 1 or 2.' -ForegroundColor Yellow
+}
+$chosenLang = if ($rawLang.Trim() -eq '2') { 'zh' } else { 'en' }
+if ($chosenLang -ne $savedLang) {
+  & $agent set-language -Language $chosenLang | Out-Null
+  $results['language'] = if ($LASTEXITCODE -eq 0) { "ok ($chosenLang)" } else { "failed (exit $LASTEXITCODE)" }
+} else {
+  $results['language'] = "ok ($chosenLang)"
+}
+
 Write-Host ''
 Write-Host 'Optional: Google Calendar sync' -ForegroundColor White
 $hasGcalConfig = $calConnected -or (Test-GcalOAuthConfigured -RepoDir $repo -RuntimeDir $runtimeDir)

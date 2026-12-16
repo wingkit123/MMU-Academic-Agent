@@ -16,11 +16,11 @@
 
 ---
 
-## [Download v0.3.1 for Windows x64](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.1/MMU-Academic-Agent-v0.3.1-windows.zip)
+## [Download v0.3.2 for Windows x64](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.2/MMU-Academic-Agent-v0.3.2-windows.zip)
 
 **Extract the ZIP and double-click `bootstrap.cmd`.** Keep Chrome or Edge installed. The ZIP includes Python, Node.js, the browser driver and a Google Calendar desktop client. You can use it without Git, an AI subscription or a personal Google Cloud project.
 
-[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.1) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
+[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.2) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
 
 | Setting | What happens |
 | --- | --- |
@@ -35,7 +35,7 @@
 
 [![Watch the 2:46 MMU Academic Agent Story Film](docs/assets/hero-v2.jpg)](https://wingkit123.github.io/MMU-Academic-Agent/#film)
 
-> **[Play the 2:46 Story Film on the Website](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · [Direct MP4 (`docs/assets/preview-film.mp4`)](docs/assets/preview-film.mp4) · [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) · [Build scripts](scripts/film/README.md)
+> **[Play the 2:46 Story Film on the Website](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · [Direct MP4](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.1/preview-film.mp4) · [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) · [Build scripts](scripts/film/README.md)
 
 All examples are fictional. **Timetable Planner · Alpha** has been tested on simulated pages only. Live CLiC compatibility is unverified. Confirm components, linked sections and available seats in CLiC before you enroll.
 
