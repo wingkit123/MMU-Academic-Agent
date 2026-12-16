@@ -6,6 +6,12 @@ function emit(obj) {
 async function runClicSync(page, { isCdp, spaceId, finishPage }) {
   const startUrl = await page.url();
 
+  // PeopleSoft keeps rendering after load; wait for network idle, capped at the old fixed delay.
+  async function settle(maxMs) {
+    if (typeof page.waitForLoadState !== "function") return page.waitForTimeout(maxMs);
+    await page.waitForLoadState("networkidle", { timeout: maxMs }).catch(() => {});
+  }
+
   async function extractPage() {
     return await page.evaluate(() => {
       const tables = [...document.querySelectorAll("table")].map((t) => {
@@ -41,7 +47,7 @@ async function runClicSync(page, { isCdp, spaceId, finishPage }) {
   let attendance = null;
   if (sections.attendance !== false) {
     await page.goto(cfg.urls.attendance);
-    await page.waitForTimeout(2500);
+    await settle(2500);
     attendance = await extractPage();
     if (isExpired(attendance)) {
       await finishPage();
@@ -53,14 +59,14 @@ async function runClicSync(page, { isCdp, spaceId, finishPage }) {
   let class_schedule = null;
   if (sections.class_schedule !== false) {
     await page.goto(cfg.urls.class_schedule);
-    await page.waitForTimeout(2500);
+    await settle(2500);
     try {
       if (isCdp) {
         await page.click('text="View My Classes/Schedule"', { timeout: 5000 });
       } else {
         await page.click('text="View My Classes/Schedule"', { label: "Open View My Classes/Schedule" });
       }
-      await page.waitForTimeout(3000);
+      await settle(3000);
     } catch {
       // Keep current schedule view if already open
     }
@@ -70,12 +76,12 @@ async function runClicSync(page, { isCdp, spaceId, finishPage }) {
   let examinations = null;
   if (sections.examinations !== false) {
     await page.goto(cfg.urls.examinations);
-    await page.waitForTimeout(2500);
+    await settle(2500);
     examinations = await extractPage();
   }
 
   await page.goto(cfg.homeUrl || startUrl);
-  await page.waitForTimeout(1000);
+  await settle(1000);
   await finishPage();
 
   emit({

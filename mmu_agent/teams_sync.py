@@ -3,13 +3,11 @@ import argparse
 import json
 import os
 import shutil
-import subprocess
-import tempfile
 import time
 from pathlib import Path
 
 from .account_identity import load_pin
-from .browser_runtime import node_executable, resolve_browser_backend, resolve_cdp_url, validate_cdp_url
+from .browser_runtime import node_executable, resolve_browser_backend, resolve_cdp_url, run_configured_script, validate_cdp_url
 from .client import MoodleError
 from .ego_runtime import is_module_enabled
 from .local_fs import emit, failure
@@ -66,31 +64,7 @@ def _run_teams_browser(*, max_items=30, space_id=None, space_name=None, browser_
             "allowedOrigins": list(TEAMS_ALLOWED_ORIGINS),
             "maxItems": max_items,
         }
-    script_url = _SCRIPT.resolve().as_uri()
-    wrapper_src = f"globalThis.__MMU_TEAMS_CFG__ = {json.dumps(cfg)};\nawait import({json.dumps(script_url)});\n"
-    with tempfile.NamedTemporaryFile("w", suffix=".mjs", encoding="utf-8", delete=False) as tf:
-        tf.write(wrapper_src)
-        wrapper_path = tf.name
-    try:
-        if selected_backend == "cdp":
-            cmd = [exe, wrapper_path]
-        else:
-            wrapper_url = Path(wrapper_path).resolve().as_uri()
-            cmd = [exe, "nodejs", "-e", f"await import('{wrapper_url}')"]
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-    finally:
-        try:
-            os.unlink(wrapper_path)
-        except OSError:
-            pass
+    proc = run_configured_script(exe, _SCRIPT, "__MMU_TEAMS_CFG__", cfg, browser_backend=selected_backend, timeout=timeout)
     if proc.returncode != 0:
         raise MoodleError("teams_sync_failed", (proc.stderr or proc.stdout or f"{selected_backend} browser runner failed").strip()[:400])
     combined = "\n".join(part for part in (proc.stdout, proc.stderr) if part)

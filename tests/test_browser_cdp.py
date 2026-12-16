@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import venv
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 import pytest
 

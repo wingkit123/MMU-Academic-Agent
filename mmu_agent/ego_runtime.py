@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 import msvcrt
 from .client import MoodleError
-from .local_fs import atomic_replace
+from .local_fs import atomic_write_json
 
 
 DESIGNATED_SPACE = os.environ.get("MMU_EGO_SPACE_NAME", "MMU Academic")
@@ -117,8 +117,6 @@ def designated_binding():
 
 
 def store_designated_binding(item):
-    import json
-    from tempfile import NamedTemporaryFile
     validate_designated_binding(item)
     path = runtime_dir() / "designated-space.json"
     try:
@@ -126,16 +124,7 @@ def store_designated_binding(item):
             if designated_binding() != item:
                 raise MoodleError("space_mismatch", "An existing Ego Space binding conflicts with the verified Space.")
             return
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            try:
-                json.dump(item, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
-                stream.close()
-                atomic_replace(temporary, path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        atomic_write_json(path, item)
     except OSError:
         raise MoodleError("local_storage_unavailable", "The designated Space binding could not be saved.") from None
 
@@ -262,8 +251,6 @@ def load_user_preferences():
 
 def save_user_preferences(prefs):
     """Atomically save normalized v2 user-preferences.json."""
-    from tempfile import NamedTemporaryFile
-
     current = load_user_preferences()
     merged = {
         "version": USER_PREFERENCES_VERSION,
@@ -281,18 +268,7 @@ def save_user_preferences(prefs):
         },
     }
     merged["calendar_sync"] = bool(merged["calendar"]["auto_write_authorized"])
-    path = runtime_dir(create=True) / "user-preferences.json"
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(merged, stream, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.close()
-            atomic_replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+    atomic_write_json(runtime_dir(create=True) / "user-preferences.json", merged, indent=2)
     return merged
 
 

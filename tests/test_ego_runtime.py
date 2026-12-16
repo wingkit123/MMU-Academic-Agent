@@ -3,7 +3,7 @@ import subprocess
 import sys
 import pytest
 from mmu_agent.client import MoodleError
-from mmu_agent.ego_runtime import browser_lock, mark_timeout
+from mmu_agent.ego_runtime import browser_lock
 from mmu_agent.backends import EgoBackend
 
 

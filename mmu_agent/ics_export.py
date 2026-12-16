@@ -1,7 +1,6 @@
 """RFC 5545 (.ics) calendar exporter for MMU deadlines, notices, and CLIC timetable."""
 import argparse
 import hashlib
-import json
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
