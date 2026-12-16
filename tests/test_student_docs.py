@@ -52,3 +52,12 @@ def test_wiki_examples_are_usable(tmp_path):
     cli = json.loads(agents.split("```json\n")[1].split("```")[0])["mcpServers"]["mmu-ebwise"]
     codex = tomllib.loads(agents.split("```toml\n")[1].split("```")[0])["mcp_servers"]["mmu-ebwise"]
     assert cli == codex
+
+def test_chinese_changelog_mirrors_english_structure():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_changelog", ROOT / "scripts/build_changelog.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    shape = lambda path: [(rel["version"], bool(rel["summary"]), [(s["heading"], len(s["items"])) for s in rel["sections"]])
+                          for rel in module.parse_changelog(path.read_text(encoding="utf-8"))]
+    assert shape(ROOT / "CHANGELOG.zh-CN.md") == shape(ROOT / "CHANGELOG.md")
