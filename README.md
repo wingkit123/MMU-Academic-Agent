@@ -74,7 +74,7 @@ Extract the repository ZIP first. Double-click `bootstrap.cmd` or open PowerShel
 .\bootstrap.cmd
 ```
 
-Choose the services you use. Sign in to eBwise and CLIC in the dedicated Chrome or Edge window and complete MFA. To find your numeric Moodle user ID, open a course, choose **Participants** and open your profile. Use the digits after `id=` in the address bar. Your student number is a separate identifier.
+Choose the services you use. Sign in to eBwise and CLIC in the dedicated Chrome or Edge window and complete MFA. Setup reads your numeric Moodle user ID from the signed-in browser and asks you to confirm it. If detection fails, open a course, choose **Participants**, open your profile and use the digits after `id=` in the address bar. Your student number is a separate identifier.
 
 Run `.\mmu.cmd doctor` to check setup. For a no-change preflight use `.\bootstrap.cmd -CheckOnly`. If you see `WinError 17`, open an ordinary Windows PowerShell window outside the packaged app, run `cd D:\path\to\MMU-Academic-Agent` with your actual path and retry.
 

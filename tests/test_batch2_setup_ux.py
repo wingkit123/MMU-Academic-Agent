@@ -118,6 +118,7 @@ def test_account_enroll_mismatch_guides_and_retries_without_leaking_id(monkeypat
 
     monkeypatch.setenv("MMU_BACKEND", "browser")
     monkeypatch.setenv("MMU_ALLOW_REAL_DATA", "yes")
+    monkeypatch.setattr(account_enroll, "detect_user_id", lambda: None)
     monkeypatch.setattr(account_enroll.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(account_enroll.sys.stderr, "isatty", lambda: True)
 

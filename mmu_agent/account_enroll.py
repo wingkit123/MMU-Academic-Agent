@@ -6,7 +6,9 @@ import sys
 
 from .account_identity import canonical_user_id, load_pin
 from .backends import EgoBackend
+from .browser_runtime import resolve_cdp_url
 from .client import MoodleError
+from .http_direct import extract_cdp_session
 
 FIND_ID_HELP = (
     "Find your eBwise User ID\n"
@@ -41,6 +43,18 @@ ENROLL_HINTS = {
     "account_not_pinned": "no account is bound yet. Run `mmu.cmd enroll` first.",
     "confirmation_required": "nothing was saved.",
 }
+
+
+EBWISE_ORIGIN = "https://ebwise.mmu.edu.my"
+
+
+def detect_user_id():
+    """Read the signed-in user's own ID from the dedicated browser; None when it cannot be read."""
+    try:
+        session = extract_cdp_session(resolve_cdp_url(), EBWISE_ORIGIN, extract_sesskey=True, force_refresh=True)
+        return canonical_user_id(str(session.get("userid") or ""))
+    except (MoodleError, ValueError, OSError):
+        return None
 
 
 def main(argv=None):
@@ -80,9 +94,21 @@ def main(argv=None):
         print("real_data_disabled: run this through `mmu.cmd enroll` (or `mmu.cmd setup`), which sets the local opt-in for you.",
               file=sys.stderr)
         return 1
-    print(FIND_ID_HELP, file=sys.stderr)
+    detected = detect_user_id()
+    if detected is not None:
+        print(f"Detected eBwise User ID from your signed-in browser: {detected}", file=sys.stderr)
+    else:
+        print("Could not detect your User ID automatically. Enter it manually.\n", file=sys.stderr)
+        print(FIND_ID_HELP, file=sys.stderr)
     while True:
         try:
+            if detected is not None:
+                answer = input("Press Enter to use this ID, or type n to enter it manually: ").strip().lower()
+                if answer in {"", "y", "yes"}:
+                    result = EgoBackend().call("core_webservice_get_site_info", _enrollment=detected)
+                    break
+                detected = None
+                print(FIND_ID_HELP, file=sys.stderr)
             # Shown while typing on purpose: the numeric ID is not a password, and seeing it avoids typos.
             # It is still never written to arguments, logs or command output.
             first = canonical_user_id(input("Enter your eBwise User ID: ").strip())
