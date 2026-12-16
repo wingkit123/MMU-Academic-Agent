@@ -12,12 +12,13 @@ Run every command below from a **normal PowerShell window** in the repo folder (
 
 ## 1. Connect Google Calendar
 
-- **Recommended (Release ZIP):** Download the latest Windows release ZIP from [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) — it already bundles the desktop OAuth client (`gcal-client-secrets.json` inside the extracted folder, never committed to source control). Just run:
+- **Recommended (Release ZIP):** Download the latest Windows release ZIP from [GitHub Releases](https://github.com/wingkit123/MMU-Academic-Agent/releases) — it already bundles the desktop OAuth client (`gcal-client-secrets.json` inside the extracted folder, never committed to source control). Just run one command. It opens Google sign-in the first time, then syncs:
 
 ```powershell
-.\mmu.cmd calendar-auth
-.\mmu.cmd calendar-auth -Status
+.\mmu.cmd calendar-sync
 ```
+
+`.\mmu.cmd calendar-auth` still works on its own (for example `-Status`, `-Logout`, or `-ClientSecretsPath` below).
 
 - **From source checkout / custom Google Cloud project:** Enable the Calendar API in your Google Cloud project and download a **Desktop app** OAuth client from [Google Auth Platform](https://console.cloud.google.com/auth/clients). For small-group sharing (up to 100 users) without maintaining a test-user allowlist or 7-day token expiry, set Audience to **External** and click **Publish App** (leave unverified — users click *Advanced → Go to MMU Academic Agent* once on first sign-in). Keep the JSON file outside this repository.
 
@@ -56,24 +57,22 @@ The agent only uses these subcommands:
 
 It always passes `--send-updates none`. It never deletes events.
 
-## 2. Preview first (no writes)
-
-```powershell
-.\mmu.cmd calendar-sync -Preview
-```
-
-Preview makes no event writes. Check remote_comparison before trusting the counts. A local plan can still be shown when Google is unavailable. It shows:
-
-- `remote_comparison`: how many events would be created, updated, or skipped (`would_create` / `would_update` / `would_skip`).
-- `write_gate`: whether a real run is allowed (see section 4).
-- `undated_items`: assessments found without a usable date. These are listed but never written.
-- `remote_search_truncated`: `true` when the search reached 250 events or Google returned a next-page token (see section 3).
-
-Then run it interactively (it previews changes first, asks `Apply these changes to Google Calendar? [y/N]`, and separately asks whether future scheduled runs may auto-write):
+## 2. Sync
 
 ```powershell
 .\mmu.cmd calendar-sync
 ```
+
+One command does the whole flow:
+
+1. If Google Calendar is not connected yet, it opens Google sign-in first.
+2. It compares your MMU deadlines and notices with what is already in Google Calendar.
+3. If something is new or changed, it lists those events and asks `Write these to Google Calendar? [y/N]`. If nothing changed, it says so and writes nothing.
+4. The first time, it also asks once whether background syncs may update the calendar automatically.
+
+Writes stop when a date change is unclear, the search was incomplete (see section 3), or the write gate is closed (see section 4).
+
+For scripts or troubleshooting, `.\mmu.cmd calendar-sync -Preview -Json` prints the full plan as JSON without writing (`remote_comparison`, `write_gate`, `undated_items`, `remote_search_truncated`).
 
 > **Three-state authorization:** Connecting Google Calendar (`calendar-auth`), confirming a manual write (`calendar-sync`), and allowing background scheduled writes (`calendar_auto_write`) are tracked separately in `user-preferences.json` (v2). Scheduled sync (`MMU_SCHEDULED_RUN=1`) never writes to Google Calendar unless `calendar_auto_write` is explicitly authorized. Use `.\mmu.cmd configure` at any time to toggle Calendar or daily background sync.
 
@@ -213,6 +212,6 @@ Windows notifications appear:
 - when the calendar was blocked or only partly written
 - with `-IncludeOutlook`, when the number of academic emails goes up
 
-When something needs you, the notification names the command to run (for example `.\mmu.cmd calendar-sync -Preview`). Run .\mmu.cmd schedule once after upgrading to enable per-user notification actions. Click Open eBwise Login, Start Dedicated Browser or Open Outlook to focus the dedicated browser or open a tab. Complete sign-in and MFA yourself. View Log opens scheduled-sync.log. Calendar errors open the log directly. Without protocol registration, clicks fall back to the log file. Uninstalling the schedule removes this installation's protocol.
+When something needs you, the notification names the command to run (for example `.\mmu.cmd calendar-sync`). Run .\mmu.cmd schedule once after upgrading to enable per-user notification actions. Click Open eBwise Login, Start Dedicated Browser or Open Outlook to focus the dedicated browser or open a tab. Complete sign-in and MFA yourself. View Log opens scheduled-sync.log. Calendar errors open the log directly. Without protocol registration, clicks fall back to the log file. Uninstalling the schedule removes this installation's protocol.
 
 For Outlook, the notification shows counts only, never subjects. Outlook needs the dedicated window started with `.\mmu.cmd start-browser -IncludeOutlook` and signed in.

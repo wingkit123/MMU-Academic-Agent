@@ -216,7 +216,13 @@ async function runTeamsExtract(page, { isCdp, spaceId, maxItems, maxTeams = 6, f
         if (combined.length >= maxItems) break;
         const cardLoc = page.locator(`[data-tid="${card.tid.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]`).first();
         if (!(await cardLoc.count())) continue;
-        await cardLoc.click();
+        try {
+          // Right after sign-in Teams may still cover the grid with a loading layer; skip a card
+          // that cannot be clicked instead of waiting the 30 s default and failing the whole sync.
+          await cardLoc.click({ timeout: 5000 });
+        } catch {
+          continue;
+        }
         try {
           await page.waitForSelector('[data-tid="channel-pane-message"], [data-tid="channelTitle-text"]', { timeout: 5000 });
         } catch {
@@ -337,7 +343,12 @@ if (!cfg) {
       "browser_dependency_missing",
       "session_changed",
     ]);
-    emit({ status: known.has(err?.message) ? err.message : "cdp_unavailable" });
+    if (known.has(err?.message)) {
+      emit({ status: err.message });
+    } else {
+      // Report what actually failed (for example a Playwright TimeoutError) instead of a generic CDP error.
+      emit({ status: "teams_page_error", detail: String(err?.name || "Error").slice(0, 40) });
+    }
   } finally {
     if (cdpSession) await cdpSession.close();
   }

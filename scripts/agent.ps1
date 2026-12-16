@@ -103,15 +103,16 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd plan-timetable -FromPlanner Read My Planner and compare classes (Alpha)',
     '  .\mmu.cmd plan-timetable -SearchCourses "AAA1234,BBB1234" -Term "selected term" (Alpha)',
     '  .\mmu.cmd plan-timetable -FromClic Rank visible Class Search sections without enrolling (Alpha)',
-    '  .\mmu.cmd calendar-auth            Connect Google Calendar (-Status or -Logout)',
-    '  .\mmu.cmd calendar-sync -Preview   Show what would be written to Google Calendar (no writes)',
-    '  .\mmu.cmd calendar-sync            Write deadlines and notices to Google Calendar',
+    '  .\mmu.cmd calendar-sync            Connect Google Calendar if needed, then write deadlines and notices',
+    '                                     (asks before writing when something is new or changed)',
+    '  .\mmu.cmd calendar-auth -Status    Show the Google Calendar connection (-Logout to disconnect)',
     '  .\mmu.cmd calendar-sync -Timetable Write weekly CLIC classes to Google Calendar',
     '  .\mmu.cmd export-ics               Save an .ics file for Google/Apple/Outlook calendar',
     '  .\mmu.cmd schedule -RunNow         Install 09:00/21:00 sync and run now (can write to Google)',
     '  .\mmu.cmd set-language -Language en Calendar & notification language: en or zh (default: Windows language)',
     '',
-    'All commands: .\mmu.cmd help -All     Calendar details: docs\CALENDAR.md'
+    'All commands: .\mmu.cmd help -All     Calendar details: docs\CALENDAR.md',
+    'Add -Json to any command for raw JSON output.'
   )
   $lines | ForEach-Object { Write-Output $_ }
   if ($ListAll) {
@@ -142,14 +143,31 @@ if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow a
 if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
 if (($Timetable -or $AcceptTimetable) -and $Action -ne 'calendar-sync') { throw 'Use -Timetable and -AcceptTimetable only with calendar-sync.' }
 if ($AcceptTimetable -and $Preview) { throw '-AcceptTimetable writes nothing to Google Calendar; run it without -Preview.' }
+# A person at a terminal gets plain text. Scripts that read the result set MMU_OUTPUT=json or redirect stdout.
+$humanOutput = -not $Json -and $env:MMU_OUTPUT -ne 'json'
+if ($humanOutput) { try { $humanOutput = -not [Console]::IsOutputRedirected } catch { $humanOutput = $false } }
+function Get-MmuPython {
+  $portableExe = Join-Path (Split-Path $PSScriptRoot -Parent) 'portable\python.exe'
+  if (Test-Path -LiteralPath $portableExe -PathType Leaf) { return $portableExe }
+  return (Join-Path (Split-Path $PSScriptRoot -Parent) '.venv\Scripts\python.exe')
+}
+function Write-MmuResult([string]$Name, $Lines) {
+  $text = @($Lines | ForEach-Object { [string]$_ })
+  if (-not $humanOutput) { $text | ForEach-Object { Write-Output $_ }; return }
+  $py = Get-MmuPython
+  if (-not (Test-Path -LiteralPath $py -PathType Leaf)) { $text | ForEach-Object { Write-Output $_ }; return }
+  $text | & $py -I -m mmu_agent.cli_human --render $Name
+}
 if ($Action -eq 'schedule') {
   # Wraps install-schedule.ps1 with -ExecutionPolicy Bypass: the default Restricted policy blocks running it directly.
   $installer = Join-Path $PSScriptRoot 'install-schedule.ps1'
   $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
   $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
   if ($Uninstall) {
-    & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
-    exit $LASTEXITCODE
+    $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
+    $code = $LASTEXITCODE
+    Write-MmuResult 'schedule' $out
+    exit $code
   }
   $installArgs = @()
   if ($ReplaceOptions) { $installArgs += '-ReplaceOptions' }
@@ -171,10 +189,14 @@ if ($Action -eq 'schedule') {
     $installArgs += @('-FastCheckIntervalMinutes', [string]$FastCheckIntervalMinutes)
   }
   # Registering is idempotent and keeps the options of an existing task unless explicitly passed or -ReplaceOptions is set.
-  & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
-  if ($LASTEXITCODE -ne 0 -or -not $RunNow) { exit $LASTEXITCODE }
-  & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -RunNow
-  exit $LASTEXITCODE
+  $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs
+  $code = $LASTEXITCODE
+  Write-MmuResult 'schedule' $out
+  if ($code -ne 0 -or -not $RunNow) { exit $code }
+  $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer -RunNow
+  $code = $LASTEXITCODE
+  Write-MmuResult 'schedule' $out
+  exit $code
 }
 if ($Action -in 'start-browser','browser-status') {
   $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
@@ -185,8 +207,10 @@ if ($Action -in 'start-browser','browser-status') {
   if ($IncludeTeams -and $Action -eq 'start-browser') { $launchArgs += '-IncludeTeams' }
   $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
   $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
-  & $psExe -NoProfile -ExecutionPolicy Bypass -File $launcher @launchArgs
-  exit $LASTEXITCODE
+  $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File $launcher @launchArgs
+  $code = $LASTEXITCODE
+  Write-MmuResult $Action $out
+  exit $code
 }
 $effectiveBrowser = if ($PSBoundParameters.ContainsKey('Browser')) {
   $Browser
@@ -231,6 +255,7 @@ if ($Action -eq 'fast-check') {
   $fcArgs = @('-I', '-m', 'mmu_agent.fast_check', '--cdp-url', "http://127.0.0.1:$CdpPort")
   if ($FastReceipt) { $fcArgs += @('--ack', $FastReceipt) }
   if ($Preview) { $fcArgs += '--dry-run' }
+  if ($humanOutput) { $fcArgs = @('-I', '-m', 'mmu_agent.cli_human', 'fast-check') + $fcArgs[1..($fcArgs.Count - 1)] }
   & $python @fcArgs
   exit $LASTEXITCODE
 }
@@ -249,7 +274,6 @@ if ($IncludeTeams -and $Action -notin 'start-browser','schedule') { throw 'Use -
 if ($SkipCalendar -and $Action -ne 'schedule') { throw 'Use -SkipCalendar only with schedule.' }
 if (($FastCheck -or $NoFastCheck -or $PSBoundParameters.ContainsKey('FastCheckIntervalMinutes')) -and $Action -ne 'schedule') { throw 'Use -FastCheck, -NoFastCheck, and -FastCheckIntervalMinutes only with schedule.' }
 if ($ReplaceOptions -and $Action -ne 'schedule') { throw 'Use -ReplaceOptions only with schedule.' }
-if ($Json -and $Action -notin 'doctor','configure','weekly-digest') { throw 'Use -Json only with doctor, configure, or weekly-digest.' }
 if (($List -or $Enable -or $Disable -or $DeleteCache) -and $Action -ne 'configure') { throw 'Use -List, -Enable, -Disable, and -DeleteCache only with configure.' }
 if ($LocalContent -and $Action -notin 'probe-content','courses','assignments','materials','forums','content-status','deadline-cache-status','verify-deadline-source','capture-rendered','capture-attachment','cached-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','clic-sync','outlook-sync','teams-sync') { throw 'This action does not support -LocalContent.' }
 if ($LastObservedAt -and $Action -ne 'changes') { throw 'Use -LastObservedAt only with changes.' }
@@ -469,8 +493,11 @@ try {
         $result | Add-Member -NotePropertyName standalone_busy_retries -NotePropertyValue $standalone.busy_retries
       }
       $result | Add-Member -NotePropertyName codex_closed_verified -NotePropertyValue (-not $Preview)
-      $result | ConvertTo-Json -Compress
+      Write-MmuResult 'verify-local' ($result | ConvertTo-Json -Compress)
     }
+  } elseif ($humanOutput) {
+    & $python -I -m mmu_agent.cli_human $Action @command
+    $code = $LASTEXITCODE
   } else {
     & $python -I @command
     $code = $LASTEXITCODE

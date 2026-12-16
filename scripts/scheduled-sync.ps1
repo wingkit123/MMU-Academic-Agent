@@ -11,6 +11,7 @@
 # Log lines hold status codes and counts only, never course content, IDs or URLs.
 
 $ErrorActionPreference = 'Continue'
+$env:MMU_OUTPUT = 'json'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $agentScript = Join-Path $PSScriptRoot 'agent.ps1'
 $runtimeDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime'
@@ -260,7 +261,7 @@ if ($cal.exit_code -ne 0) {
   if ($calStatus -eq 'blocked') {
     $reason = [string]$cal.parsed.reason
     Write-SyncLog @{ step = 'calendar-write'; status = 'blocked'; reason = $reason; writes_performed = 0 }
-    Send-WindowsToast -Title (L 'MMU 日历同步已暂停' 'MMU calendar sync blocked') -Body (L "日历同步已阻止 ($reason)，没有写入日历。请在 PowerShell 运行：.\mmu.cmd calendar-sync -Preview" "Calendar sync was blocked ($reason); nothing was written. In PowerShell run: .\mmu.cmd calendar-sync -Preview")
+    Send-WindowsToast -Title (L 'MMU 日历同步已暂停' 'MMU calendar sync blocked') -Body (L "日历同步已阻止 ($reason)，没有写入日历。请在 PowerShell 运行：.\mmu.cmd calendar-sync" "Calendar sync was blocked ($reason); nothing was written. In PowerShell run: .\mmu.cmd calendar-sync")
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'calendar-write' }
     exit 1
   }
@@ -272,13 +273,13 @@ if ($cal.exit_code -ne 0) {
       created_count = $cal.parsed.created_count; updated_count = $cal.parsed.updated_count
       events_may_exist_in_calendar = $cal.parsed.events_may_exist_in_calendar
     }
-    Send-WindowsToast -Title (L 'MMU 日历同步未完成' 'MMU calendar sync incomplete') -Body (L '部分事件可能已经写入日历。重试前请先检查日历，再运行：.\mmu.cmd calendar-sync -Preview' 'Some events may already be in your calendar. Check it, then run: .\mmu.cmd calendar-sync -Preview')
+    Send-WindowsToast -Title (L 'MMU 日历同步未完成' 'MMU calendar sync incomplete') -Body (L '部分事件可能已经写入日历。重试前请先检查日历，再运行：.\mmu.cmd calendar-sync' 'Some events may already be in your calendar. Check it, then run: .\mmu.cmd calendar-sync')
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = $loggedStage }
     exit 1
   }
   Write-SyncLog @{ step = 'calendar-write'; status = 'error'; error = $errCode }
   if ($errCode -eq 'gcalendar_auth_required' -or $errMsg -match 'no credentials found|auth login|unauthorized|invalid_grant') {
-    Send-WindowsToast -Title (L 'Google Calendar 需要授权' 'Google Calendar needs sign-in') -Body (L '请在 PowerShell 运行一次 .\mmu.cmd calendar-auth，之后后台同步才能写入日历。' 'Run .\mmu.cmd calendar-auth once in PowerShell so background sync can write to your calendar.')
+    Send-WindowsToast -Title (L 'Google Calendar 需要授权' 'Google Calendar needs sign-in') -Body (L '请在 PowerShell 运行一次 .\mmu.cmd calendar-sync，之后后台同步才能写入日历。' 'Run .\mmu.cmd calendar-sync once in PowerShell so background sync can write to your calendar.')
   } else {
     Send-WindowsToast -Title (L 'MMU 日历同步失败' 'MMU calendar sync failed') -Body (L "Google Calendar 同步出错 ($errCode)。点击通知查看 scheduled-sync.log。" "Google Calendar sync failed ($errCode). Click to open scheduled-sync.log.")
   }
