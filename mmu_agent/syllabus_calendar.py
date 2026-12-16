@@ -379,12 +379,13 @@ def set_week1(value):
 
 
 def set_language(value):
-    """Language for calendar event text and Windows notifications: zh (default) or en."""
+    """Language for calendar event text and Windows notifications: zh or en (default follows Windows)."""
+    from .calendar_sync import calendar_language
     lang = (value or "").strip().lower()
     if lang not in {"zh", "en"}:
         raise MoodleError("invalid_arguments", "Use zh or en.")
     config = load_calendar_config()
-    previous = config.get("language", "zh")
+    previous = calendar_language(config)
     config["language"] = lang
     save_calendar_config(config)
     result = {"status": "saved", "language": lang}

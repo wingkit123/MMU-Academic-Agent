@@ -288,7 +288,7 @@ def test_space2_backend_returns_control_after_read(monkeypatch, tmp_path):
     import subprocess
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("MMU_EGO_TARGET", "space2")
-    monkeypatch.setattr("mmu_agent.backends.user_space_binding", lambda: {"id":2,"profileId":"selected"})
+    monkeypatch.setattr("mmu_agent.backends.user_space_binding", lambda: {"id":2,"profileId":"selected"}, raising=False)
     calls=[]
     def fake(command, **kwargs):
         calls.append(command)
@@ -317,7 +317,7 @@ def test_space2_cleanup_failure_is_fail_closed(monkeypatch, tmp_path):
     import subprocess
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("MMU_EGO_TARGET", "space2")
-    monkeypatch.setattr("mmu_agent.backends.user_space_binding", lambda: {"id":2,"profileId":"selected"})
+    monkeypatch.setattr("mmu_agent.backends.user_space_binding", lambda: {"id":2,"profileId":"selected"}, raising=False)
     calls=[]
     def fake(command, **kwargs):
         calls.append(command)
@@ -334,7 +334,7 @@ def test_space2_cleanup_failure_is_fail_closed(monkeypatch, tmp_path):
 def test_space2_user_takeover_never_returns_data_and_pauses(monkeypatch, tmp_path):
     import subprocess
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path)); monkeypatch.setenv("MMU_EGO_TARGET", "space2")
-    monkeypatch.setattr("mmu_agent.backends.user_space_binding", lambda: {"id":2,"profileId":"selected"})
+    monkeypatch.setattr("mmu_agent.backends.user_space_binding", lambda: {"id":2,"profileId":"selected"}, raising=False)
     calls=[]
     def fake(command, **kwargs):
         calls.append(command)

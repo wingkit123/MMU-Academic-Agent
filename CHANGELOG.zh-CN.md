@@ -3,6 +3,21 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.2] - 2026-12-16
+
+日历事件和通知可选英文或中文，下载包和网站也更轻。
+
+### Added
+- **语言选项**：安装时会询问日历事件和 Windows 通知使用英文还是中文，之后也可在 `.\mmu.cmd configure` 中切换。未选择前，跟随 Windows 显示语言。已经同步过的用户保持中文，已有事件不会改变。
+
+### Improved
+- **下载包和网站更轻**：25.5 MB 的故事短片改由 GitHub Release 提供，不再放在仓库里，Windows ZIP 和网站都不再包含它。网站页眉和页脚改用 71 KB 的 logo，而不是 400 KB 的版本。
+
+### Fixed
+- **Calendar 登录提示**：登录后如果无法保存 Calendar 连接状态，现在会显示警告，而不是静默失败。
+
+---
+
 ## [v0.3.1] - 2026-12-16
 
 登记账号更省事，Google Calendar 步骤更清楚，CLiC 刷新更快。

@@ -2,7 +2,7 @@ from copy import deepcopy
 import httpx
 from .browser_runtime import browser_runner_command, resolve_browser_backend, resolve_cdp_url, store_cdp_binding, validate_cdp_binding
 from .client import ALLOWED, MoodleError, transport_diagnostics
-from .ego_runtime import browser_lock, runtime_dir, mark_timeout, mark_operation, clear_operation, rate_limit_wait, dedicated_profile_id, user_space_binding, shared_space_binding, hold_user_space2, hold_shared_session, hold_dedicated_space  # noqa: F401  user_space_binding is patched by tests
+from .ego_runtime import browser_lock, runtime_dir, mark_timeout, mark_operation, clear_operation, rate_limit_wait, dedicated_profile_id, shared_space_binding, hold_user_space2, hold_shared_session, hold_dedicated_space
 from .ego_runtime import DESIGNATED_BINDING, designated_binding, store_designated_binding, validate_designated_binding
 
 class MockBackend:

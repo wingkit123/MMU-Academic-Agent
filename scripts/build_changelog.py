@@ -169,7 +169,7 @@ def build_html(releases: list[dict]) -> str:
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=0311">
+  <link rel="stylesheet" href="site.css?v=0320">
 </head>
 <body class="page-changelog">
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -178,7 +178,7 @@ def build_html(releases: list[dict]) -> str:
   <header class="site-header">
     <div class="container header-inner">
       <a href="index.html" class="brand">
-        <img src="assets/logo.png" alt="" class="brand-logo" width="32" height="32">
+        <img src="assets/logo-192.png" alt="" class="brand-logo" width="32" height="32">
         <span class="brand-name">MMU Academic Agent</span>
       </a>
       <div class="header-controls">
@@ -228,7 +228,7 @@ def build_html(releases: list[dict]) -> str:
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <img src="assets/logo.png" alt="" width="24" height="24" class="footer-logo">
+        <img src="assets/logo-192.png" alt="" width="24" height="24" class="footer-logo">
         <p data-i18n="footerNote">Independent open-source project by Wing Kit · Unaffiliated with Multimedia University · MIT License</p>
       </div>
       <ul class="footer-links">
@@ -241,7 +241,7 @@ def build_html(releases: list[dict]) -> str:
     </div>
   </footer>
 
-  <script defer src="site.js?v=0311"></script>
+  <script defer src="site.js?v=0320"></script>
 </body>
 </html>
 """
