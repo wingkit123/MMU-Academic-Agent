@@ -1,0 +1,89 @@
+# 更新日志（简体中文）
+
+`CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
+版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
+
+## [v0.3.1] - 2026-12-16
+
+登记账号更省事，Google Calendar 步骤更清楚，CLiC 刷新更快。
+
+### Added
+- **自动识别 eBwise User ID（`#14`）**：`account_enroll` 会从已登录的专用浏览器读取你本人的 User ID 并请你确认；读不到时改为手动输入。
+
+### Improved
+- **deep sync 失败后的 Calendar 步骤（`#12`）**：Calendar 已连接但 deep sync 失败时，安装程序会按顺序列出要运行的命令。
+- **Calendar 写入说明（`#13`）**：README 和安装程序说明“严格只读”限制的是 AI 助手，你仍可以自己写入 Calendar 事件。
+- **CLiC 刷新更快**：CLiC 页面在网络空闲后立即继续，不再每次固定等待 11.5 秒。
+
+### Fixed
+- **发布前检查**：每次推送和 Pull Request 都会运行完整测试与 lint；发布构建改为运行全部测试，而不是只跑 6 个文件。4 个因同名而从未运行的 Teams 测试现在会运行。
+
+---
+
+## [v0.3.0] - 2026-12-15
+
+同步更快、可选 15 分钟检查、自带 Windows 便携运行环境，以及明确的 Google Calendar 授权关卡。
+
+### Added
+- **自带运行环境的 Windows Release ZIP**：内置便携版 Python 3.15.2、Node.js 26.13.1、`playwright-core` 和 Google Calendar 桌面 OAuth 客户端，学生无需再手动安装 Python、Node.js 或 Git（`scripts/build_portable.py`）。
+- **可选 15 分钟快速检查（`#7`）**：通过已验证的专用浏览器会话进行轻量 HTTPS 检查（`.\mmu.cmd fast-check`），状态经 DPAPI 加密并绑定账号；只有在 09:00 与 21:00 两次运行之间出现新的或变更的公告/截止日期时，才触发完整刷新。
+- **可选 Google Calendar 自动写入（`#8`）**：`setup.ps1` 和 `.\mmu.cmd configure` 中有单独的授权关卡——须先查看首次预览并确认一次手动写入，才能开启之后的自动写入；任何 `review_required` 标记都会阻止自动写入。
+- **并行门户同步**：所选的可选门户（CLiC、Outlook、Teams）同时运行，写入锁只需短暂排队（`scripts/portal-group.ps1`）。
+
+### Improved
+- **同步性能**：eBwise 课程详情分批抓取（最多 3 个并发请求），未变更的公告正文在 24 小时内复用。真实只读 eBwise 测试：5 门课刷新 `9.62s`，冷启动 deep sync `61.11s`，热启动 deep sync `30.08s`（34/34 帖子复用），快速检查 `4.91s`。
+- **第 N 周日期解析（`#9`）**：结合配置的日期、公告内容和 CLiC 学期数据；随时可用 `.\mmu.cmd set-week1 -Week1Monday YYYY-MM-DD` 确认课表估算。
+- **学生文档与网站**：更新 `README.md` 和 GitHub Pages（`EN` / `中文`），突出便携 ZIP 流程、15 分钟检查和 Calendar 授权规则。
+
+### Fixed
+- **打包终端中的浏览器可见性（`#6`）**：`scripts/launch-browser.ps1` 现在只校验专用 CDP 进程和标签页，不会激活无关的个人 Chrome/Edge 窗口；打包终端隐藏窗口时会给出清楚的指引。
+- **Windows 与 CI 稳定性（`#9`）**：修复 `npm.cmd` 兼容性、离线 `pytest` 隔离，以及提权 Windows 下 `mmu_agent/snapshot_store.py` 的 `TokenOwner` ACL 检查。
+
+---
+
+## [v0.2.2] - 2026-12-15
+
+Outlook 学术邮件同步到日历，并修复 Windows 任务计划程序的稳定性问题。
+
+### Added
+- **Outlook 学术邮件转入日历**：从已同步的 Outlook Web 邮件中提取学术截止/考核通知，经三级课程匹配后写入 `.ics` 和 Google Calendar 预览/同步。
+
+### Fixed
+- **任务计划注册（`0x80070057`）**：修复电脑名与用户名相同、或使用 Microsoft/AzureAD 账号时 `Register-ScheduledTask` 的 principal 处理（`scripts/install-schedule.ps1`）。
+
+---
+
+## [v0.2.1] - 2026-12-15
+
+上手体验打磨，并修复 PowerShell 5.1 的稳定性问题。
+
+### Improved
+- **优先使用 Release ZIP**：一句话 AI 安装指引和 GitHub Pages 改为优先使用预打包的 Windows Release ZIP，内置 Google Calendar 桌面 OAuth 客户端。
+- **安装向导、doctor 与每周摘要体验**：进度显示更清楚，可配置模块（`.\mmu.cmd configure`），每周摘要更易读。
+
+### Fixed
+- **PowerShell 5.1 退出码问题**：在 `Invoke-LiveSyncStep` 中缓存 `Process.Handle`，让 Windows PowerShell 5.1 在安装时能可靠读取子进程退出码。
+- **缺少 GCal OAuth 时的保护**：源码用户没有 `gcal-client-secrets.json` 时，会得到清楚的指引。
+
+---
+
+## [v0.2.0] - 2026-12-13
+
+学生体验 v2、只读 Microsoft Teams Web 同步，以及 2:46 故事短片。
+
+### Added
+- **只读 Microsoft Teams Web 同步**：新增第 16 个只读 MCP 工具（`get_teams_updates`）和 `.\mmu.cmd teams-sync`，支持 All Teams 网格轮询、多课程 DPAPI 缓存增量合并、可点击的 `open-teams` 恢复通知，并严格屏蔽 1 对 1 私聊。
+- **原生 Google Calendar OAuth**：PKCE + Windows DPAPI 令牌存储，支持 REST API 并可回退到旧版 CLI。
+- **课表规划器（Alpha）**：离线周视图，按空闲日和早课规则为下学期的课段组合打分（严格只读，不会自动选课）。
+- **可续跑的 `bootstrap.cmd` 与学生 Wiki**：引导式 Windows 安装向导、可操作的 `mmu-agent://` 恢复通知、`docs/wiki/` 和 1080p 故事短片。
+
+---
+
+## [v0.1.0] - 2026-12-07
+
+MMU Academic Agent 首个公开版本。
+
+### Added
+- **本地只读 eBwise 与 CLiC 同步**：通过专用 Chrome/Edge CDP 抓取，快照经 Windows DPAPI 加密并绑定账号，保存在本机（`%LOCALAPPDATA%\MMU-Academic-Agent`）。
+- **截止日期对比与日历导出**：检测 eBwise 作业和公告中变动的截止日期，导出 `.ics`，并在改动任何事件前预览 Google Calendar 写入。
+- **本地 MCP 服务器（`mmu-ebwise`）**：为本地 AI 助手（Antigravity、OpenAI Codex、Claude Code）提供只读 stdio MCP 工具。

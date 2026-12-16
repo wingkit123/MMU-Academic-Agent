@@ -7,7 +7,7 @@ cd D:\path\to\MMU-Academic-Agent
 .\bootstrap.cmd
 ```
 
-You can also double-click `bootstrap.cmd`. The v0.3.0 Windows x64 release includes Python, Node, Playwright and the Calendar desktop client. Run `.\bootstrap.cmd -CheckOnly` to verify the bundle offline. Source downloads require Python 3.11+, Node 20+ with npm, and Git. The source bootstrap asks before using winget for missing tools.
+You can also double-click `bootstrap.cmd`. The v0.3.1 Windows x64 release includes Python, Node, Playwright and the Calendar desktop client. Run `.\bootstrap.cmd -CheckOnly` to verify the bundle offline. Source downloads require Python 3.11+, Node 20+ with npm, and Git. The source bootstrap asks before using winget for missing tools.
 
 When upgrading, extract to a new folder. Run setup from the new folder to refresh scheduled paths, and update your MCP client to use `portable\python.exe`. Source checkouts use `.venv\Scripts\python.exe`.
 

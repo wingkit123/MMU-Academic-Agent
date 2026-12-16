@@ -3,6 +3,23 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.1] - 2026-12-16
+
+Easier account enrollment, clearer Google Calendar steps, and quicker CLiC refreshes.
+
+### Added
+- **Automatic eBwise User ID detection (`#14`)**: `account_enroll` reads your own User ID from the signed-in dedicated browser and asks you to confirm it, falling back to manual entry when it cannot be read.
+
+### Improved
+- **Calendar steps after a failed deep sync (`#12`)**: Setup now lists the commands to run, in order, when Calendar is connected but deep sync failed.
+- **Calendar write wording (`#13`)**: README and setup explain that "strictly read-only" limits the AI assistant, and that you can still write Calendar events yourself.
+- **Quicker CLiC refresh**: CLiC pages continue as soon as the network is idle instead of always waiting a fixed 11.5 seconds.
+
+### Fixed
+- **Release checks**: Every push and pull request now runs the full test suite and lint, and the release build runs all tests instead of six files. Four Teams tests that never ran because of duplicate names now run.
+
+---
+
 ## [v0.3.0] - 2026-12-15
 
 Faster sync, optional 15-minute checks, self-contained Windows portable runtime, and explicit Google Calendar consent gates.

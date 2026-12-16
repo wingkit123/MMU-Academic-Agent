@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=0301">
+  <link rel="stylesheet" href="site.css?v=0311">
 </head>
 <body class="page-changelog">
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.0 · 5 RELEASES · GENERATED FROM CHANGELOG.MD</p>
+        <p class="spec-line">v0.3.1 · <span class="i18n-en" lang="en">6 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 6 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.0/MMU-Academic-Agent-v0.3.0-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.1/MMU-Academic-Agent-v0.3.1-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,39 +62,73 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.0" class="cl-entry is-latest">
+        <article id="v0.3.1" class="cl-entry is-latest">
           <div class="cl-meta">
             <div class="cl-ver-row">
-              <a href="#v0.3.0" class="cl-version">v0.3.0</a>
+              <a href="#v0.3.1" class="cl-version">v0.3.1</a>
               <span class="cl-badge" data-i18n="clLatest">LATEST</span>
             </div>
-            <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+            <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
           </div>
           <div class="cl-body">
-            <p class="cl-summary">Faster sync, optional 15-minute checks, self-contained Windows portable runtime, and explicit Google Calendar consent gates.</p>
+            <p class="cl-summary"><span class="i18n-en" lang="en">Easier account enrollment, clearer Google Calendar steps, and quicker CLiC refreshes.</span><span class="i18n-zh" lang="zh-Hans">登记账号更省事，Google Calendar 步骤更清楚，CLiC 刷新更快。</span></p>
             <div class="cl-group cl-sec-added">
               <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
               <ul class="cl-list">
-                <li><strong>Self-contained Windows Release ZIP</strong>: Bundles portable Python 3.15.2, Node.js 26.13.1, <code>playwright-core</code>, and the Google Calendar desktop OAuth client so students no longer need to install Python, Node.js, or Git manually (<code>scripts/build_portable.py</code>).</li>
-                <li><strong>Optional 15-minute fast check (<code>#7</code>)</strong>: Lightweight HTTPS check (<code>.\mmu.cmd fast-check</code>) using the verified dedicated browser session with DPAPI-encrypted, account-bound state; triggers a full refresh only when new or changed announcements/deadlines appear between 09:00 and 21:00 runs.</li>
-                <li><strong>Opt-in Google Calendar auto-write (<code>#8</code>)</strong>: Separate consent gate in <code>setup.ps1</code> and <code>.\mmu.cmd configure</code> — requires reviewing the first preview and confirming a manual write before future automatic writes can be enabled; any <code>review_required</code> flag blocks automatic writes.</li>
-                <li><strong>Parallel portal group sync</strong>: Runs selected optional portals (CLiC, Outlook, Teams) concurrently with brief write-lock queueing (<code>scripts/portal-group.ps1</code>).</li>
+                <li><span class="i18n-en" lang="en"><strong>Automatic eBwise User ID detection (<code>#14</code>)</strong>: <code>account_enroll</code> reads your own User ID from the signed-in dedicated browser and asks you to confirm it, falling back to manual entry when it cannot be read.</span><span class="i18n-zh" lang="zh-Hans"><strong>自动识别 eBwise User ID（<code>#14</code>）</strong>：<code>account_enroll</code> 会从已登录的专用浏览器读取你本人的 User ID 并请你确认；读不到时改为手动输入。</span></li>
               </ul>
             </div>
             <div class="cl-group cl-sec-improved">
               <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
               <ul class="cl-list">
-                <li><strong>Sync performance</strong>: Batched eBwise course detail fetching (up to 3 concurrent requests) and 24-hour incremental reuse of unchanged announcement bodies. Live read-only eBwise check: 5-course refresh <code>9.62s</code>, cold deep sync <code>61.11s</code>, warm deep sync <code>30.08s</code> (34/34 posts reused), fast check <code>4.91s</code>.</li>
-                <li><strong>Week-N date resolution (<code>#9</code>)</strong>: Combines configured dates, announcement evidence, and CLiC term data; confirm timetable estimates anytime with <code>.\mmu.cmd set-week1 -Week1Monday YYYY-MM-DD</code>.</li>
-                <li><strong>Student docs &amp; website</strong>: Updated <code>README.md</code> and GitHub Pages (<code>EN</code> / <code>中文</code>) to highlight the portable ZIP workflow, 15-minute checks, and Calendar consent rules.</li>
+                <li><span class="i18n-en" lang="en"><strong>Calendar steps after a failed deep sync (<code>#12</code>)</strong>: Setup now lists the commands to run, in order, when Calendar is connected but deep sync failed.</span><span class="i18n-zh" lang="zh-Hans"><strong>deep sync 失败后的 Calendar 步骤（<code>#12</code>）</strong>：Calendar 已连接但 deep sync 失败时，安装程序会按顺序列出要运行的命令。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Calendar write wording (<code>#13</code>)</strong>: README and setup explain that &quot;strictly read-only&quot; limits the AI assistant, and that you can still write Calendar events yourself.</span><span class="i18n-zh" lang="zh-Hans"><strong>Calendar 写入说明（<code>#13</code>）</strong>：README 和安装程序说明“严格只读”限制的是 AI 助手，你仍可以自己写入 Calendar 事件。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Quicker CLiC refresh</strong>: CLiC pages continue as soon as the network is idle instead of always waiting a fixed 11.5 seconds.</span><span class="i18n-zh" lang="zh-Hans"><strong>CLiC 刷新更快</strong>：CLiC 页面在网络空闲后立即继续，不再每次固定等待 11.5 秒。</span></li>
               </ul>
             </div>
             <div class="cl-group cl-sec-fixed">
               <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
               <ul class="cl-list">
-                <li><strong>Browser visibility in packaged terminals (<code>#6</code>)</strong>: <code>scripts/launch-browser.ps1</code> now verifies the dedicated CDP process/targets without activating unrelated personal Chrome/Edge windows and gives clear guidance when packaged terminals suppress windows.</li>
-                <li><strong>Windows &amp; CI reliability (<code>#9</code>)</strong>: Fixed <code>npm.cmd</code> compatibility, offline <code>pytest</code> isolation, and elevated Windows <code>TokenOwner</code> ACL checks in <code>mmu_agent/snapshot_store.py</code>.</li>
+                <li><span class="i18n-en" lang="en"><strong>Release checks</strong>: Every push and pull request now runs the full test suite and lint, and the release build runs all tests instead of six files. Four Teams tests that never ran because of duplicate names now run.</span><span class="i18n-zh" lang="zh-Hans"><strong>发布前检查</strong>：每次推送和 Pull Request 都会运行完整测试与 lint；发布构建改为运行全部测试，而不是只跑 6 个文件。4 个因同名而从未运行的 Teams 测试现在会运行。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.0" class="cl-entry">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.0" class="cl-version">v0.3.0</a>
+              
+            </div>
+            <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Faster sync, optional 15-minute checks, self-contained Windows portable runtime, and explicit Google Calendar consent gates.</span><span class="i18n-zh" lang="zh-Hans">同步更快、可选 15 分钟检查、自带 Windows 便携运行环境，以及明确的 Google Calendar 授权关卡。</span></p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Self-contained Windows Release ZIP</strong>: Bundles portable Python 3.15.2, Node.js 26.13.1, <code>playwright-core</code>, and the Google Calendar desktop OAuth client so students no longer need to install Python, Node.js, or Git manually (<code>scripts/build_portable.py</code>).</span><span class="i18n-zh" lang="zh-Hans"><strong>自带运行环境的 Windows Release ZIP</strong>：内置便携版 Python 3.15.2、Node.js 26.13.1、<code>playwright-core</code> 和 Google Calendar 桌面 OAuth 客户端，学生无需再手动安装 Python、Node.js 或 Git（<code>scripts/build_portable.py</code>）。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Optional 15-minute fast check (<code>#7</code>)</strong>: Lightweight HTTPS check (<code>.\mmu.cmd fast-check</code>) using the verified dedicated browser session with DPAPI-encrypted, account-bound state; triggers a full refresh only when new or changed announcements/deadlines appear between 09:00 and 21:00 runs.</span><span class="i18n-zh" lang="zh-Hans"><strong>可选 15 分钟快速检查（<code>#7</code>）</strong>：通过已验证的专用浏览器会话进行轻量 HTTPS 检查（<code>.\mmu.cmd fast-check</code>），状态经 DPAPI 加密并绑定账号；只有在 09:00 与 21:00 两次运行之间出现新的或变更的公告/截止日期时，才触发完整刷新。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Opt-in Google Calendar auto-write (<code>#8</code>)</strong>: Separate consent gate in <code>setup.ps1</code> and <code>.\mmu.cmd configure</code> — requires reviewing the first preview and confirming a manual write before future automatic writes can be enabled; any <code>review_required</code> flag blocks automatic writes.</span><span class="i18n-zh" lang="zh-Hans"><strong>可选 Google Calendar 自动写入（<code>#8</code>）</strong>：<code>setup.ps1</code> 和 <code>.\mmu.cmd configure</code> 中有单独的授权关卡——须先查看首次预览并确认一次手动写入，才能开启之后的自动写入；任何 <code>review_required</code> 标记都会阻止自动写入。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Parallel portal group sync</strong>: Runs selected optional portals (CLiC, Outlook, Teams) concurrently with brief write-lock queueing (<code>scripts/portal-group.ps1</code>).</span><span class="i18n-zh" lang="zh-Hans"><strong>并行门户同步</strong>：所选的可选门户（CLiC、Outlook、Teams）同时运行，写入锁只需短暂排队（<code>scripts/portal-group.ps1</code>）。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Sync performance</strong>: Batched eBwise course detail fetching (up to 3 concurrent requests) and 24-hour incremental reuse of unchanged announcement bodies. Live read-only eBwise check: 5-course refresh <code>9.62s</code>, cold deep sync <code>61.11s</code>, warm deep sync <code>30.08s</code> (34/34 posts reused), fast check <code>4.91s</code>.</span><span class="i18n-zh" lang="zh-Hans"><strong>同步性能</strong>：eBwise 课程详情分批抓取（最多 3 个并发请求），未变更的公告正文在 24 小时内复用。真实只读 eBwise 测试：5 门课刷新 <code>9.62s</code>，冷启动 deep sync <code>61.11s</code>，热启动 deep sync <code>30.08s</code>（34/34 帖子复用），快速检查 <code>4.91s</code>。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Week-N date resolution (<code>#9</code>)</strong>: Combines configured dates, announcement evidence, and CLiC term data; confirm timetable estimates anytime with <code>.\mmu.cmd set-week1 -Week1Monday YYYY-MM-DD</code>.</span><span class="i18n-zh" lang="zh-Hans"><strong>第 N 周日期解析（<code>#9</code>）</strong>：结合配置的日期、公告内容和 CLiC 学期数据；随时可用 <code>.\mmu.cmd set-week1 -Week1Monday YYYY-MM-DD</code> 确认课表估算。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Student docs &amp; website</strong>: Updated <code>README.md</code> and GitHub Pages (<code>EN</code> / <code>中文</code>) to highlight the portable ZIP workflow, 15-minute checks, and Calendar consent rules.</span><span class="i18n-zh" lang="zh-Hans"><strong>学生文档与网站</strong>：更新 <code>README.md</code> 和 GitHub Pages（<code>EN</code> / <code>中文</code>），突出便携 ZIP 流程、15 分钟检查和 Calendar 授权规则。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Browser visibility in packaged terminals (<code>#6</code>)</strong>: <code>scripts/launch-browser.ps1</code> now verifies the dedicated CDP process/targets without activating unrelated personal Chrome/Edge windows and gives clear guidance when packaged terminals suppress windows.</span><span class="i18n-zh" lang="zh-Hans"><strong>打包终端中的浏览器可见性（<code>#6</code>）</strong>：<code>scripts/launch-browser.ps1</code> 现在只校验专用 CDP 进程和标签页，不会激活无关的个人 Chrome/Edge 窗口；打包终端隐藏窗口时会给出清楚的指引。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Windows &amp; CI reliability (<code>#9</code>)</strong>: Fixed <code>npm.cmd</code> compatibility, offline <code>pytest</code> isolation, and elevated Windows <code>TokenOwner</code> ACL checks in <code>mmu_agent/snapshot_store.py</code>.</span><span class="i18n-zh" lang="zh-Hans"><strong>Windows 与 CI 稳定性（<code>#9</code>）</strong>：修复 <code>npm.cmd</code> 兼容性、离线 <code>pytest</code> 隔离，以及提权 Windows 下 <code>mmu_agent/snapshot_store.py</code> 的 <code>TokenOwner</code> ACL 检查。</span></li>
               </ul>
             </div>
           </div>
@@ -110,17 +144,17 @@
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
           </div>
           <div class="cl-body">
-            <p class="cl-summary">Outlook academic email calendar sync and Windows Task Scheduler reliability fix.</p>
+            <p class="cl-summary"><span class="i18n-en" lang="en">Outlook academic email calendar sync and Windows Task Scheduler reliability fix.</span><span class="i18n-zh" lang="zh-Hans">Outlook 学术邮件同步到日历，并修复 Windows 任务计划程序的稳定性问题。</span></p>
             <div class="cl-group cl-sec-added">
               <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
               <ul class="cl-list">
-                <li><strong>Outlook academic emails to Calendar</strong>: Extracts academic deadline/assessment notices from synced Outlook Web emails with 3-tier course link-up into <code>.ics</code> and Google Calendar preview/sync.</li>
+                <li><span class="i18n-en" lang="en"><strong>Outlook academic emails to Calendar</strong>: Extracts academic deadline/assessment notices from synced Outlook Web emails with 3-tier course link-up into <code>.ics</code> and Google Calendar preview/sync.</span><span class="i18n-zh" lang="zh-Hans"><strong>Outlook 学术邮件转入日历</strong>：从已同步的 Outlook Web 邮件中提取学术截止/考核通知，经三级课程匹配后写入 <code>.ics</code> 和 Google Calendar 预览/同步。</span></li>
               </ul>
             </div>
             <div class="cl-group cl-sec-fixed">
               <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
               <ul class="cl-list">
-                <li><strong>Task Scheduler registration (<code>0x80070057</code>)</strong>: Fixed <code>Register-ScheduledTask</code> principal handling on Windows PCs where computer name matches username or under Microsoft/AzureAD accounts (<code>scripts/install-schedule.ps1</code>).</li>
+                <li><span class="i18n-en" lang="en"><strong>Task Scheduler registration (<code>0x80070057</code>)</strong>: Fixed <code>Register-ScheduledTask</code> principal handling on Windows PCs where computer name matches username or under Microsoft/AzureAD accounts (<code>scripts/install-schedule.ps1</code>).</span><span class="i18n-zh" lang="zh-Hans"><strong>任务计划注册（<code>0x80070057</code>）</strong>：修复电脑名与用户名相同、或使用 Microsoft/AzureAD 账号时 <code>Register-ScheduledTask</code> 的 principal 处理（<code>scripts/install-schedule.ps1</code>）。</span></li>
               </ul>
             </div>
           </div>
@@ -136,19 +170,19 @@
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
           </div>
           <div class="cl-body">
-            <p class="cl-summary">Onboarding polish and PowerShell 5.1 reliability fixes.</p>
+            <p class="cl-summary"><span class="i18n-en" lang="en">Onboarding polish and PowerShell 5.1 reliability fixes.</span><span class="i18n-zh" lang="zh-Hans">上手体验打磨，并修复 PowerShell 5.1 的稳定性问题。</span></p>
             <div class="cl-group cl-sec-improved">
               <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
               <ul class="cl-list">
-                <li><strong>Release ZIP first</strong>: Updated one-prompt AI setup and GitHub Pages to prefer the pre-packaged Windows Release ZIP with bundled Google Calendar desktop OAuth client.</li>
-                <li><strong>Setup wizard, doctor &amp; weekly digest UX</strong>: Clearer progress reporting, module configuration (<code>.\mmu.cmd configure</code>), and readable weekly summaries.</li>
+                <li><span class="i18n-en" lang="en"><strong>Release ZIP first</strong>: Updated one-prompt AI setup and GitHub Pages to prefer the pre-packaged Windows Release ZIP with bundled Google Calendar desktop OAuth client.</span><span class="i18n-zh" lang="zh-Hans"><strong>优先使用 Release ZIP</strong>：一句话 AI 安装指引和 GitHub Pages 改为优先使用预打包的 Windows Release ZIP，内置 Google Calendar 桌面 OAuth 客户端。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Setup wizard, doctor &amp; weekly digest UX</strong>: Clearer progress reporting, module configuration (<code>.\mmu.cmd configure</code>), and readable weekly summaries.</span><span class="i18n-zh" lang="zh-Hans"><strong>安装向导、doctor 与每周摘要体验</strong>：进度显示更清楚，可配置模块（<code>.\mmu.cmd configure</code>），每周摘要更易读。</span></li>
               </ul>
             </div>
             <div class="cl-group cl-sec-fixed">
               <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
               <ul class="cl-list">
-                <li><strong>PowerShell 5.1 exit code bug</strong>: Cached <code>Process.Handle</code> in <code>Invoke-LiveSyncStep</code> so Windows PowerShell 5.1 reliably reads subprocess exit codes during setup.</li>
-                <li><strong>Missing GCal OAuth guard</strong>: Gracefully guides source-checkout users when <code>gcal-client-secrets.json</code> is not present.</li>
+                <li><span class="i18n-en" lang="en"><strong>PowerShell 5.1 exit code bug</strong>: Cached <code>Process.Handle</code> in <code>Invoke-LiveSyncStep</code> so Windows PowerShell 5.1 reliably reads subprocess exit codes during setup.</span><span class="i18n-zh" lang="zh-Hans"><strong>PowerShell 5.1 退出码问题</strong>：在 <code>Invoke-LiveSyncStep</code> 中缓存 <code>Process.Handle</code>，让 Windows PowerShell 5.1 在安装时能可靠读取子进程退出码。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Missing GCal OAuth guard</strong>: Gracefully guides source-checkout users when <code>gcal-client-secrets.json</code> is not present.</span><span class="i18n-zh" lang="zh-Hans"><strong>缺少 GCal OAuth 时的保护</strong>：源码用户没有 <code>gcal-client-secrets.json</code> 时，会得到清楚的指引。</span></li>
               </ul>
             </div>
           </div>
@@ -164,14 +198,14 @@
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
           </div>
           <div class="cl-body">
-            <p class="cl-summary">Student UX v2, read-only Microsoft Teams Web sync, and 2:46 story film.</p>
+            <p class="cl-summary"><span class="i18n-en" lang="en">Student UX v2, read-only Microsoft Teams Web sync, and 2:46 story film.</span><span class="i18n-zh" lang="zh-Hans">学生体验 v2、只读 Microsoft Teams Web 同步，以及 2:46 故事短片。</span></p>
             <div class="cl-group cl-sec-added">
               <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
               <ul class="cl-list">
-                <li><strong>Read-only Microsoft Teams Web sync</strong>: Added the 16th read-only MCP tool (<code>get_teams_updates</code>) and <code>.\mmu.cmd teams-sync</code> with All Teams grid polling, incremental multi-course DPAPI cache merging, clickable <code>open-teams</code> recovery toasts, and hard blocking of 1:1 private chats.</li>
-                <li><strong>Native Google Calendar OAuth</strong>: PKCE + Windows DPAPI token storage with REST API &amp; legacy CLI fallback.</li>
-                <li><strong>Timetable Planner (Alpha)</strong>: Offline weekly grid scoring next-term section combinations by day-off and morning rules (strictly read-only, zero auto-enrollment).</li>
-                <li><strong>Resumable <code>bootstrap.cmd</code> &amp; Student Wiki</strong>: Guided Windows setup wizard, actionable <code>mmu-agent://</code> recovery toasts, <code>docs/wiki/</code>, and 1080p story film.</li>
+                <li><span class="i18n-en" lang="en"><strong>Read-only Microsoft Teams Web sync</strong>: Added the 16th read-only MCP tool (<code>get_teams_updates</code>) and <code>.\mmu.cmd teams-sync</code> with All Teams grid polling, incremental multi-course DPAPI cache merging, clickable <code>open-teams</code> recovery toasts, and hard blocking of 1:1 private chats.</span><span class="i18n-zh" lang="zh-Hans"><strong>只读 Microsoft Teams Web 同步</strong>：新增第 16 个只读 MCP 工具（<code>get_teams_updates</code>）和 <code>.\mmu.cmd teams-sync</code>，支持 All Teams 网格轮询、多课程 DPAPI 缓存增量合并、可点击的 <code>open-teams</code> 恢复通知，并严格屏蔽 1 对 1 私聊。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Native Google Calendar OAuth</strong>: PKCE + Windows DPAPI token storage with REST API &amp; legacy CLI fallback.</span><span class="i18n-zh" lang="zh-Hans"><strong>原生 Google Calendar OAuth</strong>：PKCE + Windows DPAPI 令牌存储，支持 REST API 并可回退到旧版 CLI。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Timetable Planner (Alpha)</strong>: Offline weekly grid scoring next-term section combinations by day-off and morning rules (strictly read-only, zero auto-enrollment).</span><span class="i18n-zh" lang="zh-Hans"><strong>课表规划器（Alpha）</strong>：离线周视图，按空闲日和早课规则为下学期的课段组合打分（严格只读，不会自动选课）。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Resumable <code>bootstrap.cmd</code> &amp; Student Wiki</strong>: Guided Windows setup wizard, actionable <code>mmu-agent://</code> recovery toasts, <code>docs/wiki/</code>, and 1080p story film.</span><span class="i18n-zh" lang="zh-Hans"><strong>可续跑的 <code>bootstrap.cmd</code> 与学生 Wiki</strong>：引导式 Windows 安装向导、可操作的 <code>mmu-agent://</code> 恢复通知、<code>docs/wiki/</code> 和 1080p 故事短片。</span></li>
               </ul>
             </div>
           </div>
@@ -187,13 +221,13 @@
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/commits/main" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewCommits">Commit History</span> ↗</a>
           </div>
           <div class="cl-body">
-            <p class="cl-summary">Initial public release of MMU Academic Agent.</p>
+            <p class="cl-summary"><span class="i18n-en" lang="en">Initial public release of MMU Academic Agent.</span><span class="i18n-zh" lang="zh-Hans">MMU Academic Agent 首个公开版本。</span></p>
             <div class="cl-group cl-sec-added">
               <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
               <ul class="cl-list">
-                <li><strong>Local read-only eBwise &amp; CLiC sync</strong>: Dedicated Chrome/Edge CDP scraping with Windows DPAPI-encrypted, account-bound local snapshots (<code>%LOCALAPPDATA%\MMU-Academic-Agent</code>).</li>
-                <li><strong>Deadline diff &amp; calendar export</strong>: Detects moved due dates in eBwise assignments and announcements, exports <code>.ics</code>, and previews Google Calendar writes before touching any event.</li>
-                <li><strong>Local MCP server (<code>mmu-ebwise</code>)</strong>: Read-only stdio MCP tools for local AI assistants (Antigravity, OpenAI Codex, Claude Code).</li>
+                <li><span class="i18n-en" lang="en"><strong>Local read-only eBwise &amp; CLiC sync</strong>: Dedicated Chrome/Edge CDP scraping with Windows DPAPI-encrypted, account-bound local snapshots (<code>%LOCALAPPDATA%\MMU-Academic-Agent</code>).</span><span class="i18n-zh" lang="zh-Hans"><strong>本地只读 eBwise 与 CLiC 同步</strong>：通过专用 Chrome/Edge CDP 抓取，快照经 Windows DPAPI 加密并绑定账号，保存在本机（<code>%LOCALAPPDATA%\MMU-Academic-Agent</code>）。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Deadline diff &amp; calendar export</strong>: Detects moved due dates in eBwise assignments and announcements, exports <code>.ics</code>, and previews Google Calendar writes before touching any event.</span><span class="i18n-zh" lang="zh-Hans"><strong>截止日期对比与日历导出</strong>：检测 eBwise 作业和公告中变动的截止日期，导出 <code>.ics</code>，并在改动任何事件前预览 Google Calendar 写入。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Local MCP server (<code>mmu-ebwise</code>)</strong>: Read-only stdio MCP tools for local AI assistants (Antigravity, OpenAI Codex, Claude Code).</span><span class="i18n-zh" lang="zh-Hans"><strong>本地 MCP 服务器（<code>mmu-ebwise</code>）</strong>：为本地 AI 助手（Antigravity、OpenAI Codex、Claude Code）提供只读 stdio MCP 工具。</span></li>
               </ul>
             </div>
           </div>
@@ -219,6 +253,6 @@
     </div>
   </footer>
 
-  <script defer src="site.js?v=0301"></script>
+  <script defer src="site.js?v=0311"></script>
 </body>
 </html>
