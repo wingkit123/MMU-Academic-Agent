@@ -661,7 +661,11 @@ Write-Host '     See .mcp.json.example / config.example.toml and point command t
 Write-Host "       $python"
 Write-Host '     Then ask: "What is due this week?"'
 Write-Host '  2. Change modules any time without re-running setup: .\mmu.cmd configure'
-if ($wantsCalendar) {
+if ($results['calendar-sync'] -eq 'skipped (deep-sync failed)' -and $results['calendar-auth'] -like 'ok*') {
+  Write-Host '  3. After retrying deep-sync, complete Google Calendar sync:'
+  Write-Host '     1. .\mmu.cmd deep-sync'
+  Write-Host '     2. .\mmu.cmd calendar-sync'
+} elseif ($wantsCalendar) {
   Write-Host '  3. Connect Google Calendar: .\mmu.cmd calendar-auth  then  .\mmu.cmd calendar-sync -Preview'
 } else {
   Write-Host '  3. Optional calendar export: .\mmu.cmd export-ics  (or .\mmu.cmd configure to connect Google Calendar)'
