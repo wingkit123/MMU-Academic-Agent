@@ -287,7 +287,7 @@ def check_gcalendar():
     cli = "found" if info["cli_available"] else "not found"
     return _check("gcalendar", INFO,
                   f"Native OAuth: {native} ({info['credentials_source']}). Optional gcalendar CLI: {cli}.",
-                  r".\mmu.cmd calendar-auth or .\mmu.cmd export-ics")
+                  r".\mmu.cmd calendar-sync (connects first) or .\mmu.cmd export-ics")
 
 
 def check_schedule():

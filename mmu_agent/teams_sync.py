@@ -104,8 +104,13 @@ def sync_teams(*, max_items=30, space_id=None, space_name=None, browser_backend=
             "cdp_unavailable": "Cannot connect to local Chrome/Edge CDP endpoint. Run start-browser first.",
             "browser_dependency_missing": "playwright-core is missing. Run 'npm.cmd install --omit=dev'.",
             "user_control": "Ego Space is currently under manual user control.",
+            "teams_page_error": "Teams Web was still loading or changed while reading. Run .\\mmu.cmd teams-sync again.",
         }
-        raise MoodleError(err_code, messages_by_code.get(err_code, f"Teams sync failed ({err_code})."))
+        message = messages_by_code.get(err_code, f"Teams sync failed ({err_code}).")
+        detail = raw.get("detail")
+        if isinstance(detail, str) and detail.isidentifier():
+            message = f"{message} ({detail})"
+        raise MoodleError(err_code, message)
 
     items = normalize_teams_items(raw.get("items") or [], max_items=max_items)
     previous = None

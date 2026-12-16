@@ -204,7 +204,8 @@ def test_help_menu_is_short_and_lists_everything_only_with_all():
     for args in ([], ["help"]):
         result = subprocess.run(base + args, capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, result.stderr
-        assert "calendar-sync -Preview" in result.stdout and "schedule -RunNow" in result.stdout
+        assert "calendar-sync" in result.stdout and "schedule -RunNow" in result.stdout
+        assert "calendar-sync -Preview" not in result.stdout
         assert "probe-other-attachment" not in result.stdout
         assert "ValidateSet" not in result.stdout + result.stderr
     full = subprocess.run(base + ["help", "-All"], capture_output=True, text=True, timeout=30)

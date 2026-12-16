@@ -3,6 +3,7 @@ param(
   [guid]$RunId
 )
 $ErrorActionPreference = 'Stop'
+$env:MMU_OUTPUT = 'json'
 . (Join-Path $PSScriptRoot 'codex-processes.ps1')
 $directory = Join-Path $env:LOCALAPPDATA "MMU-Academic-Agent\runtime\acceptance-$RunId"
 if (-not (Test-Path -LiteralPath $directory -PathType Container)) { exit 2 }

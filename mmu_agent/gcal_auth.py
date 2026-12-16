@@ -23,7 +23,7 @@ SCOPE = "https://www.googleapis.com/auth/calendar.events"
 
 
 def auth_error():
-    return MoodleError("gcalendar_auth_required", r"Run .\mmu.cmd calendar-auth to connect Google Calendar.")
+    return MoodleError("gcalendar_auth_required", r"Run .\mmu.cmd calendar-sync to connect Google Calendar.")
 
 
 def load_token():
@@ -139,7 +139,7 @@ def connect(path=None, *, interactive=False):
                         raise MoodleError(
                             "gcalendar_auth_denied",
                             r"Google sign-in was denied (or the unverified app user cap / testing allowlist was reached). "
-                            r"Run .\mmu.cmd calendar-auth to retry, or use .\mmu.cmd export-ics.",
+                            r"Run .\mmu.cmd calendar-sync to retry, or use .\mmu.cmd export-ics.",
                         )
                     raise auth_error()
                 if len(query.get("code", [])) != 1:
@@ -197,7 +197,7 @@ def connect(path=None, *, interactive=False):
         while not outcome and time.monotonic() < deadline:
             server.handle_request()
         if not outcome:
-            raise MoodleError("gcalendar_auth_timeout", "Timed out waiting for Google sign-in. Run .\\mmu.cmd calendar-auth to retry.")
+            raise MoodleError("gcalendar_auth_timeout", "Timed out waiting for Google sign-in. Run .\\mmu.cmd calendar-sync to retry.")
         if outcome[0]:
             raise outcome[0]
     _update_calendar_prefs(connected=True, revoke_writes=True)
@@ -205,7 +205,7 @@ def connect(path=None, *, interactive=False):
         "status": "connected",
         "writes_performed": 0,
         "message": "Connected — No events written.",
-        "next_step": r".\mmu.cmd calendar-sync -Preview",
+        "next_step": r".\mmu.cmd calendar-sync",
     }
 
 
