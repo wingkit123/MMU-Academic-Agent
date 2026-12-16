@@ -1,6 +1,6 @@
 {
   "name": "mmu-academic-agent",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "description": "Playwright CDP runtime dependency for local Chrome/Edge browser sync (no browser binaries downloaded).",
   "dependencies": {
