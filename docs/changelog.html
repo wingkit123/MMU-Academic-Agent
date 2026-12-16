@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.0 · 5 RELEASES · GENERATED FROM CHANGELOG.MD</p>
+        <p class="spec-line">v0.3.1 · 6 RELEASES · GENERATED FROM CHANGELOG.MD</p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.0/MMU-Academic-Agent-v0.3.0-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.1/MMU-Academic-Agent-v0.3.1-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,45 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.0" class="cl-entry is-latest">
+        <article id="v0.3.1" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.1" class="cl-version">v0.3.1</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary">Easier account enrollment, clearer Google Calendar steps, and quicker CLiC refreshes.</p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><strong>Automatic eBwise User ID detection (<code>#14</code>)</strong>: <code>account_enroll</code> reads your own User ID from the signed-in dedicated browser and asks you to confirm it, falling back to manual entry when it cannot be read.</li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><strong>Calendar steps after a failed deep sync (<code>#12</code>)</strong>: Setup now lists the commands to run, in order, when Calendar is connected but deep sync failed.</li>
+                <li><strong>Calendar write wording (<code>#13</code>)</strong>: README and setup explain that &quot;strictly read-only&quot; limits the AI assistant, and that you can still write Calendar events yourself.</li>
+                <li><strong>Quicker CLiC refresh</strong>: CLiC pages continue as soon as the network is idle instead of always waiting a fixed 11.5 seconds.</li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><strong>Release checks</strong>: Every push and pull request now runs the full test suite and lint, and the release build runs all tests instead of six files. Four Teams tests that never ran because of duplicate names now run.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.0" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.0" class="cl-version">v0.3.0</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
