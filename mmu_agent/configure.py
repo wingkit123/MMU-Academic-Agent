@@ -12,11 +12,13 @@ import sys
 from pathlib import Path
 
 from .account_identity import load_pin
+from .calendar_sync import calendar_language
 from .clic_store import delete_clic_section
 from .client import MoodleError
 from .ego_runtime import load_user_preferences, save_user_preferences
 from .local_fs import emit, failure
 from .outlook_store import delete_outlook_cache
+from .syllabus_calendar import set_language
 from .teams_store import delete_teams_cache
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +35,9 @@ MODULES = [
     {"id": "9", "key": "calendar.auto_write", "label": "Calendar Auto-Sync", "required": False, "cache_kind": None},
     {"id": "10", "key": "fast_check", "label": "Fast Check (15m)", "required": False, "cache_kind": None},
 ]
+
+LANGUAGE_ID = str(len(MODULES) + 1)
+LANGUAGE_LABELS = {"en": "English", "zh": "中文 (Chinese)"}
 
 _KEY_TO_MODULE = {m["key"]: m for m in MODULES}
 _ID_TO_MODULE = {m["id"]: m for m in MODULES}
@@ -184,8 +189,18 @@ def render_menu(prefs):
         elif mod["key"] == "fast_check":
             suffix = "  HTTP-only check every 15m (triggers sync on change)" if on else "  Twice-daily full sync only"
         lines.append(f" [{mod['id']:>2}] {mod['label']:<22} {state_str}{suffix}")
+    lang = LANGUAGE_LABELS[calendar_language()]
+    lines.append(f" [{LANGUAGE_ID:>2}] {'Language':<22} {lang}  Calendar events and notifications")
     lines.append("")
     return "\n".join(lines)
+
+
+def _toggle_language():
+    target = "en" if calendar_language() == "zh" else "zh"
+    result = set_language(target)
+    print(f"Language is now {LANGUAGE_LABELS[target]}.")
+    if result.get("note"):
+        print(result["note"])
 
 
 def _interactive_loop(*, sync_schedule=True):
@@ -199,9 +214,12 @@ def _interactive_loop(*, sync_schedule=True):
             return 0
         if not choice or choice.lower() in {"q", "quit", "exit"}:
             return 0
+        if choice == LANGUAGE_ID:
+            _toggle_language()
+            continue
         mod = _ID_TO_MODULE.get(choice)
         if not mod:
-            print(f"Invalid selection. Choose a number between 1 and {len(MODULES)}, or press Enter to finish.")
+            print(f"Invalid selection. Choose a number between 1 and {LANGUAGE_ID}, or press Enter to finish.")
             continue
         if mod["required"]:
             print("eBwise is required and cannot be turned off.")

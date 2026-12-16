@@ -18,12 +18,17 @@ $logPath = Join-Path $runtimeDir 'scheduled-sync.log'
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
-# Notification language follows the calendar setting (.\mmu.cmd set-language -Language en|zh); default zh.
-$notifyLang = 'zh'
+# Notification language matches calendar_sync.calendar_language(): saved choice
+# (.\mmu.cmd set-language -Language en|zh), else zh for existing calendar users, else the Windows display language.
+$notifyLang = $null
 try {
   $calendarConfig = Get-Content -LiteralPath (Join-Path $runtimeDir 'academic-calendar.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   if ($calendarConfig.language -in 'zh','en') { $notifyLang = [string]$calendarConfig.language }
 } catch {}
+if (-not $notifyLang) {
+  $notifyLang = if (Test-Path -LiteralPath (Join-Path $runtimeDir 'calendar-sync-state.json') -PathType Leaf) { 'zh' }
+    elseif ((Get-UICulture).TwoLetterISOLanguageName -eq 'zh') { 'zh' } else { 'en' }
+}
 function L([string]$Zh, [string]$En) { if ($notifyLang -eq 'en') { $En } else { $Zh } }
 
 function Build-ToastXml {

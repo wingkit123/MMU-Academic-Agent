@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=0311">
+  <link rel="stylesheet" href="site.css?v=0320">
 </head>
 <body class="page-changelog">
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -21,7 +21,7 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="index.html" class="brand">
-        <img src="assets/logo.png" alt="" class="brand-logo" width="32" height="32">
+        <img src="assets/logo-192.png" alt="" class="brand-logo" width="32" height="32">
         <span class="brand-name">MMU Academic Agent</span>
       </a>
       <div class="header-controls">
@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.1 · <span class="i18n-en" lang="en">6 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 6 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.2 · <span class="i18n-en" lang="en">7 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 7 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.1/MMU-Academic-Agent-v0.3.1-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.2/MMU-Academic-Agent-v0.3.2-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,43 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.1" class="cl-entry is-latest">
+        <article id="v0.3.2" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.2" class="cl-version">v0.3.2</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Choose English or Chinese for calendar events and notifications, plus a lighter download and website.</span><span class="i18n-zh" lang="zh-Hans">日历事件和通知可选英文或中文，下载包和网站也更轻。</span></p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Language choice</strong>: Setup asks whether calendar events and Windows notifications should be in English or Chinese, and <code>.\mmu.cmd configure</code> can switch it later. Until you choose, it follows your Windows display language. Anyone who already synced keeps Chinese, so existing events do not change.</span><span class="i18n-zh" lang="zh-Hans"><strong>语言选项</strong>：安装时会询问日历事件和 Windows 通知使用英文还是中文，之后也可在 <code>.\mmu.cmd configure</code> 中切换。未选择前，跟随 Windows 显示语言。已经同步过的用户保持中文，已有事件不会改变。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Lighter download and website</strong>: The 25.5 MB story film is now served from the GitHub Release instead of the repository, so the Windows ZIP and the website no longer carry it. The site header and footer use a 71 KB logo instead of a 400 KB one.</span><span class="i18n-zh" lang="zh-Hans"><strong>下载包和网站更轻</strong>：25.5 MB 的故事短片改由 GitHub Release 提供，不再放在仓库里，Windows ZIP 和网站都不再包含它。网站页眉和页脚改用 71 KB 的 logo，而不是 400 KB 的版本。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Calendar sign-in warning</strong>: If the Calendar connection status cannot be saved after sign-in, you now see a warning instead of a silent failure.</span><span class="i18n-zh" lang="zh-Hans"><strong>Calendar 登录提示</strong>：登录后如果无法保存 Calendar 连接状态，现在会显示警告，而不是静默失败。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.1" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.1" class="cl-version">v0.3.1</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -240,7 +272,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <img src="assets/logo.png" alt="" width="24" height="24" class="footer-logo">
+        <img src="assets/logo-192.png" alt="" width="24" height="24" class="footer-logo">
         <p data-i18n="footerNote">Independent open-source project by Wing Kit · Unaffiliated with Multimedia University · MIT License</p>
       </div>
       <ul class="footer-links">
@@ -253,6 +285,6 @@
     </div>
   </footer>
 
-  <script defer src="site.js?v=0311"></script>
+  <script defer src="site.js?v=0320"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 
 A 110-second English product film for MMU students. The portals and student examples are illustrated with fictional data. The planner is in Alpha. See [evidence](FACTS.md) and [direction](TREATMENT.md).
 
-The MP4 is a local build artifact, excluded from Git. Open **dist/preview/film/MMU-Academic-Agent.mp4** after rendering. The movie includes English captions. Load **zh.srt** in your player for Chinese translation. **en.srt**, **script_table.md**, **manifest.json**, the original music and separate narration are in the same directory. The existing teaser uses a separate [42-second renderer](../preview-video/README.md).
+The MP4 is a local build artifact, excluded from Git. The published copy is the `preview-film.mp4` asset on the v0.3.1 GitHub Release; upload a new render there instead of committing it. Open **dist/preview/film/MMU-Academic-Agent.mp4** after rendering. The movie includes English captions. Load **zh.srt** in your player for Chinese translation. **en.srt**, **script_table.md**, **manifest.json**, the original music and separate narration are in the same directory. The existing teaser uses a separate [42-second renderer](../preview-video/README.md).
 
 ## Reproduce on Windows
 

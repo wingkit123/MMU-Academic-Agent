@@ -3,6 +3,21 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.2] - 2026-12-16
+
+Choose English or Chinese for calendar events and notifications, plus a lighter download and website.
+
+### Added
+- **Language choice**: Setup asks whether calendar events and Windows notifications should be in English or Chinese, and `.\mmu.cmd configure` can switch it later. Until you choose, it follows your Windows display language. Anyone who already synced keeps Chinese, so existing events do not change.
+
+### Improved
+- **Lighter download and website**: The 25.5 MB story film is now served from the GitHub Release instead of the repository, so the Windows ZIP and the website no longer carry it. The site header and footer use a 71 KB logo instead of a 400 KB one.
+
+### Fixed
+- **Calendar sign-in warning**: If the Calendar connection status cannot be saved after sign-in, you now see a warning instead of a silent failure.
+
+---
+
 ## [v0.3.1] - 2026-12-16
 
 Easier account enrollment, clearer Google Calendar steps, and quicker CLiC refreshes.
