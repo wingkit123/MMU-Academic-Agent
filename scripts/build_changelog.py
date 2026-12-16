@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG_MD = ROOT / "CHANGELOG.md"
+CHANGELOG_ZH_MD = ROOT / "CHANGELOG.zh-CN.md"
 CHANGELOG_HTML = ROOT / "docs" / "changelog.html"
 REPO_URL = "https://github.com/wingkit123/MMU-Academic-Agent"
 
@@ -70,6 +71,26 @@ def parse_changelog(md_text: str) -> list[dict]:
     return releases
 
 
+def bilingual(en: str, zh: str | None) -> str:
+    """English text plus its Chinese twin; site.css shows the one matching <html lang>."""
+    en_html = render_inline(en)
+    if not zh:
+        return en_html
+    return f'<span class="i18n-en" lang="en">{en_html}</span><span class="i18n-zh" lang="zh-Hans">{render_inline(zh)}</span>'
+
+
+def attach_translations(releases: list[dict], zh_releases: list[dict]) -> None:
+    """Pair each English summary/item with the Chinese entry at the same version, section and position."""
+    by_version = {rel["version"]: rel for rel in zh_releases}
+    for rel in releases:
+        zh = by_version.get(rel["version"])
+        rel["summary_zh"] = zh["summary"] if zh else None
+        zh_sections = {sec["heading"]: sec["items"] for sec in zh["sections"]} if zh else {}
+        for sec in rel["sections"]:
+            zh_items = zh_sections.get(sec["heading"], [])
+            sec["items_zh"] = [zh_items[i] if i < len(zh_items) else None for i in range(len(sec["items"]))]
+
+
 def build_html(releases: list[dict]) -> str:
     latest = releases[0]["version"] if releases else "v0.3.0"
     cards_html: list[str] = []
@@ -77,7 +98,7 @@ def build_html(releases: list[dict]) -> str:
     for idx, rel in enumerate(releases):
         ver = html.escape(rel["version"])
         date = html.escape(rel["date"])
-        summary = render_inline(rel["summary"])
+        summary = bilingual(rel["summary"], rel.get("summary_zh"))
         is_latest = idx == 0
         badge = '<span class="cl-badge" data-i18n="clLatest">LATEST</span>' if is_latest else ""
         tag_link = (
@@ -101,7 +122,10 @@ def build_html(releases: list[dict]) -> str:
                 "Improved": "cl-sec-improved",
                 "Fixed": "cl-sec-fixed",
             }.get(sec["heading"], "")
-            items_html = "\n".join(f"                <li>{render_inline(item)}</li>" for item in sec["items"])
+            items_zh = sec.get("items_zh") or [None] * len(sec["items"])
+            items_html = "\n".join(
+                f"                <li>{bilingual(item, zh)}</li>" for item, zh in zip(sec["items"], items_zh, strict=True)
+            )
             sec_blocks.append(
                 f"""            <div class="cl-group {tone}">
               <h3 class="cl-group-title"{attr}>{html.escape(sec["heading"])}</h3>
@@ -145,7 +169,7 @@ def build_html(releases: list[dict]) -> str:
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=0301">
+  <link rel="stylesheet" href="site.css?v=0311">
 </head>
 <body class="page-changelog">
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -180,7 +204,7 @@ def build_html(releases: list[dict]) -> str:
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">{html.escape(latest)} · {count} RELEASES · GENERATED FROM CHANGELOG.MD</p>
+        <p class="spec-line">{html.escape(latest)} · <span class="i18n-en" lang="en">{count} RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 {count} 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
@@ -217,7 +241,7 @@ def build_html(releases: list[dict]) -> str:
     </div>
   </footer>
 
-  <script defer src="site.js?v=0301"></script>
+  <script defer src="site.js?v=0311"></script>
 </body>
 </html>
 """
@@ -227,6 +251,8 @@ def main() -> None:
     releases = parse_changelog(CHANGELOG_MD.read_text(encoding="utf-8"))
     if not releases:
         raise SystemExit("No release entries found in CHANGELOG.md")
+    if CHANGELOG_ZH_MD.is_file():
+        attach_translations(releases, parse_changelog(CHANGELOG_ZH_MD.read_text(encoding="utf-8")))
     CHANGELOG_HTML.write_text(build_html(releases), encoding="utf-8", newline="\n")
     print(f"Generated {CHANGELOG_HTML.relative_to(ROOT)} ({len(releases)} releases, latest={releases[0]['version']})")
 

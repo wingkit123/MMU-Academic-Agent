@@ -2138,3 +2138,9 @@ html[lang^="zh"] .hero-top h1 { line-height: 1.25; }
     margin-top: 0;
   }
 }
+
+/* Bilingual changelog text: show the copy matching <html lang>. */
+html[lang="zh-Hans"] .i18n-en,
+html:not([lang="zh-Hans"]) .i18n-zh {
+  display: none;
+}
