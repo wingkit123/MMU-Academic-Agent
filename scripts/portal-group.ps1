@@ -17,6 +17,7 @@ function Invoke-PortalGroup {
       $info.RedirectStandardOutput = $true
       $info.RedirectStandardError = $true
       $info.EnvironmentVariables['MMU_PORTAL_GROUP'] = '1'
+      $info.EnvironmentVariables['MMU_OUTPUT'] = 'json'
       $watch = [Diagnostics.Stopwatch]::StartNew()
       try {
         $proc = [Diagnostics.Process]::Start($info)

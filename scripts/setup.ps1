@@ -57,8 +57,14 @@ function Invoke-AgentStep {
   )
   # Same-process Hashtable splatting preserves [int] CdpPort and [switch]/[bool] types on PS 5.1 & 7.
   if ($Quiet) {
-    $output = & $agent $Action @Params 2>&1
-    $code = $LASTEXITCODE
+    $prevOutput = $env:MMU_OUTPUT
+    $env:MMU_OUTPUT = 'json'
+    try {
+      $output = & $agent $Action @Params 2>&1
+      $code = $LASTEXITCODE
+    } finally {
+      if ($null -eq $prevOutput) { Remove-Item Env:\MMU_OUTPUT -ErrorAction SilentlyContinue } else { $env:MMU_OUTPUT = $prevOutput }
+    }
     $results[$Name] = if ($code -eq 0) { 'ok' } else { "failed (exit $code)" }
     return @{ ExitCode = $code; Output = @($output) }
   }
@@ -373,10 +379,10 @@ if (-not $hasGcalConfig) {
   Write-Host '  - Use the Windows Release ZIP for 1-click Google Calendar sign-in, or export anytime with .\mmu.cmd export-ics.' -ForegroundColor Gray
   Write-Host '  - Custom OAuth setup guide: docs\CALENDAR.md' -ForegroundColor DarkGray
 } else {
-  Write-Host '  - Strictly read-only, local-first only means the AI assistant will not authorize or trigger Calendar writes for you.' -ForegroundColor Gray
-  Write-Host '  - To write deadlines/notices yourself: .\mmu.cmd calendar-sync (preview and confirm before writing).' -ForegroundColor Gray
-  Write-Host '  - To write weekly CLIC classes yourself: .\mmu.cmd calendar-sync -Timetable' -ForegroundColor Gray
-  Write-Host '  - You can skip this now and enable it later via: .\mmu.cmd configure' -ForegroundColor DarkGray
+  Write-Host '  - Puts your deadlines and notices in your own Google Calendar. You confirm before anything is written.' -ForegroundColor Gray
+  Write-Host '  - The AI assistant can only read. It will never authorize or trigger Calendar writes for you.' -ForegroundColor Gray
+  Write-Host '  - Any time later, one command connects (if needed) and syncs: .\mmu.cmd calendar-sync' -ForegroundColor Gray
+  Write-Host '  - Weekly CLiC classes: .\mmu.cmd calendar-sync -Timetable' -ForegroundColor DarkGray
   Write-Host ''
   $wantsCalendar = Read-YesNo 'Connect Google Calendar?' $false
   if ($wantsCalendar) {
@@ -390,20 +396,20 @@ if (-not $hasGcalConfig) {
       if ($LASTEXITCODE -eq 0) {
         $calConnected = $true
         $results['calendar-auth'] = 'ok'
-        Write-Host '  Google Calendar connected. Preview changes after setup with: .\mmu.cmd calendar-sync -Preview' -ForegroundColor Green
+        Write-Host '  Google Calendar connected.' -ForegroundColor Green
       } else {
         $results['calendar-auth'] = 'skipped (optional)'
         Write-Host '  Google Calendar sign-in was not completed now — continuing setup.' -ForegroundColor Yellow
-        Write-Host '  You can connect anytime later with: .\mmu.cmd calendar-auth' -ForegroundColor Gray
+        Write-Host '  Connect and sync any time later with: .\mmu.cmd calendar-sync' -ForegroundColor Gray
       }
     }
     if ($calConnected) {
       Write-Host ''
-      Write-Host '  Optional: Automatic Google Calendar sync' -ForegroundColor White
-      Write-Host '  - Automatically writes new/updated events after sync when review_required is false.' -ForegroundColor Gray
-      Write-Host '  - Ambiguous reschedules are always blocked for manual review. Toggle anytime via: .\mmu.cmd configure' -ForegroundColor DarkGray
-      if (-not $calManual) { Write-Host '  First run shows a preview and asks before writing. Background access needs separate confirmation.' }
-      $calRequested = Read-YesNo 'Set up automatic updates after sync?' $calAutoWrite
+      Write-Host '  Automatic updates' -ForegroundColor White
+      Write-Host '  - After each background sync, new or changed deadlines go to Google Calendar by themselves.' -ForegroundColor Gray
+      Write-Host '  - Unclear date changes are never written automatically. Change this later: .\mmu.cmd configure' -ForegroundColor DarkGray
+      if (-not $calManual) { Write-Host '  The first time, you see the changes and confirm them after the first sync.' -ForegroundColor DarkGray }
+      $calRequested = Read-YesNo 'Turn on automatic updates?' $calAutoWrite
     }
   }
 }
@@ -580,10 +586,27 @@ if ($parallelPortals -and -not $coreFailed) {
     }
   }
   foreach ($step in $portalSteps) {
+    $firstFail = $portalResults[$step.Action].parsed
+    $needsPerson = $firstFail -and $firstFail.error -and ("$($firstFail.error)" -like '*login_required' -or "$($firstFail.error)" -eq 'module_disabled')
+    if ($portalResults[$step.Action].exit_code -ne 0 -and -not $needsPerson) {
+      # Portals right after sign-in can still be loading while three syncs share the browser.
+      # One quiet retry on its own usually succeeds, as a manual re-run does.
+      $step.Status = 'Waiting'
+      $null = Invoke-LiveSyncStep -Step $step -Steps $syncSteps -TotalWatch $totalWatch -Interactive $interactiveTty -BoardLines ([ref]$boardLines)
+      $portalResults[$step.Action] = @{ exit_code = $step.ExitCode; parsed = $null; elapsed = $step.Elapsed }
+      if ($step.ExitCode -ne 0 -and $step.Output) {
+        foreach ($line in ("$($step.Output)" -split "`r?`n")) {
+          $t = $line.Trim()
+          if ($t.StartsWith('{') -and $t.EndsWith('}')) { try { $portalResults[$step.Action].parsed = $t | ConvertFrom-Json } catch {} }
+        }
+      }
+    }
     if ($portalResults[$step.Action].exit_code -eq 0) {
       $results[$step.Key] = "ok ($(Format-Elapsed $step.Elapsed))"
     } else {
-      $results[$step.Key] = "failed (exit $($step.ExitCode))"
+      $parsedFail = $portalResults[$step.Action].parsed
+      $why = if ($parsedFail -and $parsedFail.error) { [string]$parsedFail.error } else { "exit $($step.ExitCode)" }
+      $results[$step.Key] = "failed ($why)"
       $hasPartialFailure = $true
       $recoveryHints.Add("Retry $($step.Label): $($step.Retry)")
     }
@@ -600,9 +623,17 @@ if ($coreFailed) {
 if ($calConnected -and $calRequested -and $syncSteps[1].ExitCode -ne 0) {
   $results['calendar-sync'] = 'skipped (deep-sync failed)'
 } elseif ($calConnected -and $calRequested -and -not $calManual) {
-  Write-Host 'Review the first Calendar changes. Declining leaves automatic updates off.'
-  & $agent calendar-sync
-  $calExit = $LASTEXITCODE
+  Write-Host ''
+  Write-Host 'First Google Calendar sync. Saying no leaves automatic updates off.' -ForegroundColor Cyan
+  $prevAutoAnswer = $env:MMU_CALENDAR_AUTO_ANSWER
+  $env:MMU_CALENDAR_AUTO_ANSWER = 'y'
+  try {
+    & $agent calendar-sync
+    $calExit = $LASTEXITCODE
+  } finally {
+    if ($null -eq $prevAutoAnswer) { Remove-Item Env:\MMU_CALENDAR_AUTO_ANSWER -ErrorAction SilentlyContinue } else { $env:MMU_CALENDAR_AUTO_ANSWER = $prevAutoAnswer }
+  }
+  $results['calendar-sync'] = if ($calExit -eq 0) { 'ok' } else { "failed (exit $calExit)" }
   $savedCalendar = (Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json).calendar
   $calAutoWrite = ($calExit -eq 0) -and $savedCalendar.manual_write_confirmed -and $savedCalendar.auto_write_authorized
   if (-not $calAutoWrite) { Write-Host 'Automatic updates remain off. Run .\mmu.cmd calendar-sync to review later.' }
@@ -619,7 +650,7 @@ if ($calConnected -and $calRequested -and $syncSteps[1].ExitCode -ne 0) {
   if ($calStep.ExitCode -eq 0) {
     Write-Host '  Google Calendar synced.' -ForegroundColor Green
   } else {
-    Write-Host '  Google Calendar auto-sync was skipped or needs review. Run .\mmu.cmd calendar-sync -Preview to inspect.' -ForegroundColor Yellow
+    Write-Host '  Google Calendar was not updated (something needs your review). Run .\mmu.cmd calendar-sync to see it.' -ForegroundColor Yellow
   }
 }
 
@@ -693,8 +724,10 @@ if ($results['calendar-sync'] -eq 'skipped (deep-sync failed)' -and $results['ca
   Write-Host '  3. After retrying deep-sync, complete Google Calendar sync:'
   Write-Host '     1. .\mmu.cmd deep-sync'
   Write-Host '     2. .\mmu.cmd calendar-sync'
+} elseif ($wantsCalendar -and $results['calendar-sync'] -like 'ok*') {
+  Write-Host '  3. Google Calendar is set up. Sync it by hand any time: .\mmu.cmd calendar-sync'
 } elseif ($wantsCalendar) {
-  Write-Host '  3. Connect Google Calendar: .\mmu.cmd calendar-auth  then  .\mmu.cmd calendar-sync -Preview'
+  Write-Host '  3. Sync Google Calendar (connects first if needed): .\mmu.cmd calendar-sync'
 } else {
   Write-Host '  3. Optional calendar export: .\mmu.cmd export-ics  (or .\mmu.cmd configure to connect Google Calendar)'
 }

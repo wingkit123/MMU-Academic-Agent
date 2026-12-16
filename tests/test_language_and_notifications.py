@@ -54,7 +54,8 @@ def test_notifications_follow_language_and_name_the_command():
     text = (ROOT / "scripts/scheduled-sync.ps1").read_text(encoding="utf-8-sig")
     assert "academic-calendar.json" in text and "function L(" in text
     assert 'activationType="protocol"' in text  # clicking opens scheduled-sync.log
-    assert text.count(".\\mmu.cmd calendar-sync -Preview") >= 4  # blocked + incomplete, zh and en
+    assert text.count(".\\mmu.cmd calendar-sync") >= 4  # blocked + incomplete, zh and en
+    assert "calendar-sync -Preview" not in text  # one command; it lists changes and asks itself
     assert "请运行预览并检查原因" not in text
 
 

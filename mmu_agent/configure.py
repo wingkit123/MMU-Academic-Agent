@@ -181,11 +181,11 @@ def render_menu(prefs):
             if cal.get("auto_write_authorized"):
                 suffix = "  Auto-write authorized"
             elif cal.get("connected"):
-                suffix = "  Connected (preview required)"
+                suffix = "  Connected (run .\\mmu.cmd calendar-sync once)"
             else:
-                suffix = "  Run: .\\mmu.cmd calendar-auth"
+                suffix = "  Run: .\\mmu.cmd calendar-sync"
         elif mod["key"] == "calendar.auto_write":
-            suffix = "  Auto-writes when review_required=false" if on else "  Manual preview/write only"
+            suffix = "  Updates the calendar after each background sync" if on else "  Only when you run calendar-sync"
         elif mod["key"] == "fast_check":
             suffix = "  HTTP-only check every 15m (triggers sync on change)" if on else "  Twice-daily full sync only"
         lines.append(f" [{mod['id']:>2}] {mod['label']:<22} {state_str}{suffix}")
@@ -250,14 +250,12 @@ def _interactive_loop(*, sync_schedule=True):
                 print(f"Warning: preferences saved, but scheduled task update failed: {result['schedule_sync'].get('detail')}")
         else:
             if mod["key"] == "calendar.auto_write" and not prefs["calendar"]["manual_write_confirmed"]:
-                print(r"Run .\mmu.cmd calendar-sync to preview and confirm the first write, then allow automatic updates.")
+                print(r"Run .\mmu.cmd calendar-sync once and confirm the changes, then turn on automatic updates.")
                 continue
             result = apply_module_change(mod["key"], True, delete_cache=False, sync_schedule=sync_schedule)
             print(f"{mod['label']} is now ON.")
             if mod["key"] == "calendar":
-                print("Next steps for Google Calendar (no events written yet):")
-                print("  1. .\\mmu.cmd calendar-auth")
-                print("  2. .\\mmu.cmd calendar-sync -Preview")
+                print("Next: run .\\mmu.cmd calendar-sync (connects Google first, asks before writing).")
             if result["schedule_sync"].get("status") == "error":
                 print(f"Warning: preferences saved, but scheduled task update failed: {result['schedule_sync'].get('detail')}")
 

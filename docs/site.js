@@ -110,7 +110,7 @@ const TRANSLATIONS = {
     pathCStep1Title: "Complete base setup & refresh",
     pathCStep1: "Run .\\bootstrap.cmd and sign in to eBwise in the dedicated browser window.",
     pathCStep2Title: "Export .ics or preview Google Calendar changes",
-    pathCStep2: "Import .ics manually or run .\\mmu.cmd calendar-sync -Preview. Signing in writes no events.",
+    pathCStep2: "Import .ics manually or run .\\mmu.cmd calendar-sync. It asks before writing.",
     pathCStep3Title: "Choose when to sync",
     pathCStep3: "Daily runs are at 09:00 and 21:00. Add 15-minute eBwise checks if needed. Automatic Calendar writes require separate consent after your first preview and confirmation.",
     pathCCalGuide: "Read Calendar & OAuth Guide ↗",
@@ -260,7 +260,7 @@ const TRANSLATIONS = {
     pathCStep1Title: "完成基础安装并刷新快照",
     pathCStep1: "运行 .\\bootstrap.cmd 并在专用浏览器窗口登录 eBwise。",
     pathCStep2Title: "导出 .ics 或预览 Google 日历变更",
-    pathCStep2: "手动导入 .ics，或运行 .\\mmu.cmd calendar-sync -Preview。登录本身不会写入日程。",
+    pathCStep2: "手动导入 .ics，或运行 .\\mmu.cmd calendar-sync，写入前会先问你。",
     pathCStep3Title: "选择同步频率",
     pathCStep3: "每天 09:00 和 21:00 完整同步，也可每 15 分钟检查 eBwise 公告与截止日期。首次预览并确认写入后，另行授权才能自动更新日历。",
     pathCCalGuide: "查看日历与 OAuth 配置指南 ↗",
@@ -303,7 +303,7 @@ const TRANSLATIONS = {
 
 const INSPECTOR_DATA = {
   deadlines: {
-    cmd: ".\\mmu.cmd calendar-sync -Preview",
+    cmd: ".\\mmu.cmd calendar-sync",
     badge: "DIFF PREVIEW",
     headEn: "EBWISE → GOOGLE CALENDAR DIFF (NO CHANGES WRITTEN YET)",
     headZh: "EBWISE → GOOGLE 日历变更预览（尚未写入）",

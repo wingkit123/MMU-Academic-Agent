@@ -793,7 +793,7 @@ def _find_gcalendar():
     fallback = Path.home() / ".gemini" / "config" / "plugins" / "gcalendar" / "skills" / "gcalendar" / "scripts" / "gcalendar.cmd"
     if fallback.is_file():
         return _resolve_gcalendar_exe(fallback) or [str(fallback)]
-    raise MoodleError("gcalendar_unavailable", "No Google Calendar provider. Run .\\mmu.cmd calendar-auth or .\\mmu.cmd export-ics (zero setup).")
+    raise MoodleError("gcalendar_unavailable", "No Google Calendar provider. Run .\\mmu.cmd calendar-sync (it connects first) or .\\mmu.cmd export-ics (zero setup).")
 
 
 def _sanitize_for_cmd_shim(args):
@@ -1098,7 +1098,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                 "error": "calendar_write_blocked",
                 "reason": "calendar_auto_write_not_authorized",
                 "writes_performed": 0,
-                "hint": "Background calendar writes are not authorized yet. Preview and confirm once: .\\mmu.cmd calendar-sync -Preview",
+                "hint": "Background calendar writes are not authorized yet. Run .\\mmu.cmd calendar-sync once and allow automatic updates.",
             })
 
     if ambiguous:
@@ -1256,63 +1256,73 @@ def _preview_hash(calendar_id, plan, actions_by_key=None):
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
+_NOT_CONNECTED_CODES = {"gcalendar_auth_required", "gcalendar_unavailable", "gcalendar_token_error"}
+
+
 def _interactive_calendar_sync(calendar_id):
     import sys
     from .ego_runtime import load_user_preferences, save_user_preferences
 
-    prefs = load_user_preferences()
-    cal_prefs = dict(prefs.get("calendar") or {})
-    if not cal_prefs.get("auto_write_authorized", False):
+    preview = sync_to_google_calendar(calendar_id=calendar_id, dry_run=True)
+    comp = preview.get("remote_comparison") or {}
+    if comp.get("status") != "ok" and comp.get("error") in _NOT_CONNECTED_CODES:
+        # One command for the person: connect first, then continue with the same sync.
+        from .gcal_auth import connect
+        connect(interactive=True)
+        print("Google Calendar connected.\n", file=sys.stderr)
         preview = sync_to_google_calendar(calendar_id=calendar_id, dry_run=True)
         comp = preview.get("remote_comparison") or {}
-        if (preview.get("review_required") or preview.get("write_gate", {}).get("status") == "blocked"
-                or comp.get("status") != "ok" or preview.get("remote_search_truncated")):
-            raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked",
-                                        "reason": preview.get("write_gate", {}).get("reason", "preview_incomplete"),
-                                        "writes_performed": 0, "hint": "Check calendar-sync -Preview and resolve the warning."})
-        create_n = comp.get("would_create", 0)
-        update_n = comp.get("would_update", 0)
-        skip_n = comp.get("would_skip", 0)
+    if (preview.get("review_required") or preview.get("write_gate", {}).get("status") == "blocked"
+            or comp.get("status") != "ok" or preview.get("remote_search_truncated")):
+        gate = preview.get("write_gate") or {}
+        reason = gate.get("reason") or comp.get("error") or "preview_incomplete"
+        raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked", "reason": reason,
+                                    "writes_performed": 0,
+                                    "hint": gate.get("hint") or "Fix the problem above, then run .\\mmu.cmd calendar-sync again."})
+
+    prefs = load_user_preferences()
+    cal_prefs = dict(prefs.get("calendar") or {})
+    create_n = comp.get("would_create", 0)
+    update_n = comp.get("would_update", 0)
+    skip_n = comp.get("would_skip", 0)
+    if create_n or update_n:
+        print(f"\nGoogle Calendar changes: {create_n} new, {update_n} changed, {skip_n} unchanged\n", file=sys.stderr)
         for event in preview.get("events", []):
-            if event.get("action") != "skip":
-                print(event.get("action"), event.get("start"), event.get("summary"), file=sys.stderr)
-        print(
-            "\nCalendar Preview\n\n"
-            f" Create     {create_n} events\n"
-            f" Update     {update_n} events\n"
-            f" Unchanged  {skip_n} events\n",
-            file=sys.stderr,
-        )
+            if event.get("action") in {"create", "update"}:
+                verb = "New" if event["action"] == "create" else "Changed"
+                when = str(event.get("start") or "")[5:16].replace("-", "/").replace("T", " ")
+                print(f"  {verb:<8}{when:<12} {event.get('summary', '')}", file=sys.stderr)
+        print("", file=sys.stderr)
         try:
-            ans = input("Apply these changes to Google Calendar? [y/N] ").strip().lower()
+            ans = input("Write these to Google Calendar? [y/N] ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             return {"status": "cancelled", "writes_performed": 0}
         if ans not in {"y", "yes"}:
             return {"status": "cancelled", "writes_performed": 0}
+        res = sync_to_google_calendar(calendar_id=calendar_id, dry_run=False)
+    else:
+        res = {"status": "up_to_date", "writes_performed": 0, "skipped_count": skip_n}
 
-    res = sync_to_google_calendar(calendar_id=calendar_id, dry_run=False)
-    if res.get("status") == "ok" and not cal_prefs.get("auto_write_authorized", False):
+    if res.get("status") in {"ok", "up_to_date"} and not cal_prefs.get("auto_write_authorized", False):
         cal_prefs["manual_write_confirmed"] = True
-        prefs["calendar"] = cal_prefs
-        save_user_preferences(prefs)
-        print(
-            "\nAllow future automatic calendar updates\n"
-            "during your daily background sync? [y/N] ",
-            end="",
-            file=sys.stderr,
-            flush=True,
-        )
-        try:
-            auto_ans = input().strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            auto_ans = "n"
+        preset = os.getenv("MMU_CALENDAR_AUTO_ANSWER", "").strip().lower()
+        if preset in {"y", "yes", "n", "no"}:
+            # setup.ps1 already asked this question; do not ask it twice.
+            auto_ans = preset
+        else:
+            print("\nAlso update Google Calendar automatically after each background sync? [y/N] ",
+                  end="", file=sys.stderr, flush=True)
+            try:
+                auto_ans = input().strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                auto_ans = "n"
         if auto_ans in {"y", "yes"}:
             cal_prefs["enabled"] = True
             cal_prefs["auto_write_authorized"] = True
             cal_prefs["legacy_paused"] = False
-            prefs["calendar"] = cal_prefs
-            save_user_preferences(prefs)
             res["auto_write_authorized"] = True
+        prefs["calendar"] = cal_prefs
+        save_user_preferences(prefs)
     return res
 
 
@@ -1398,7 +1408,7 @@ def main():
                 print(_format_weekly_digest_text(res))
                 return
         emit(res)
-        if res.get("status") not in {"ok", "dry_run", "cancelled"}:
+        if res.get("status") not in {"ok", "dry_run", "cancelled", "up_to_date"}:
             raise SystemExit(1)
     except CalendarSyncStopped as exc:
         emit(exc.payload)
