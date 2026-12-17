@@ -1,6 +1,6 @@
 /* MMU Academic Agent — Swiss Editorial × Technical Instrument Design System
    Warm alabaster paper, obsidian cinema stage, 1px architectural hairlines,
-   Inter + Noto Sans SC sans-serif typography + JetBrains Mono command tags. */
+   Source Serif 4 + Noto Serif SC display, Inter + Noto Sans SC body, JetBrains Mono commands. */
 
 :root {
   --paper: oklch(0.974 0.005 88);
@@ -40,8 +40,8 @@
   --safe-line: oklch(0.52 0.11 160 / 0.42);
   --alert: var(--mmu-red);
 
+  --font-serif: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
   --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-serif: var(--font-sans);
   --font-mono: "JetBrains Mono", "Geist Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --max-width: 1160px;
@@ -304,10 +304,10 @@ video {
 /* Typography */
 h1,
 h2 {
-  font-family: var(--font-sans);
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-weight: 500;
   color: var(--ink);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
   margin: 0;
   text-wrap: balance;
 }
@@ -338,9 +338,9 @@ html[lang^="zh"] body {
 
 html[lang^="zh"] h1,
 html[lang^="zh"] h2 {
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.018em;
   font-feature-settings: "palt" 1;
 }
 
@@ -390,10 +390,11 @@ html[lang^="zh"] .cinema-sub {
 
 .mono-kicker {
   display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   color: var(--mmu-blue);
   margin-bottom: 0.7rem;
 }
@@ -501,10 +502,12 @@ html[lang^="zh"] .ink-blue-light {
   align-items: flex-start;
   gap: 0.55rem;
   margin: 0 0 1.35rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 500;
   line-height: 1.5;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--ink-muted);
 }
 
@@ -1094,11 +1097,10 @@ html[lang^="zh"] .ink-blue-light {
 }
 
 .prompt-text {
-  font-family: var(--font-sans);
-  font-size: 1.05rem;
-  font-weight: 500;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
   color: var(--ink);
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 /* Security Architectural Spec Table */
@@ -2006,10 +2008,9 @@ html[lang^="zh"] .hero-top h1 { line-height: 1.25; }
   border-bottom: 1px solid var(--line);
 }
 .cl-hero h1 {
-  font-family: var(--font-sans);
-  font-weight: 600;
+  font-family: var(--font-serif);
   font-size: clamp(2.35rem, 5vw, 3.85rem);
-  line-height: 1.12;
+  line-height: 1.08;
   letter-spacing: -0.025em;
   margin: 0.5rem 0 1.25rem;
 }
@@ -2101,16 +2102,20 @@ html[lang^="zh"] .hero-top h1 { line-height: 1.25; }
   line-height: 1.6;
 }
 .cl-group {
-  margin-top: 1.1rem;
+  margin-top: 1.35rem;
 }
 .cl-group-title {
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  margin: 0 0 0.55rem;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  margin: 0 0 0.6rem;
   color: var(--ink-muted);
+}
+html[lang^="zh"] .cl-group-title {
+  letter-spacing: 0.03em;
 }
 .cl-sec-added .cl-group-title { color: var(--safe); }
 .cl-sec-improved .cl-group-title { color: var(--mmu-blue); }
