@@ -40,7 +40,7 @@ const TRANSLATIONS = {
       "The story film follows an MMU student whose lecturer posts a revised deadline in eBwise. MMU Academic Agent refreshes the local DPAPI-encrypted snapshot, flags the date discrepancy between eBwise and Google Calendar, lets the student preview the exact diff before writing, updates the calendar cleanly, monitors CLiC 80% attendance, and answers natural-language questions through 16 read-only MCP tools.",
     filmDownload: "GitHub Releases ↗",
     featuresKicker: "01 / WHAT IT CATCHES",
-    featuresHeadingHtml: 'Built for <em class="ink-blue">four real MMU</em> moments.',
+    featuresHeadingHtml: 'Built for <em class="ink-blue">four real MM<span class="ink-red">U</span></em> moments.',
     featuresLead:
       "Select a workflow to inspect the exact local output MMU Academic Agent produces on your Windows PC.",
     f1Title: "eBwise deadline diff & calendar sync",
