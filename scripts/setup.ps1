@@ -696,6 +696,11 @@ if ($useSchedule) {
   }
 }
 
+$calAutoScheduled = $calAutoWrite -and $useSchedule -and ($results['schedule'] -like 'ok*')
+if ($calAutoScheduled -and $results['calendar-sync'] -eq 'ok') {
+  $results['calendar-sync'] = 'ok (auto 09:00 & 21:00)'
+}
+
 Write-Step '7/7' 'Summary'
 foreach ($key in $results.Keys) {
   $val = $results[$key]
@@ -715,24 +720,48 @@ if ($hasPartialFailure) {
 
 Write-Host ''
 Write-Host 'Next steps:' -ForegroundColor Cyan
-Write-Host '  1. Connect your AI assistant (Antigravity, Claude Code, Codex, Kiro, Cursor):'
+# Calendar status goes first when the student still has to act, so it is not lost below the MCP block.
+$calLines = @()
+$calColor = 'Yellow'
+if ($results['calendar-sync'] -eq 'skipped (deep-sync failed)' -and $results['calendar-auth'] -like 'ok*') {
+  $calLines = @('Google Calendar is NOT synced yet. After retrying deep-sync, run:',
+                '   1. .\mmu.cmd deep-sync',
+                '   2. .\mmu.cmd calendar-sync')
+} elseif ($calAutoScheduled -and $results['calendar-sync'] -like 'ok*') {
+  $calLines = @('Google Calendar: auto-sync is ON (synced now, then daily at 09:00 & 21:00). Nothing to do.')
+  $calColor = 'Green'
+} elseif ($calAutoWrite -and $results['calendar-sync'] -like 'ok*') {
+  $calLines = @('Google Calendar synced now, but it will not update by itself without background sync.',
+                'Turn on background sync: .\mmu.cmd schedule -RunNow')
+} elseif ($calConnected -and $results['calendar-sync'] -like 'failed*') {
+  $calLines = @('Google Calendar was NOT updated. See what needs review: .\mmu.cmd calendar-sync')
+} elseif ($calConnected -and -not $calAutoWrite) {
+  $calLines = @('Google Calendar is connected, but auto-sync is OFF.',
+                'Turn it on: .\mmu.cmd configure   (or sync once now: .\mmu.cmd calendar-sync)')
+} elseif ($wantsCalendar) {
+  $calLines = @('Google Calendar is NOT connected yet. Connect and sync with one command: .\mmu.cmd calendar-sync')
+} else {
+  $calLines = @('Optional: put deadlines in Google Calendar: .\mmu.cmd configure   (or export a file: .\mmu.cmd export-ics)')
+  $calColor = 'Gray'
+}
+$calFirst = $calColor -eq 'Yellow'
+$stepNo = 1
+$writeCalendarStep = {
+  Write-Host ("  {0}. {1}" -f $stepNo, $calLines[0]) -ForegroundColor $calColor
+  foreach ($extra in ($calLines | Select-Object -Skip 1)) { Write-Host "     $extra" -ForegroundColor $calColor }
+  $stepNo++
+}
+if ($calFirst) { . $writeCalendarStep }
+Write-Host "  $stepNo. Connect your AI assistant (Antigravity, Claude Code, Codex, Kiro, Cursor):"
 Write-Host '     See .mcp.json.example / config.example.toml and point command to:'
 Write-Host "       $python"
 Write-Host '     Then ask: "What is due this week?"'
-Write-Host '  2. Change modules any time without re-running setup: .\mmu.cmd configure'
-if ($results['calendar-sync'] -eq 'skipped (deep-sync failed)' -and $results['calendar-auth'] -like 'ok*') {
-  Write-Host '  3. After retrying deep-sync, complete Google Calendar sync:'
-  Write-Host '     1. .\mmu.cmd deep-sync'
-  Write-Host '     2. .\mmu.cmd calendar-sync'
-} elseif ($wantsCalendar -and $results['calendar-sync'] -like 'ok*') {
-  Write-Host '  3. Google Calendar is set up. Sync it by hand any time: .\mmu.cmd calendar-sync'
-} elseif ($wantsCalendar) {
-  Write-Host '  3. Sync Google Calendar (connects first if needed): .\mmu.cmd calendar-sync'
-} else {
-  Write-Host '  3. Optional calendar export: .\mmu.cmd export-ics  (or .\mmu.cmd configure to connect Google Calendar)'
-}
+$stepNo++
+if (-not $calFirst) { . $writeCalendarStep }
+Write-Host "  $stepNo. Change modules any time without re-running setup: .\mmu.cmd configure"
+$stepNo++
 if (-not $useSchedule) {
-  Write-Host '  4. Optional daily background sync (09:00 & 21:00): .\mmu.cmd schedule -RunNow'
+  Write-Host "  $stepNo. Optional daily background sync (09:00 & 21:00): .\mmu.cmd schedule -RunNow"
 }
 Write-Host ''
 Write-Host 'IMPORTANT: Keep this dedicated Chrome/Edge window open (minimized in the background is fine)' -ForegroundColor Yellow
