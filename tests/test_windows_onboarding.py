@@ -253,8 +253,20 @@ def test_setup_does_not_contradict_scheduled_browser_requirement():
 def test_setup_suggests_calendar_sync_after_deep_sync_retry():
     setup = (ROOT / "scripts/setup.ps1").read_text(encoding="utf-8")
     assert "$results['calendar-sync'] -eq 'skipped (deep-sync failed)' -and $results['calendar-auth'] -like 'ok*'" in setup
-    assert "Write-Host '     1. .\\mmu.cmd deep-sync'" in setup
-    assert "Write-Host '     2. .\\mmu.cmd calendar-sync'" in setup
+    assert "'   1. .\\mmu.cmd deep-sync'" in setup
+    assert "'   2. .\\mmu.cmd calendar-sync'" in setup
+
+
+def test_setup_next_steps_say_calendar_auto_sync_is_on_and_put_pending_calendar_first():
+    setup = (ROOT / "scripts/setup.ps1").read_text(encoding="utf-8")
+    assert "Sync it by hand any time" not in setup
+    assert "auto-sync is ON (synced now, then daily at 09:00 & 21:00). Nothing to do." in setup
+    assert "'ok (auto 09:00 & 21:00)'" in setup
+    assert "Google Calendar is NOT connected yet." in setup
+    assert "auto-sync is OFF." in setup
+    assert "if ($calFirst) { . $writeCalendarStep }" in setup
+    # The calendar status must be decided after the schedule install, before the summary prints.
+    assert setup.index("$calAutoScheduled =") < setup.index("Write-Step '7/7' 'Summary'")
 
 
 @pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
