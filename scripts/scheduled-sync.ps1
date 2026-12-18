@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 # (.\mmu.cmd set-language -Language en|zh), else zh for existing calendar users, else the Windows display language.
 $notifyLang = $null
 try {
-  $calendarConfig = Get-Content -LiteralPath (Join-Path $runtimeDir 'academic-calendar.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  $calendarConfig = Get-Content -LiteralPath (Join-Path $runtimeDir 'academic-calendar.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
   if ($calendarConfig.language -in 'zh','en') { $notifyLang = [string]$calendarConfig.language }
 } catch {}
 if (-not $notifyLang) {
@@ -61,7 +61,16 @@ function Send-WindowsToast {
     $registered = (Test-Path -LiteralPath "$base\shell\open\command") -and
       ((Get-ItemPropertyValue -LiteralPath $base -Name MMUHandler -ErrorAction SilentlyContinue) -eq (Join-Path $PSScriptRoot 'toast-action.ps1'))
     $toastXml = Build-ToastXml -Title $Title -Body $Body -Action $Action -Registered $registered
-    $toastScript = @"
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+      [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+      [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+      $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+      $xml.LoadXml($toastXml)
+      $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+      $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+      [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
+    } else {
+      $toastScript = @"
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
@@ -70,11 +79,66 @@ function Send-WindowsToast {
 `$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(`$appId).Show(`$toast)
 "@
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($toastScript))
-    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded) -WindowStyle Hidden -Wait | Out-Null
+      $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($toastScript))
+      Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded) -WindowStyle Hidden -Wait | Out-Null
+    }
   } catch {
     # Notification failure must never abort sync logging.
   }
+}
+
+$toastCooldownHours = 3.0
+if ($env:MMU_TOAST_COOLDOWN_HOURS) {
+  $parsedCooldown = 0.0
+  if ([double]::TryParse($env:MMU_TOAST_COOLDOWN_HOURS, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$parsedCooldown) -and $parsedCooldown -ge 0) {
+    $toastCooldownHours = $parsedCooldown
+  }
+}
+
+function Get-ToastCooldownPath {
+  param([string]$Key)
+  $safeKey = ($Key -replace '[^A-Za-z0-9_.-]', '_')
+  return (Join-Path $runtimeDir "toast-cooldown-$safeKey.txt")
+}
+
+function Test-ToastCooldown {
+  param([string]$Key, [double]$Hours = $toastCooldownHours)
+  if ($Hours -le 0) { return $false }
+  $path = Get-ToastCooldownPath -Key $Key
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+  try {
+    $raw = (Get-Content -LiteralPath $path -Raw -Encoding UTF8).Trim()
+    $last = [DateTimeOffset]::Parse($raw, [Globalization.CultureInfo]::InvariantCulture)
+    return (([DateTimeOffset]::Now - $last).TotalHours -lt $Hours)
+  } catch {
+    return $false
+  }
+}
+
+function Set-ToastCooldown {
+  param([string]$Key)
+  try {
+    $path = Get-ToastCooldownPath -Key $Key
+    Set-Content -LiteralPath $path -Value ([DateTimeOffset]::Now.ToString('o')) -Encoding UTF8 -NoNewline
+  } catch {}
+}
+
+function Clear-ToastCooldown {
+  param([string]$Key)
+  try {
+    $path = Get-ToastCooldownPath -Key $Key
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+      Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    }
+  } catch {}
+}
+
+function Send-CooldownToast {
+  param([string]$Key, [string]$Title, [string]$Body, [string]$Action = 'open-log', [double]$Hours = $toastCooldownHours)
+  if (Test-ToastCooldown -Key $Key -Hours $Hours) { return $false }
+  Send-WindowsToast -Title $Title -Body $Body -Action $Action
+  Set-ToastCooldown -Key $Key
+  return $true
 }
 
 function Write-SyncLog {
@@ -90,20 +154,45 @@ function Write-SyncLog {
   } catch {}
 }
 
-function Invoke-AgentStep {
-  param([string[]]$Arguments)
-  $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
-  $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
-  $raw = (& $psExe -NoProfile -ExecutionPolicy Bypass -File $agentScript @Arguments 2>&1 | Out-String).Trim()
-  $code = $LASTEXITCODE
+function Get-MmuPython {
+  $py = Join-Path $repoRoot 'portable\python.exe'
+  if (Test-Path -LiteralPath $py -PathType Leaf) { return $py }
+  $py = Join-Path $repoRoot '.venv\Scripts\python.exe'
+  if (Test-Path -LiteralPath $py -PathType Leaf) { return $py }
+  return $null
+}
+
+function Parse-StepOutput([string]$Raw, [int]$ExitCode) {
   $parsed = $null
-  foreach ($line in ($raw -split "`r?`n")) {
+  foreach ($line in ($Raw -split "`r?`n")) {
     $t = $line.Trim()
     if ($t.StartsWith('{') -and $t.EndsWith('}')) {
       try { $parsed = $t | ConvertFrom-Json -ErrorAction Stop } catch {}
     }
   }
-  return @{ exit_code = $code; parsed = $parsed; raw = $raw }
+  return @{ exit_code = $ExitCode; parsed = $parsed; raw = $Raw }
+}
+
+function Invoke-AgentStep {
+  param([string[]]$Arguments)
+  $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+  $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
+  $raw = (& $psExe -NoProfile -ExecutionPolicy Bypass -File $agentScript @Arguments 2>&1 | Out-String).Trim()
+  return (Parse-StepOutput -Raw $raw -ExitCode $LASTEXITCODE)
+}
+
+function Invoke-FastCheckStep {
+  param([string]$FastReceipt = '')
+  $py = Get-MmuPython
+  if ($py -and $env:MMU_FORCE_AGENT_PS1 -ne '1') {
+    $fcArgs = @('-I', '-m', 'mmu_agent.fast_check', '--cdp-url', 'http://127.0.0.1:9224')
+    if ($FastReceipt) { $fcArgs += @('--ack', $FastReceipt) }
+    $raw = (& $py @fcArgs 2>&1 | Out-String).Trim()
+    return (Parse-StepOutput -Raw $raw -ExitCode $LASTEXITCODE)
+  }
+  $agentArgs = @('fast-check')
+  if ($FastReceipt) { $agentArgs += @('-FastReceipt', $FastReceipt) }
+  return (Invoke-AgentStep $agentArgs)
 }
 
 function Get-ErrorCode($Result, [string]$Fallback) {
@@ -130,13 +219,20 @@ Write-SyncLog @{ step = 'start'; status = 'running'; mode = if ($FastCheck) { 'f
 
 # 0. Two-tier fast path: lightweight HTTP-only check (no browser launch). Skip full sync if unchanged.
 if ($FastCheck) {
-  $fc = Invoke-AgentStep @('fast-check')
+  $fc = Invoke-FastCheckStep
   if ($fc.exit_code -ne 0) {
     $errCode = Get-ErrorCode $fc 'fast_check_failed'
     Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = $errCode }
+    if ($errCode -eq 'login_required') {
+      Send-CooldownToast -Key 'ebwise-login_required' -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.') | Out-Null
+    } elseif ($errCode -eq 'cdp_unavailable') {
+      Send-CooldownToast -Key 'ebwise-cdp_unavailable' -Action 'start-browser' -Title (L 'MMU 专用浏览器未启动' 'MMU browser is not running') -Body (L '无法连接 Chrome/Edge (127.0.0.1:9224)。请在 PowerShell 运行：.\mmu.cmd start-browser' 'Cannot reach Chrome/Edge (127.0.0.1:9224). In PowerShell run: .\mmu.cmd start-browser') | Out-Null
+    }
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
     exit 1
   }
+  Clear-ToastCooldown -Key 'ebwise-login_required'
+  Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
   $fcStatus = if ($fc.parsed -and $fc.parsed.status) { [string]$fc.parsed.status } else { 'unchanged' }
   $fcChanged = [bool]($fc.parsed -and $fc.parsed.changed)
   Write-SyncLog @{
@@ -155,13 +251,14 @@ if ($FastCheck) {
 
 # Update notice: at most one GitHub request a day and one toast per new version. Never blocks the sync.
 try {
-  $upPy = Join-Path $repoRoot 'portable\python.exe'
-  if (-not (Test-Path -LiteralPath $upPy -PathType Leaf)) { $upPy = Join-Path $repoRoot '.venv\Scripts\python.exe' }
-  $upLine = @(& $upPy -I -m mmu_agent.app_update notify-check 2>$null) | Select-Object -Last 1
-  $up = $upLine | ConvertFrom-Json -ErrorAction Stop
-  if ($up.notify) {
-    Write-SyncLog @{ step = 'update-check'; status = 'update_available'; latest = [string]$up.latest; current = [string]$up.current }
-    Send-WindowsToast -Title (L "MMU Academic Agent 有新版本 $($up.latest)" "MMU Academic Agent $($up.latest) is available") -Body (L "当前是 $($up.current)。在 PowerShell 运行 .\mmu.cmd update 即可更新。" "You have $($up.current). Run .\mmu.cmd update in PowerShell to update.")
+  $upPy = Get-MmuPython
+  if ($upPy) {
+    $upLine = @(& $upPy -I -m mmu_agent.app_update notify-check 2>$null) | Select-Object -Last 1
+    $up = $upLine | ConvertFrom-Json -ErrorAction Stop
+    if ($up.notify) {
+      Write-SyncLog @{ step = 'update-check'; status = 'update_available'; latest = [string]$up.latest; current = [string]$up.current }
+      Send-WindowsToast -Title (L "MMU Academic Agent 有新版本 $($up.latest)" "MMU Academic Agent $($up.latest) is available") -Body (L "当前是 $($up.current)。在 PowerShell 运行 .\mmu.cmd update 即可更新。" "You have $($up.current). Run .\mmu.cmd update in PowerShell to update.")
+    }
   }
 } catch {}
 
@@ -184,6 +281,8 @@ if ($refresh.exit_code -ne 0) {
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'refresh' }
   exit 1
 }
+Clear-ToastCooldown -Key 'ebwise-login_required'
+Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
 Write-SyncLog @{ step = 'refresh'; status = 'ok' }
 
 # 2. Deep-sync active course announcements and assignments
@@ -204,7 +303,7 @@ if ($deep.exit_code -ne 0) {
 Write-SyncLog @{ step = 'deep-sync'; status = 'ok'; discussions_cached = if ($deep.parsed) { $deep.parsed.discussions_cached } else { $null } }
 
 if ($FastCheck -and $fc.parsed.receipt) {
-  $ack = Invoke-AgentStep @('fast-check','-FastReceipt',[string]$fc.parsed.receipt)
+  $ack = Invoke-FastCheckStep -FastReceipt ([string]$fc.parsed.receipt)
   if ($ack.exit_code -ne 0) { Write-SyncLog @{ step = 'fast-check-ack'; status = 'error' } }
 }
 $portalResults = $null
@@ -219,8 +318,13 @@ if ($IncludeOutlook -and $IncludeTeams -and $env:MMU_BROWSER_BACKEND -ne 'ego' -
 if ($IncludeOutlook) {
   $outlook = if ($portalResults) { $portalResults['outlook-sync'] } else { Invoke-AgentStep @('outlook-sync') }
   if ($outlook.exit_code -ne 0) {
-    Write-SyncLog @{ step = 'outlook-sync'; status = 'error'; error = (Get-ErrorCode $outlook 'outlook_sync_failed') }
+    $errCode = Get-ErrorCode $outlook 'outlook_sync_failed'
+    Write-SyncLog @{ step = 'outlook-sync'; status = 'error'; error = $errCode }
+    if ($errCode -eq 'login_required') {
+      Send-CooldownToast -Key 'outlook-login_required' -Action 'open-outlook' -Title (L 'MMU Outlook 登录已过期' 'MMU Outlook sign-in expired') -Body (L '请在专用浏览器窗口重新登录 Outlook，之后自动同步会恢复。' 'Sign in to Outlook again in the dedicated browser window; background sync then resumes.') | Out-Null
+    }
   } else {
+    Clear-ToastCooldown -Key 'outlook-login_required'
     $unread = if ($outlook.parsed) { [int]$outlook.parsed.unread_count } else { 0 }
     $academic = if ($outlook.parsed) { [int]$outlook.parsed.academic_count } else { 0 }
     Write-SyncLog @{ step = 'outlook-sync'; status = 'ok'; unread_count = $unread; academic_count = $academic }
@@ -235,8 +339,13 @@ if ($IncludeOutlook) {
 if ($IncludeTeams) {
   $teams = if ($portalResults) { $portalResults['teams-sync'] } else { Invoke-AgentStep @('teams-sync') }
   if ($teams.exit_code -ne 0) {
-    Write-SyncLog @{ step = 'teams-sync'; status = 'error'; error = (Get-ErrorCode $teams 'teams_sync_failed') }
+    $errCode = Get-ErrorCode $teams 'teams_sync_failed'
+    Write-SyncLog @{ step = 'teams-sync'; status = 'error'; error = $errCode }
+    if ($errCode -eq 'login_required') {
+      Send-CooldownToast -Key 'teams-login_required' -Action 'open-teams' -Title (L 'MMU Teams 登录已过期' 'MMU Teams sign-in expired') -Body (L '请在专用浏览器窗口重新登录 Teams，之后自动同步会恢复。' 'Sign in to Teams again in the dedicated browser window; background sync then resumes.') | Out-Null
+    }
   } else {
+    Clear-ToastCooldown -Key 'teams-login_required'
     $items = if ($teams.parsed) { [int]$teams.parsed.items_count } else { 0 }
     $academic = if ($teams.parsed) { [int]$teams.parsed.academic_count } else { 0 }
     $newAcademic = if ($teams.parsed) { [int]$teams.parsed.new_academic_count } else { 0 }

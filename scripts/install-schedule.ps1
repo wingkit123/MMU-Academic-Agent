@@ -23,7 +23,50 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Json($Value) { Write-Output ($Value | ConvertTo-Json -Compress -Depth 6) }
 
+function Get-MmuRuntimeDir {
+  $localApp = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [Environment]::GetFolderPath('LocalApplicationData') }
+  return (Join-Path $localApp 'MMU-Academic-Agent\runtime')
+}
+
+function Get-SafeWrapperStem([string]$Name) {
+  return ($Name -replace '[^A-Za-z0-9_.-]', '_')
+}
+
+function Write-WindowlessWrapper {
+  param([string]$WrapperPath, [string]$ShellPath, [string]$Arguments)
+  $dir = Split-Path $WrapperPath -Parent
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  $escapedShell = $ShellPath.Replace('"', '""')
+  $escapedArgs = $Arguments.Replace('"', '""')
+  $cmdLine = '""' + $escapedShell + '"" ' + $escapedArgs
+  $vbs = @(
+    'Option Explicit',
+    'Dim shell, exitCode',
+    'Set shell = CreateObject("Wscript.Shell")',
+    ('exitCode = shell.Run("{0}", 0, True)' -f $cmdLine),
+    'WScript.Quit exitCode'
+  ) -join "`r`n"
+  Set-Content -LiteralPath $WrapperPath -Value $vbs -Encoding ASCII
+}
+
+function Get-ExistingTaskConfigText($Task) {
+  if (-not $Task -or -not $Task.Actions) { return '' }
+  $argText = [string]$Task.Actions[0].Arguments
+  $combined = $argText
+  if ($argText -match '"([^"]+\.vbs)"') {
+    $vbsFile = $Matches[1]
+    if (Test-Path -LiteralPath $vbsFile -PathType Leaf) {
+      try { $combined += "`n" + (Get-Content -LiteralPath $vbsFile -Raw -Encoding ASCII) } catch {}
+    }
+  }
+  return $combined
+}
+
 $fastTaskName = "$TaskName-FastCheck"
+$runtimeDir = Get-MmuRuntimeDir
+$wrapperPath = Join-Path $runtimeDir ("$(Get-SafeWrapperStem $TaskName).vbs")
+$fastWrapperPath = Join-Path $runtimeDir ("$(Get-SafeWrapperStem $fastTaskName).vbs")
+$wscriptPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
 
 if ($Uninstall) {
   Set-MmuToastProtocol -Remove
@@ -34,8 +77,15 @@ if ($Uninstall) {
       $removed += $tn
     }
   }
-  if ($removed.Count -gt 0) {
-    Write-Json @{ status = 'uninstalled'; task_name = $TaskName; removed_tasks = $removed }
+  $removedWrappers = @()
+  foreach ($wp in @($wrapperPath, $fastWrapperPath)) {
+    if (Test-Path -LiteralPath $wp -PathType Leaf) {
+      Remove-Item -LiteralPath $wp -Force -ErrorAction SilentlyContinue
+      $removedWrappers += $wp
+    }
+  }
+  if ($removed.Count -gt 0 -or $removedWrappers.Count -gt 0) {
+    Write-Json @{ status = 'uninstalled'; task_name = $TaskName; removed_tasks = $removed; removed_wrappers = $removedWrappers }
   } else {
     Write-Json @{ status = 'not_found'; task_name = $TaskName }
   }
@@ -120,14 +170,14 @@ $effectiveFastCheck = $false
 
 $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 $existingFastTask = Get-ScheduledTask -TaskName $fastTaskName -ErrorAction SilentlyContinue
-$existingArgs = if ($existingTask -and $existingTask.Actions) { [string]$existingTask.Actions[0].Arguments } else { '' }
-$existingFastArgs = if ($existingFastTask -and $existingFastTask.Actions) { [string]$existingFastTask.Actions[0].Arguments } else { '' }
+$existingArgs = Get-ExistingTaskConfigText $existingTask
+$existingFastArgs = Get-ExistingTaskConfigText $existingFastTask
 
 if ($PSBoundParameters.ContainsKey('IncludeOutlook')) {
   $effectiveOutlook = [bool]$IncludeOutlook
 } elseif ($NoOutlook) {
   $effectiveOutlook = $false
-} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-IncludeOutlook(?:\s|$)') {
+} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-IncludeOutlook(?:\s|"|$)') {
   $effectiveOutlook = $true
 }
 
@@ -135,7 +185,7 @@ if ($PSBoundParameters.ContainsKey('IncludeTeams')) {
   $effectiveTeams = [bool]$IncludeTeams
 } elseif ($NoTeams) {
   $effectiveTeams = $false
-} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-IncludeTeams(?:\s|$)') {
+} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-IncludeTeams(?:\s|"|$)') {
   $effectiveTeams = $true
 }
 
@@ -143,7 +193,7 @@ if ($PSBoundParameters.ContainsKey('SkipCalendar')) {
   $effectiveSkipCalendar = [bool]$SkipCalendar
 } elseif ($EnableCalendar) {
   $effectiveSkipCalendar = $false
-} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|$)') {
+} elseif (-not $ReplaceOptions -and $existingArgs -match '(?:^|\s)-SkipCalendar(?:\s|"|$)') {
   $effectiveSkipCalendar = $true
 }
 
@@ -151,7 +201,7 @@ if ($PSBoundParameters.ContainsKey('FastCheck')) {
   $effectiveFastCheck = [bool]$FastCheck
 } elseif ($NoFastCheck) {
   $effectiveFastCheck = $false
-} elseif (-not $ReplaceOptions -and $existingFastTask -and $existingFastArgs -match '(?:^|\s)-FastCheck(?:\s|$)') {
+} elseif (-not $ReplaceOptions -and $existingFastTask -and $existingFastArgs -match '(?:^|\s)-FastCheck(?:\s|"|$)') {
   $effectiveFastCheck = $true
 }
 
@@ -173,9 +223,10 @@ $taskArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$syn
 if ($IncludeOutlook) { $taskArgs += ' -IncludeOutlook' }
 if ($IncludeTeams) { $taskArgs += ' -IncludeTeams' }
 if ($SkipCalendar) { $taskArgs += ' -SkipCalendar' }
+Write-WindowlessWrapper -WrapperPath $wrapperPath -ShellPath $pwshPath -Arguments $taskArgs
 $action = New-ScheduledTaskAction `
-  -Execute $pwshPath `
-  -Argument $taskArgs `
+  -Execute $wscriptPath `
+  -Argument ('//B //Nologo "{0}"' -f $wrapperPath) `
   -WorkingDirectory (Split-Path $PSScriptRoot -Parent)
 
 # Every day at 09:00 and 21:00 local time (locale-safe DateTime values)
@@ -234,9 +285,10 @@ if (-not $registered) {
 $fastRegistered = $false
 if ($effectiveFastCheck) {
   $fastArgs = $taskArgs + ' -FastCheck'
+  Write-WindowlessWrapper -WrapperPath $fastWrapperPath -ShellPath $pwshPath -Arguments $fastArgs
   $fastAction = New-ScheduledTaskAction `
-    -Execute $pwshPath `
-    -Argument $fastArgs `
+    -Execute $wscriptPath `
+    -Argument ('//B //Nologo "{0}"' -f $fastWrapperPath) `
     -WorkingDirectory (Split-Path $PSScriptRoot -Parent)
   $fastTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $FastCheckIntervalMinutes)
   $fastSettings = New-ScheduledTaskSettingsSet `
@@ -264,8 +316,11 @@ if ($effectiveFastCheck) {
   }
   if (-not $fastRegistered) { throw $fastError }
 } elseif ($existingFastTask -and $existingFastTask.TaskName -eq $fastTaskName -and
-          $existingFastArgs -match '(?:^|\s)-FastCheck(?:\s|$)') {
+          $existingFastArgs -match '(?:^|\s)-FastCheck(?:\s|"|$)') {
   Unregister-ScheduledTask -TaskName $fastTaskName -Confirm:$false -ErrorAction Stop
+  if (Test-Path -LiteralPath $fastWrapperPath -PathType Leaf) {
+    Remove-Item -LiteralPath $fastWrapperPath -Force -ErrorAction SilentlyContinue
+  }
 }
 
 Set-MmuToastProtocol
@@ -282,6 +337,9 @@ Write-Json @{
   skip_calendar = [bool]$effectiveSkipCalendar
   next_run_time = if ($info.NextRunTime) { $info.NextRunTime.ToString('o') } else { $null }
   shell = $pwshPath
+  launcher = $wscriptPath
+  wrapper_script = $wrapperPath
+  fast_check_wrapper_script = if ($fastRegistered) { $fastWrapperPath } else { $null }
   script = $syncScript
   browser_note = 'Keep the dedicated Chrome/Edge window open (minimized is fine) and signed in to eBwise for 09:00/21:00 syncs; a notification appears if closed or expired.'
   next_step = 'Verify it once: .\mmu.cmd schedule -RunNow'
