@@ -44,6 +44,11 @@
   --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Geist Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  /* Precision Instrument Geometry & Blade Motion (DESCENTE × %Arabica) */
+  --radius-none: 0px;
+  --radius-tag: 2px;
+  --ease-blade: cubic-bezier(0.16, 1, 0.3, 1);
+
   --max-width: 1160px;
 }
 
@@ -130,13 +135,12 @@ video {
   margin-inline: auto;
 }
 
-/* Header — quiet single-row editorial masthead with MMU dual-tone hairline */
+/* Header — crisp single-row editorial masthead with MMU dual-tone hairline */
 .site-header {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: color-mix(in oklch, var(--paper) 92%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 
@@ -169,7 +173,7 @@ video {
 .brand-logo {
   inline-size: 30px;
   block-size: 30px;
-  border-radius: 7px;
+  border-radius: var(--radius-tag);
   flex-shrink: 0;
 }
 
@@ -220,7 +224,7 @@ video {
   display: none;
   appearance: none;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   background: var(--surface);
   color: var(--ink);
   inline-size: 38px;
@@ -230,7 +234,7 @@ video {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.18s var(--ease-blade), background-color 0.18s var(--ease-blade);
 }
 
 .nav-toggle[aria-expanded="true"] {
@@ -276,7 +280,7 @@ video {
 .lang-switch {
   display: inline-flex;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   overflow: hidden;
   background: var(--surface);
 }
@@ -293,7 +297,7 @@ video {
   min-inline-size: 40px;
   padding: 0.2rem 0.55rem;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.18s var(--ease-blade), color 0.18s var(--ease-blade);
 }
 
 .lang-btn[aria-pressed="true"] {
@@ -494,7 +498,7 @@ html[lang^="zh"] .ink-blue-light {
 
 /* Hero */
 .hero {
-  padding-block: clamp(3.2rem, 7vw, 6rem) 0;
+  padding-block: clamp(3.6rem, 7.5vw, 6.5rem) 0;
 }
 
 .spec-line {
@@ -502,21 +506,21 @@ html[lang^="zh"] .ink-blue-light {
   align-items: flex-start;
   gap: 0.55rem;
   margin: 0 0 1.35rem;
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 500;
   line-height: 1.5;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   color: var(--ink-muted);
 }
 
 .spec-line::before {
   content: "";
-  inline-size: 7px;
-  block-size: 7px;
-  margin-top: 0.42em;
-  border-radius: 50%;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-top: 0.45em;
+  border-radius: var(--radius-none);
   background: var(--mmu-red);
   flex-shrink: 0;
 }
@@ -552,14 +556,14 @@ html[lang^="zh"] .ink-blue-light {
   gap: 0.45rem;
   min-block-size: 44px;
   padding: 0.6rem 1.25rem;
-  border-radius: 7px;
+  border-radius: var(--radius-tag);
   font-family: var(--font-sans);
   font-size: 0.93rem;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.18s var(--ease-blade), border-color 0.18s var(--ease-blade), color 0.18s var(--ease-blade);
 }
 
 .btn-solid {
@@ -579,7 +583,8 @@ html[lang^="zh"] .ink-blue-light {
 
 .btn-outline:hover {
   border-color: var(--ink);
-  background: var(--surface);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .btn-text {
@@ -598,7 +603,7 @@ html[lang^="zh"] .ink-blue-light {
   font-size: 0.82rem;
   background: var(--ink-on-dark);
   color: var(--obsidian);
-  border-radius: 5px;
+  border-radius: var(--radius-tag);
 }
 
 .btn-console:hover {
@@ -791,7 +796,7 @@ html[lang^="zh"] .ink-blue-light {
 
 /* Standard Sections */
 .section {
-  padding-block: clamp(3.5rem, 7vw, 6rem);
+  padding-block: clamp(4rem, 7.5vw, 6.5rem);
   border-bottom: 1px solid var(--line);
 }
 
@@ -835,7 +840,7 @@ html[lang^="zh"] .ink-blue-light {
   gap: 1rem;
   cursor: pointer;
   position: relative;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.18s var(--ease-blade);
 }
 
 .inspector-row:last-child {
@@ -1402,13 +1407,13 @@ html[lang^="zh"] .ink-blue-light {
   border: 1px solid var(--line-strong);
   background: var(--paper);
   color: var(--ink);
-  border-radius: 5px;
+  border-radius: var(--radius-tag);
   padding: 0.35rem 0.7rem;
   min-block-size: 34px;
   font-family: var(--font-mono);
   font-size: 0.8rem;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.18s var(--ease-blade), color 0.18s var(--ease-blade);
 }
 
 .cmd-copy-btn:hover {
@@ -1530,8 +1535,8 @@ html[lang^="zh"] .ink-blue-light {
 @media (prefers-reduced-motion: no-preference) {
   .accordion details::details-content {
     transition: block-size, content-visibility, display;
-    transition-duration: 0.24s;
-    transition-timing-function: ease-in-out;
+    transition-duration: 0.26s;
+    transition-timing-function: var(--ease-blade);
     transition-behavior: allow-discrete;
   }
 }
@@ -1575,7 +1580,7 @@ html[lang^="zh"] .ink-blue-light {
 .footer-logo {
   inline-size: 24px;
   block-size: 24px;
-  border-radius: 5px;
+  border-radius: var(--radius-tag);
   flex-shrink: 0;
 }
 
@@ -1961,15 +1966,15 @@ html[lang^="zh"] .hero-top h1 { line-height: 1.25; }
   flex-shrink: 0;
 }
 .release-pill {
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   color: var(--mmu-blue);
   background: var(--mmu-blue-soft);
   border: 1px solid var(--mmu-blue-line);
-  border-radius: 4px;
+  border-radius: var(--radius-tag);
   padding: 0.16rem 0.5rem;
 }
 .release-date {
@@ -2065,14 +2070,14 @@ html[lang^="zh"] .hero-top h1 { line-height: 1.25; }
   text-underline-offset: 4px;
 }
 .cl-badge {
-  font-family: var(--font-sans);
-  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--safe);
   background: var(--safe-soft);
   border: 1px solid var(--safe-line);
-  border-radius: 4px;
+  border-radius: var(--radius-tag);
   padding: 0.12rem 0.45rem;
 }
 .cl-date {
@@ -2144,7 +2149,7 @@ html[lang^="zh"] .cl-list {
   font-size: 0.875em;
   background: var(--paper-tinted);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-tag);
   padding: 0.1em 0.42em;
   margin-inline: 0.12em;
 }
