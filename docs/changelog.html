@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.3 · <span class="i18n-en" lang="en">8 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 8 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.4 · <span class="i18n-en" lang="en">9 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 9 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.3/MMU-Academic-Agent-v0.3.3-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.4/MMU-Academic-Agent-v0.3.4-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,39 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.3" class="cl-entry is-latest">
+        <article id="v0.3.4" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.4" class="cl-version">v0.3.4</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-18">2026-12-18</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.4" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Silent background scheduled sync, lower dedicated browser memory usage, and smarter sign-in notifications.</span><span class="i18n-zh" lang="zh-Hans">后台定时同步完全无窗口静默运行，降低专用浏览器内存占用，并优化登录过期通知冷却机制。</span></p>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Silent &amp; faster scheduled sync</strong>: Scheduled tasks run through a windowless <code>.vbs</code> launcher, send Windows Toast notifications in-process on Windows PowerShell 5.1, and invoke <code>fast-check</code> directly without extra shell startup.</span><span class="i18n-zh" lang="zh-Hans"><strong>定时同步静默提速</strong>：计划任务通过无窗口 <code>.vbs</code> 包装器启动，Windows PowerShell 5.1 进程内直调 WinRT 发送通知，并直调 <code>fast-check</code> 减少额外壳进程开销。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Dedicated browser memory saver</strong>: Launching the dedicated Chrome or Edge profile enables memory saver / sleeping tabs, and background sync trims the minimized browser&#x27;s working set when finished.</span><span class="i18n-zh" lang="zh-Hans"><strong>专用浏览器省内存</strong>：启动专用 Chrome / Edge 时自动开启内存节省 / 休眠标签页，后台同步结束后对最小化或后台浏览器进程执行工作集内存回收。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Setup calendar guidance</strong>: Setup clearly notes that calendar auto-sync is enabled by default and puts the pending calendar step first (<a href="https://github.com/wingkit123/MMU-Academic-Agent/issues/22" target="_blank" rel="noopener noreferrer">#22</a>).</span><span class="i18n-zh" lang="zh-Hans"><strong>安装日历引导</strong>：明确提示日历自动同步已默认开启，并将待完成的日历授权步骤置顶（#22）。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Sign-in expiry notifications with cooldown</strong>: Background sync detects eBwise (<code>login_required</code>, <code>cdp_unavailable</code>), Outlook (<code>outlook_login_required</code>, <code>outlook_tab_not_found</code>), and Teams (<code>teams_login_required</code>, <code>teams_tab_not_found</code>) failures with a 3-hour cooldown, and clears the cooldown once sync recovers.</span><span class="i18n-zh" lang="zh-Hans"><strong>登录过期通知与冷却</strong>：针对 eBwise（<code>login_required</code>、<code>cdp_unavailable</code>）、Outlook（<code>outlook_login_required</code>、<code>outlook_tab_not_found</code>）和 Teams（<code>teams_login_required</code>、<code>teams_tab_not_found</code>）异常增加 3 小时通知冷却，恢复同步后自动清除冷却状态。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.3" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.3" class="cl-version">v0.3.3</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-17">2026-12-17</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.3" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

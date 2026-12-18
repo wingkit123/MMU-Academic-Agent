@@ -3,6 +3,20 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.4] - 2026-12-18
+
+后台定时同步完全无窗口静默运行，降低专用浏览器内存占用，并优化登录过期通知冷却机制。
+
+### Improved
+- **定时同步静默提速**：计划任务通过无窗口 `.vbs` 包装器启动，Windows PowerShell 5.1 进程内直调 WinRT 发送通知，并直调 `fast-check` 减少额外壳进程开销。
+- **专用浏览器省内存**：启动专用 Chrome / Edge 时自动开启内存节省 / 休眠标签页，后台同步结束后对最小化或后台浏览器进程执行工作集内存回收。
+- **安装日历引导**：明确提示日历自动同步已默认开启，并将待完成的日历授权步骤置顶（#22）。
+
+### Fixed
+- **登录过期通知与冷却**：针对 eBwise（`login_required`、`cdp_unavailable`）、Outlook（`outlook_login_required`、`outlook_tab_not_found`）和 Teams（`teams_login_required`、`teams_tab_not_found`）异常增加 3 小时通知冷却，恢复同步后自动清除冷却状态。
+
+---
+
 ## [v0.3.3] - 2026-12-17
 
 一条命令更新，一条命令设置 Google Calendar，屏幕上不再显示 JSON。

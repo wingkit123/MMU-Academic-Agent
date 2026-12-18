@@ -3,6 +3,20 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.4] - 2026-12-18
+
+Silent background scheduled sync, lower dedicated browser memory usage, and smarter sign-in notifications.
+
+### Improved
+- **Silent & faster scheduled sync**: Scheduled tasks run through a windowless `.vbs` launcher, send Windows Toast notifications in-process on Windows PowerShell 5.1, and invoke `fast-check` directly without extra shell startup.
+- **Dedicated browser memory saver**: Launching the dedicated Chrome or Edge profile enables memory saver / sleeping tabs, and background sync trims the minimized browser's working set when finished.
+- **Setup calendar guidance**: Setup clearly notes that calendar auto-sync is enabled by default and puts the pending calendar step first (#22).
+
+### Fixed
+- **Sign-in expiry notifications with cooldown**: Background sync detects eBwise (`login_required`, `cdp_unavailable`), Outlook (`outlook_login_required`, `outlook_tab_not_found`), and Teams (`teams_login_required`, `teams_tab_not_found`) failures with a 3-hour cooldown, and clears the cooldown once sync recovers.
+
+---
+
 ## [v0.3.3] - 2026-12-17
 
 Update with one command, set up Google Calendar with one command, and no JSON on screen.
