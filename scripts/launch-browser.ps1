@@ -195,7 +195,54 @@ if (-not $exe) {
   throw "No compatible Google Chrome or Microsoft Edge binary found (PreferredBrowser=$PreferredBrowser)."
 }
 
+function Set-DedicatedBrowserMemorySaver {
+  param([string]$BrowserExe, [string]$UserProfileDir)
+  try {
+    if (-not $UserProfileDir) { return }
+    $exeName = [IO.Path]::GetFileName($BrowserExe).ToLowerInvariant()
+    if ($exeName -eq 'chrome.exe') {
+      $localStatePath = Join-Path $UserProfileDir 'Local State'
+      $stateObj = $null
+      if (Test-Path -LiteralPath $localStatePath -PathType Leaf) {
+        $raw = Get-Content -LiteralPath $localStatePath -Raw -Encoding UTF8 -ErrorAction Stop
+        if ($raw -and $raw.Trim()) {
+          $stateObj = $raw | ConvertFrom-Json -ErrorAction Stop
+        }
+      }
+      if (-not $stateObj) {
+        $stateObj = [pscustomobject]@{}
+      }
+      if (-not $stateObj.PSObject.Properties['performance_tuning'] -or -not $stateObj.performance_tuning) {
+        $stateObj | Add-Member -NotePropertyName 'performance_tuning' -NotePropertyValue ([pscustomobject]@{}) -Force
+      }
+      $hem = [pscustomobject]@{
+        state = 2
+        aggressiveness = 2
+      }
+      $stateObj.performance_tuning | Add-Member -NotePropertyName 'high_efficiency_mode' -NotePropertyValue $hem -Force
+      $json = $stateObj | ConvertTo-Json -Depth 16 -Compress
+      [IO.File]::WriteAllText($localStatePath, $json, [System.Text.UTF8Encoding]::new($false))
+    } elseif ($exeName -eq 'msedge.exe') {
+      $defaultDir = Join-Path $UserProfileDir 'Default'
+      $prefsPath = Join-Path $defaultDir 'Preferences'
+      if (Test-Path -LiteralPath $prefsPath -PathType Leaf) {
+        $raw = Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 -ErrorAction Stop
+        $prefsObj = if ($raw -and $raw.Trim()) { $raw | ConvertFrom-Json -ErrorAction Stop } else { [pscustomobject]@{} }
+        if (-not $prefsObj.PSObject.Properties['browser'] -or -not $prefsObj.browser) {
+          $prefsObj | Add-Member -NotePropertyName 'browser' -NotePropertyValue ([pscustomobject]@{}) -Force
+        }
+        $prefsObj.browser | Add-Member -NotePropertyName 'sleeping_tabs_enabled' -NotePropertyValue $true -Force
+        $json = $prefsObj | ConvertTo-Json -Depth 16 -Compress
+        [IO.File]::WriteAllText($prefsPath, $json, [System.Text.UTF8Encoding]::new($false))
+      }
+    }
+  } catch {
+    # Best-effort only: never block browser launch.
+  }
+}
+
 New-Item -ItemType Directory -Path $ProfileDir -Force | Out-Null
+Set-DedicatedBrowserMemorySaver -BrowserExe $exe -UserProfileDir $ProfileDir
 
 $argList = @(
   "--remote-debugging-port=$Port",

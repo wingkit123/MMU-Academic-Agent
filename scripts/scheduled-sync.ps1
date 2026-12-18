@@ -200,6 +200,44 @@ function Get-ErrorCode($Result, [string]$Fallback) {
   return $Fallback
 }
 
+function Invoke-DedicatedBrowserMemoryTrim {
+  try {
+    $profileDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'
+    if (-not (Test-Path -LiteralPath $profileDir -PathType Container)) { return }
+    $procs = @(Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" -ErrorAction SilentlyContinue | Where-Object {
+      $_.CommandLine -and $_.CommandLine.IndexOf($profileDir, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    })
+    if (-not $procs.Count) { return }
+    if (-not ('MmuMemTrimWin32' -as [type])) {
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MmuMemTrimWin32 {
+  [DllImport("psapi.dll", SetLastError = true)] public static extern bool EmptyWorkingSet(IntPtr hProcess);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+}
+'@ -ErrorAction Stop
+    }
+    $procObjects = @()
+    foreach ($p in $procs) {
+      $gp = Get-Process -Id ([int]$p.ProcessId) -ErrorAction SilentlyContinue
+      if (-not $gp) { continue }
+      $hwnd = $gp.MainWindowHandle
+      if ($hwnd -ne [IntPtr]::Zero -and [MmuMemTrimWin32]::IsWindowVisible($hwnd) -and -not [MmuMemTrimWin32]::IsIconic($hwnd)) {
+        # Skip trimming while the dedicated browser window is actively open (not minimized).
+        return
+      }
+      $procObjects += $gp
+    }
+    foreach ($gp in $procObjects) {
+      try { [void][MmuMemTrimWin32]::EmptyWorkingSet($gp.Handle) } catch {}
+    }
+  } catch {
+    # Best-effort only: never fail background sync.
+  }
+}
+
 if ($NotifyTest) {
   Send-WindowsToast -Title 'MMU Academic Agent' -Body (L 'Windows 后台定时同步通知测试成功。' 'Background sync notification test succeeded.')
   Write-Output '{"status":"ok","notify_test":true}'
@@ -320,7 +358,7 @@ if ($IncludeOutlook) {
   if ($outlook.exit_code -ne 0) {
     $errCode = Get-ErrorCode $outlook 'outlook_sync_failed'
     Write-SyncLog @{ step = 'outlook-sync'; status = 'error'; error = $errCode }
-    if ($errCode -eq 'login_required') {
+    if ($errCode -in @('login_required', 'outlook_login_required', 'outlook_tab_not_found')) {
       Send-CooldownToast -Key 'outlook-login_required' -Action 'open-outlook' -Title (L 'MMU Outlook 登录已过期' 'MMU Outlook sign-in expired') -Body (L '请在专用浏览器窗口重新登录 Outlook，之后自动同步会恢复。' 'Sign in to Outlook again in the dedicated browser window; background sync then resumes.') | Out-Null
     }
   } else {
@@ -341,7 +379,7 @@ if ($IncludeTeams) {
   if ($teams.exit_code -ne 0) {
     $errCode = Get-ErrorCode $teams 'teams_sync_failed'
     Write-SyncLog @{ step = 'teams-sync'; status = 'error'; error = $errCode }
-    if ($errCode -eq 'login_required') {
+    if ($errCode -in @('login_required', 'teams_login_required', 'teams_tab_not_found')) {
       Send-CooldownToast -Key 'teams-login_required' -Action 'open-teams' -Title (L 'MMU Teams 登录已过期' 'MMU Teams sign-in expired') -Body (L '请在专用浏览器窗口重新登录 Teams，之后自动同步会恢复。' 'Sign in to Teams again in the dedicated browser window; background sync then resumes.') | Out-Null
     }
   } else {
@@ -420,4 +458,7 @@ if ($created -gt 0 -or $updated -gt 0) {
   Send-WindowsToast -Title (L 'MMU 日历已更新' 'MMU calendar updated') -Body (L "本次新增 $created 条、更新 $updated 条提醒，已同步到 Google Calendar。" "$created new and $updated updated reminders synced to Google Calendar.")
 }
 exit 0
-} finally { $syncLock.Dispose() }
+} finally {
+  try { Invoke-DedicatedBrowserMemoryTrim } catch {}
+  $syncLock.Dispose()
+}
