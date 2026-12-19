@@ -101,6 +101,15 @@ def count_site_tabs(targets):
     return counts
 
 
+def _clic_tab_expired(targets):
+    """Passive: only the local tab list URL is checked, never CLiC itself."""
+    try:
+        from .clic_tab_state import classify_targets
+        return classify_targets(targets, clic_enabled=True) == "expired"
+    except Exception:
+        return False
+
+
 def check_browser(cdp_url):
     binary = _browser_binary()
     if binary is None:
@@ -114,7 +123,7 @@ def check_browser(cdp_url):
         _get_json(cdp_url + "/json/version")
         targets = _get_json(cdp_url + "/json/list")
     except (OSError, ValueError):
-        return checks + [_check("dedicated_window", WARN, "Dedicated Chrome/Edge window is not running",
+        return checks + [_check("dedicated_window", WARN, "Dedicated Chrome/Edge connection is unavailable (window closed or debugging port not answering)",
                                 "Run: mmu.cmd start-browser   (then sign in to eBwise and CLIC in that window)")]
     checks.append(_check("dedicated_window", OK, f"Dedicated window is running at {cdp_url}"))
     counts = count_site_tabs(targets)
@@ -140,6 +149,9 @@ def check_browser(cdp_url):
     n_clic = counts["clic"]
     if not clic_enabled:
         checks.append(_check("clic_tab", INFO, "CLiC is disabled in preferences (tab not required)"))
+    elif n_clic and _clic_tab_expired(targets):
+        checks.append(_check("clic_tab", WARN, "CLiC tab shows the CLiC sign-in page (session expired)",
+                             "Sign in to CLiC again in the dedicated window, then run: mmu.cmd clic-sync"))
     elif n_clic == 1:
         checks.append(_check("clic_tab", OK, "1 clic tab open"))
     elif n_clic == 0:
@@ -255,13 +267,40 @@ def evaluate_snapshot_health(snapshot):
     if snapshot.get("paused"):
         return _check("snapshot", WARN, "Snapshot is paused", "Run: mmu.cmd resume")
     if not snapshot.get("last_successful_sync"):
+        advice = _SNAPSHOT_ERROR_ADVICE.get(snapshot.get("last_error"))
+        if advice:
+            return _check("snapshot", WARN, f"No successful local snapshot sync yet ({advice[0]})", advice[1])
         return _check("snapshot", WARN, "No successful local snapshot sync yet", "Run: mmu.cmd refresh")
     freshness = snapshot.get("freshness")
+    last_error = snapshot.get("last_error")
     detail = f"Snapshot {state or 'present'}" + (f", freshness {freshness}" if freshness else "")
-    if snapshot.get("last_error"):
-        detail += f", last error {snapshot['last_error']}"
-    good = freshness == "fresh_snapshot" and not snapshot.get("last_error")
-    return _check("snapshot", OK if good else WARN, detail, None if good else "Run: mmu.cmd refresh")
+    if last_error:
+        detail += f", last error {last_error}"
+    good = freshness == "fresh_snapshot" and not last_error
+    if good:
+        return _check("snapshot", OK, detail)
+    # Only a recorded error code says why the last refresh failed. Age alone does not: the background
+    # fast-check skips full refreshes while nothing changes, so a stale snapshot is normal and is not
+    # evidence that the eBwise sign-in expired.
+    if last_error in _SNAPSHOT_ERROR_ADVICE:
+        what, hint = _SNAPSHOT_ERROR_ADVICE[last_error]
+        return _check("snapshot", WARN, f"{detail} ({what})", hint)
+    if freshness == "stale" and not last_error:
+        age = snapshot.get("age_seconds")
+        if type(age) is int and age >= 0:
+            detail += f" (last successful sync {age // 3600}h ago)"
+        detail += "; no sync error was recorded, and age alone does not mean the sign-in expired"
+    return _check("snapshot", WARN, detail, "Run: mmu.cmd refresh")
+
+
+_SNAPSHOT_ERROR_ADVICE = {
+    "login_required": ("eBwise sign-in expired",
+                       "Sign in to eBwise again in the dedicated browser window, then run: mmu.cmd refresh"),
+    "cdp_unavailable": ("the dedicated browser connection was unavailable",
+                        "Run: mmu.cmd start-browser   (keep it open/minimized), then run: mmu.cmd refresh"),
+    "session_changed": ("the eBwise session changed during sync",
+                        "Keep one eBwise tab open in the dedicated window, then run: mmu.cmd refresh"),
+}
 
 
 def check_snapshot():
@@ -290,18 +329,88 @@ def check_gcalendar():
                   r".\mmu.cmd calendar-sync (connects first) or .\mmu.cmd export-ics")
 
 
+_REINSTALL_SCHEDULE_HINT = ("Manual option, only if you want this folder to run background sync: in PowerShell in this folder, "
+                            ".\\mmu.cmd schedule   re-registers the two MMU tasks (and the notification buttons) for this folder "
+                            "and keeps their options. It does not start a sync.")
+
+# Dot-sourcing toast-protocol.ps1 only defines functions; Set-MmuToastProtocol then changes only the
+# HKCU mmu-agent:// registration (no tasks, no sync, no calendar).
+_PROTOCOL_REGISTER_COMMAND = ('powershell.exe -NoProfile -ExecutionPolicy Bypass -Command '
+                              '". .\\scripts\\toast-protocol.ps1; Set-MmuToastProtocol"')
+_PROTOCOL_REGISTER_HINT = ("Manual option: in PowerShell in this folder run   " + _PROTOCOL_REGISTER_COMMAND +
+                           "   (changes only the per-user mmu-agent:// notification button registration).")
+
+
+def schedule_check(report):
+    """Map windows_installation.inspect_schedule() to a check. Never includes task arguments or paths."""
+    state = report.get("state") if isinstance(report, dict) else None
+    tasks = report.get("tasks", {}) if isinstance(report, dict) else {}
+    if state == "absent":
+        return _check("schedule", INFO, "Background sync is not scheduled (optional)",
+                      "Optional: .\\mmu.cmd schedule   sets up background sync daily at 09:00 and 21:00.")
+    if state == "current":
+        return _check("schedule", OK, "Background sync task is installed and runs this folder's scripts")
+    if state == "partial":
+        return _check("schedule", WARN, "Only the fast-check task is installed; the main background sync task "
+                      "(MMU-eBwise-Academic-Sync) is missing", _REINSTALL_SCHEDULE_HINT)
+    if state == "other":
+        names = ", ".join(n for n, s in tasks.items() if s == "other")
+        return _check("schedule", WARN, f"Background sync task is installed but runs scripts from another folder ({names})",
+                      _REINSTALL_SCHEDULE_HINT)
+    if state == "unverifiable":
+        names = ", ".join(n for n, s in tasks.items() if s == "unverifiable")
+        return _check("schedule", WARN, f"Background sync task is installed, but which folder it runs could not be verified ({names})",
+                      _REINSTALL_SCHEDULE_HINT)
+    return _check("schedule", INFO, "Could not query Task Scheduler")
+
+
 def check_schedule():
+    # Read-only: queries the two MMU task definitions and reads only MMU's own wrapper files. No task changes.
     if os.name != "nt":
         return _check("schedule", INFO, "Scheduled task check is Windows only")
+    from .windows_installation import inspect_schedule
     try:
-        proc = subprocess.run(["schtasks", "/Query", "/TN", "MMU-eBwise-Academic-Sync"], capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.TimeoutExpired):
-        return _check("schedule", INFO, "Could not query Task Scheduler")
-    if proc.returncode != 0:
-        return _check("schedule", INFO, "Background sync is not scheduled (optional)",
-                      "Install and test it once: .\\mmu.cmd schedule -RunNow (runs daily at 09:00 and 21:00)")
-    return _check("schedule", INFO, "Background sync task is installed",
-                  "Verify a run any time: .\\mmu.cmd schedule -RunNow")
+        report = inspect_schedule(ROOT)
+    except Exception:
+        report = {"state": "query_failed", "tasks": {}}
+    return schedule_check(report)
+
+
+def toast_protocol_check(state, reason=None):
+    """Map windows_installation.inspect_toast_protocol() to a check. Never includes registry values."""
+    if state == "absent":
+        return _check("toast_protocol", INFO, "Notification buttons are not registered (notifications open the log instead)",
+                      _PROTOCOL_REGISTER_HINT)
+    if state == "current":
+        return _check("toast_protocol", OK, "Notification buttons are registered for this folder")
+    if state == "stale":
+        return _check("toast_protocol", WARN, "Notification buttons point to an old MMU copy that no longer exists",
+                      _PROTOCOL_REGISTER_HINT + " It repairs only this orphaned MMU registration.")
+    if state == "other":
+        return _check("toast_protocol", WARN, "Notification buttons are registered to another MMU copy that still exists",
+                      "Buttons open that other copy. MMU will not take over a registration owned by an existing copy; "
+                      "leave it as is unless you know that copy is no longer used.")
+    if reason == "command_mismatch":
+        return _check("toast_protocol", WARN, "Notification buttons are marked for this folder, but the registered command does not run it",
+                      _PROTOCOL_REGISTER_HINT + " It rewrites the command for this folder.")
+    if reason == "read_error":
+        return _check("toast_protocol", WARN, "Notification button registration could not be read",
+                      "Notifications fall back to opening the log. Run doctor again from a normal PowerShell window.")
+    return _check("toast_protocol", WARN,
+                  "mmu-agent:// is registered, but not in a form MMU can verify; MMU will not change it",
+                  "Notifications fall back to opening the log. Check HKCU\\Software\\Classes\\mmu-agent by hand; MMU leaves it untouched.")
+
+
+def check_toast_protocol():
+    # Read-only registry lookup; doctor never writes the registry.
+    if os.name != "nt":
+        return _check("toast_protocol", INFO, "Notification buttons are Windows only")
+    from .windows_installation import inspect_toast_protocol
+    try:
+        state, reason = inspect_toast_protocol(ROOT / "scripts" / "toast-action.ps1")
+    except Exception:
+        state, reason = "unverified", "read_error"
+    return toast_protocol_check(state, reason)
 
 
 def check_version():
@@ -330,6 +439,7 @@ def run(cdp_url="http://127.0.0.1:9224"):
         check_snapshot,
         check_gcalendar,
         check_schedule,
+        check_toast_protocol,
         check_version,
     ]
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -345,7 +455,7 @@ def run(cdp_url="http://127.0.0.1:9224"):
     sched = next((c for c in checks if c["name"] == "schedule"), None)
     win = next((c for c in checks if c["name"] == "dedicated_window"), None)
     if sched and "installed" in sched.get("detail", "") and win and win["status"] == WARN:
-        win["detail"] = "Dedicated Chrome/Edge window is not running (needed for scheduled 09:00/21:00 sync)"
+        win["detail"] = "Dedicated Chrome/Edge connection is unavailable (needed for scheduled 09:00/21:00 sync)"
         win["hint"] = "Run: mmu.cmd start-browser   (keep it open/minimized for background sync, and sign in to eBwise)"
     blocking = [c for c in checks if c["status"] == FAIL]
     pending = [c for c in checks if c["status"] == WARN]
@@ -372,6 +482,7 @@ _CHECK_LABELS = {
     "snapshot": "Cached snapshot",
     "gcalendar": "Google Calendar",
     "schedule": "Background sync",
+    "toast_protocol": "Notification buttons",
     "version": "Version",
 }
 

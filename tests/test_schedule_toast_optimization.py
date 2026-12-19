@@ -167,14 +167,16 @@ def test_login_and_cdp_toast_cooldown_and_recovery_clear(tmp_path, case):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     real_sync = (ROOT / "scripts" / "scheduled-sync.ps1").read_text(encoding="utf-8-sig")
-    # Intercept Send-WindowsToast so no real desktop notification is popped.
+    # Intercept Send-WindowsToast so no real desktop notification is popped. The mock reports success
+    # ($script:lastToastOk) like the real one, so Send-CooldownToast starts the cooldown.
     marker = "function Write-SyncLog {"
     assert marker in real_sync
     toast_log = tmp_path / "toasts.jsonl"
     mock_toast = f"""
 function Send-WindowsToast {{
-  param([string]$Title, [string]$Body, [string]$Action = 'open-log')
-  Add-Content -LiteralPath '{toast_log}' -Value (@{{ title=$Title; body=$Body; action=$Action }} | ConvertTo-Json -Compress) -Encoding UTF8
+  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [string]$Key = '')
+  Add-Content -LiteralPath '{toast_log}' -Value (@{{ title=$Title; body=$Body; action=$Action; key=$Key }} | ConvertTo-Json -Compress) -Encoding UTF8
+  $script:lastToastOk = $true
 }}
 """
     patched_sync = real_sync.replace(marker, mock_toast + "\n" + marker, 1)
@@ -190,6 +192,10 @@ $step = $Rest[0]
 if ($step -eq '{step_name}' -and $mode -eq 'fail') {{
   Write-Output '{{"status":"error","error":"{err_code}"}}'
   exit 1
+}}
+if ($step -eq 'fast-check') {{
+  Write-Output '{{"status":"unchanged","changed":false,"receipt":null,"new_discussions":0,"deadline_changes":0,"elapsed_ms":5}}'
+  exit 0
 }}
 if ($step -eq '{recovery_step}' -and $mode -eq 'ok') {{
   Write-Output '{{"status":"ok","changed":false,"unread_count":0,"academic_count":0,"new_academic_count":0,"items_count":0}}'
@@ -269,12 +275,34 @@ def test_fast_check_invokes_python_directly_when_available(tmp_path):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     args_log = tmp_path / "py_args.txt"
+    agent_log = tmp_path / "agent_calls.txt"
     mock_py = tmp_path / "mock_python.cmd"
+    # Records every Python call. The passive CLiC tab probe gets a safe "absent" state; everything else
+    # gets the fast-check "unchanged" result. Nothing touches a browser or the network.
     mock_py.write_text(
-        f'@echo off\r\necho %* > "{args_log}"\r\necho {{"status":"unchanged","changed":false,"elapsed_ms":12}}\r\nexit /b 0\r\n',
+        "@echo off\r\n"
+        f'echo %* >> "{args_log}"\r\n'
+        'echo %* | findstr /C:"mmu_agent.clic_tab_state" >nul\r\n'
+        "if not errorlevel 1 goto probe\r\n"
+        'echo {"status":"unchanged","changed":false,"elapsed_ms":12}\r\n'
+        "exit /b 0\r\n"
+        ":probe\r\n"
+        'echo {"status":"ok","clic_tab_state":"absent"}\r\n'
+        "exit /b 0\r\n",
         encoding="ascii",
     )
-    (scripts / "agent.ps1").write_text("throw 'agent.ps1 should not be invoked when python is available'", encoding="utf-8")
+    # agent.ps1 may only be used for the read-only snapshot-status (reported fresh); anything else fails the test.
+    (scripts / "agent.ps1").write_text(
+        f"""
+Add-Content -LiteralPath '{agent_log}' -Value ([string]$args[0]) -Encoding UTF8
+if ($args[0] -eq 'snapshot-status') {{
+  Write-Output '{{"last_successful_sync":1700000000,"last_error":null,"paused":false,"freshness":"fresh_snapshot","age_seconds":60}}'
+  exit 0
+}}
+throw 'agent.ps1 should only be invoked for snapshot-status when python is available'
+""",
+        encoding="utf-8",
+    )
 
     real_sync = (ROOT / "scripts" / "scheduled-sync.ps1").read_text(encoding="utf-8-sig")
     marker = "function Parse-StepOutput"
@@ -292,11 +320,17 @@ def test_fast_check_invokes_python_directly_when_available(tmp_path):
         timeout=30,
     )
     assert res.returncode == 0, res.stdout + res.stderr
-    recorded_args = args_log.read_text(encoding="ascii").strip()
-    assert "-I -m mmu_agent.fast_check --cdp-url http://127.0.0.1:9224" in recorded_args
+    recorded = [line.strip() for line in args_log.read_text(encoding="ascii").splitlines() if line.strip()]
+    assert "-I -m mmu_agent.fast_check --cdp-url http://127.0.0.1:9224" in recorded[0]
+    assert any("-I -m mmu_agent.clic_tab_state --cdp-url http://127.0.0.1:9224" in line for line in recorded)
+    assert not any("mmu_agent.clic_sync" in line for line in recorded)
+    agent_calls = [line.strip() for line in agent_log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+    assert agent_calls == ["snapshot-status"]
     log = tmp_path / "MMU-Academic-Agent" / "runtime" / "scheduled-sync.log"
     entries = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines()]
-    assert [e["step"] for e in entries] == ["start", "fast-check", "complete"]
+    assert [e["step"] for e in entries] == ["start", "fast-check", "clic-tab-check", "snapshot-status", "complete"]
     assert entries[1]["status"] == "unchanged"
     assert entries[1]["changed"] is False
-    assert entries[2]["skipped_full_sync"] is True
+    assert entries[2]["status"] == "absent"
+    assert entries[3]["status"] == "fresh_snapshot"
+    assert entries[4]["skipped_full_sync"] is True

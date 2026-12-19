@@ -32,6 +32,11 @@ if (-not $notifyLang) {
 }
 function L([string]$Zh, [string]$En) { if ($notifyLang -eq 'en') { $En } else { $Zh } }
 
+# Read-only protocol helpers (Test-MmuToastProtocolCurrent). Dot-sourcing only defines functions.
+$toastHandlerPath = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'toast-action.ps1' } else { $null }
+$toastProtocolScript = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'toast-protocol.ps1' } else { $null }
+if ($toastProtocolScript -and (Test-Path -LiteralPath $toastProtocolScript -PathType Leaf)) { try { . $toastProtocolScript } catch {} }
+
 function Build-ToastXml {
   param([string]$Title, [string]$Body, [string]$Action = 'open-log', [bool]$Registered = $false)
   $labels = @{
@@ -54,37 +59,88 @@ function Build-ToastXml {
   return '<toast activationType="protocol" launch="{0}"><visual><binding template="ToastGeneric"><text>{1}</text><text>{2}</text></binding></visual><actions>{3}</actions></toast>' -f $safeLaunch,$safeTitle,$safeBody,$buttons
 }
 
-function Send-WindowsToast {
-  param([string]$Title, [string]$Body, [string]$Action = 'open-log')
-  try {
-    $base = 'HKCU:\Software\Classes\mmu-agent'
-    $registered = (Test-Path -LiteralPath "$base\shell\open\command") -and
-      ((Get-ItemPropertyValue -LiteralPath $base -Name MMUHandler -ErrorAction SilentlyContinue) -eq (Join-Path $PSScriptRoot 'toast-action.ps1'))
-    $toastXml = Build-ToastXml -Title $Title -Body $Body -Action $Action -Registered $registered
-    if ($PSVersionTable.PSEdition -eq 'Desktop') {
-      [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
-      [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
-      $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-      $xml.LoadXml($toastXml)
-      $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
-      $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
-      [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
-    } else {
-      $toastScript = @"
+function Show-WindowsToastXml {
+  # The only part that talks to Windows. Throws (or reports a non-zero child exit) when the toast is not shown.
+  param([string]$ToastXml)
+  if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+    [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml($ToastXml)
+    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+    $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
+    return
+  }
+  $toastScript = @"
+`$ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-`$xml.LoadXml('$toastXml')
+`$xml.LoadXml('$ToastXml')
 `$toast = [Windows.UI.Notifications.ToastNotification]::new(`$xml)
 `$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(`$appId).Show(`$toast)
 "@
-      $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($toastScript))
-      Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded) -WindowStyle Hidden -Wait | Out-Null
-    }
+  $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($toastScript))
+  $toastProc = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded) -WindowStyle Hidden -Wait -PassThru
+  if (-not $toastProc -or $toastProc.ExitCode -ne 0) { throw [InvalidOperationException]::new('toast_process_failed') }
+}
+
+function Test-ToastProtocolRegistered {
+  # Read-only: the mmu-agent:// buttons work only when this checkout's toast-action.ps1 owns the protocol AND the
+  # registered command really runs it (shared check in toast-protocol.ps1). Without that helper: not registered.
+  if (-not (Get-Command Test-MmuToastProtocolCurrent -CommandType Function -ErrorAction SilentlyContinue)) { return $false }
+  return [bool](Test-MmuToastProtocolCurrent -Handler $toastHandlerPath)
+}
+
+function Resolve-ToastAction {
+  # Same rule Build-ToastXml applies: without a matching protocol handler every button falls back to the log.
+  param([string]$Action, [bool]$Registered)
+  if ($Registered -and $Action -in @('open-ebwise', 'start-browser', 'open-outlook', 'open-teams', 'open-clic', 'open-log')) { return $Action }
+  return 'open-log'
+}
+
+function Get-ToastManualHint {
+  # Concrete commands for when the action button is not available (protocol not registered for this checkout).
+  param([string]$Action)
+  switch ($Action) {
+    'open-ebwise' { return @{ cmd = '.\mmu.cmd start-browser'; text = (L '手动恢复：在 PowerShell 运行 .\mmu.cmd start-browser，然后在专用窗口登录 eBwise。' 'Manual fix: in PowerShell run .\mmu.cmd start-browser, then sign in to eBwise in that window.') } }
+    'start-browser' { return @{ cmd = '.\mmu.cmd start-browser'; text = (L '手动恢复：在 PowerShell 运行 .\mmu.cmd start-browser' 'Manual fix: in PowerShell run .\mmu.cmd start-browser') } }
+    'open-clic' { return @{ cmd = '.\mmu.cmd start-browser -IncludeClic'; text = (L '手动恢复：在 PowerShell 运行 .\mmu.cmd start-browser -IncludeClic，然后在专用窗口登录 CLiC。' 'Manual fix: in PowerShell run .\mmu.cmd start-browser -IncludeClic, then sign in to CLiC in that window.') } }
+    'open-outlook' { return @{ cmd = '.\mmu.cmd start-browser -IncludeOutlook'; text = (L '手动恢复：在 PowerShell 运行 .\mmu.cmd start-browser -IncludeOutlook，然后在专用窗口登录 Outlook。' 'Manual fix: in PowerShell run .\mmu.cmd start-browser -IncludeOutlook, then sign in to Outlook in that window.') } }
+    'open-teams' { return @{ cmd = '.\mmu.cmd start-browser -IncludeTeams'; text = (L '手动恢复：在 PowerShell 运行 .\mmu.cmd start-browser -IncludeTeams，然后在专用窗口登录 Teams。' 'Manual fix: in PowerShell run .\mmu.cmd start-browser -IncludeTeams, then sign in to Teams in that window.') } }
+  }
+  return $null
+}
+
+function Send-WindowsToast {
+  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [string]$Key = '')
+  # Sets $script:lastToastOk and logs one 'notify' line (action/key/error type only). 'submitted' means
+  # Windows accepted the toast; it does not prove the user saw it.
+  $script:lastToastOk = $false
+  $toastFailure = $null
+  $registered = $false
+  try { $registered = Test-ToastProtocolRegistered } catch { $registered = $false }
+  $effectiveAction = Resolve-ToastAction -Action $Action -Registered $registered
+  $toastBody = $Body
+  if ($effectiveAction -ne $Action) {
+    $hint = Get-ToastManualHint -Action $Action
+    if ($hint -and -not $Body.Contains($hint.cmd)) { $toastBody = "$Body $($hint.text)" }
+  }
+  try {
+    $toastXml = Build-ToastXml -Title $Title -Body $toastBody -Action $effectiveAction -Registered $registered
+    Show-WindowsToastXml -ToastXml $toastXml
   } catch {
     # Notification failure must never abort sync logging.
+    $toastFailure = if ($_.Exception.Message -eq 'toast_process_failed') { 'toast_process_failed' } else { $_.Exception.GetType().Name }
   }
+  $script:lastToastOk = -not $toastFailure
+  $notifyEntry = @{ step = 'notify'; status = if ($toastFailure) { 'failed' } else { 'submitted' }; action = $effectiveAction; protocol_registered = [bool]$registered }
+  if ($effectiveAction -ne $Action) { $notifyEntry['requested_action'] = $Action; $notifyEntry['fallback'] = $true }
+  if ($Key) { $notifyEntry['key'] = $Key }
+  if ($toastFailure) { $notifyEntry['error'] = $toastFailure }
+  try { Write-SyncLog $notifyEntry } catch {}
 }
 
 $toastCooldownHours = 3.0
@@ -135,10 +191,30 @@ function Clear-ToastCooldown {
 
 function Send-CooldownToast {
   param([string]$Key, [string]$Title, [string]$Body, [string]$Action = 'open-log', [double]$Hours = $toastCooldownHours)
-  if (Test-ToastCooldown -Key $Key -Hours $Hours) { return $false }
-  Send-WindowsToast -Title $Title -Body $Body -Action $Action
+  if (Test-ToastCooldown -Key $Key -Hours $Hours) {
+    Write-SyncLog @{ step = 'notify'; status = 'suppressed'; reason = 'cooldown'; key = $Key; action = $Action }
+    return $false
+  }
+  Send-WindowsToast -Title $Title -Body $Body -Action $Action -Key $Key
+  # Start the cooldown only after Windows accepted the toast, so a failed attempt is retried next run.
+  if (-not $script:lastToastOk) { return $false }
   Set-ToastCooldown -Key $Key
   return $true
+}
+
+# Only confirmed codes reach here: login_required means eBwise rejected the session, cdp_unavailable
+# means the dedicated browser endpoint did not answer. A stale snapshot age alone never triggers either.
+function Send-EbwiseRecoveryToast {
+  param([string]$ErrCode)
+  if ($ErrCode -eq 'login_required') {
+    Send-CooldownToast -Key 'ebwise-login_required' -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.') | Out-Null
+    return $true
+  }
+  if ($ErrCode -eq 'cdp_unavailable') {
+    Send-CooldownToast -Key 'ebwise-cdp_unavailable' -Action 'start-browser' -Title (L 'MMU 专用浏览器连接不可用' 'MMU dedicated browser connection unavailable') -Body (L '无法连接专用 Chrome/Edge 浏览器的调试端口 (127.0.0.1:9224)，浏览器可能已关闭或端口无响应。请在 PowerShell 运行：.\mmu.cmd start-browser' 'The connection to the dedicated Chrome/Edge browser (127.0.0.1:9224) is unavailable; it may be closed or its debugging port is not answering. In PowerShell run: .\mmu.cmd start-browser') | Out-Null
+    return $true
+  }
+  return $false
 }
 
 function Write-SyncLog {
@@ -200,6 +276,73 @@ function Get-ErrorCode($Result, [string]$Fallback) {
   return $Fallback
 }
 
+function Get-FastCheckResultKind($Parsed) {
+  # Accept only the result shapes mmu_agent.fast_check emits on exit 0. Anything else returns $null.
+  if (-not $Parsed -or $Parsed -isnot [psobject]) { return $null }
+  $names = @($Parsed.PSObject.Properties.Name)
+  if ($names -contains 'error' -or $names -notcontains 'status' -or $names -notcontains 'changed') { return $null }
+  $status = $Parsed.status
+  $changed = $Parsed.changed
+  if ($status -isnot [string] -or $changed -isnot [bool]) { return $null }
+  switch -CaseSensitive ($status) {
+    'baseline' { if (-not $changed) { return 'baseline' } }
+    'unchanged' { if (-not $changed) { return 'unchanged' } }
+    'changed' { if ($changed) { return 'changed' } }
+    'skipped' { if (-not $changed -and $Parsed.reason -is [string] -and $Parsed.reason -cin @('browser_not_running', 'snapshot_paused')) { return 'skipped' } }
+  }
+  return $null
+}
+
+function Invoke-ClicTabStateStep {
+  # Passive: reads only the local CDP tab list and preferences (mmu_agent.clic_tab_state). It never
+  # contacts CLiC, navigates, launches a browser or syncs. Returns a state word only.
+  $py = Get-MmuPython
+  if (-not $py) { return 'unknown' }
+  try {
+    $raw = (& $py -I -m mmu_agent.clic_tab_state --cdp-url 'http://127.0.0.1:9224' 2>$null | Out-String).Trim()
+    $result = Parse-StepOutput -Raw $raw -ExitCode $LASTEXITCODE
+    if ($result.exit_code -eq 0 -and $result.parsed -and [string]$result.parsed.clic_tab_state -in @('expired', 'not_expired', 'absent', 'disabled', 'unknown')) {
+      return [string]$result.parsed.clic_tab_state
+    }
+  } catch {}
+  return 'unknown'
+}
+
+function Invoke-ClicTabNotice {
+  $state = Invoke-ClicTabStateStep
+  Write-SyncLog @{ step = 'clic-tab-check'; status = $state }
+  if ($state -eq 'expired') {
+    Send-CooldownToast -Key 'clic-session_expired' -Action 'open-clic' -Title (L 'MMU CLiC 登录已过期' 'MMU CLiC sign-in expired') -Body (L '专用浏览器中的 CLiC 标签页显示登录页。请在那里重新登录 CLiC，然后运行 .\mmu.cmd clic-sync 更新 CLiC 数据。' 'The CLiC tab in the dedicated browser shows the sign-in page. Sign in to CLiC there, then run .\mmu.cmd clic-sync to update CLiC data.') | Out-Null
+  } elseif ($state -eq 'not_expired') {
+    Clear-ToastCooldown -Key 'clic-session_expired'
+  }
+  # absent / disabled / unknown: nothing confirmed, so no notification and the cooldown is kept.
+}
+
+function Invoke-RefreshStep {
+  # Refreshes only the encrypted eBwise snapshot. Returns $true on success; on failure logs the error
+  # code and sends the matching recovery notification (with cooldown).
+  $refresh = Invoke-AgentStep @('refresh')
+  if ($refresh.exit_code -ne 0) {
+    $errCode = Get-ErrorCode $refresh 'refresh_failed'
+    Write-SyncLog @{ step = 'refresh'; status = 'error'; error = $errCode }
+    if (-not (Send-EbwiseRecoveryToast -ErrCode $errCode)) {
+      if ($errCode -eq 'user_control') {
+        Send-CooldownToast -Key 'refresh-user_control' -Title (L 'MMU 自动同步已暂停' 'MMU background sync paused') -Body (L 'Ego Space 当前由你手动占用，用完归还后会自动恢复同步。' 'You are using the Ego Space; sync resumes after you hand it back.') | Out-Null
+      } elseif ($errCode -eq 'app_data_redirected') {
+        Send-CooldownToast -Key 'refresh-app_data_redirected' -Title (L 'MMU 同步无法写入本地数据' 'MMU sync cannot save local data') -Body (L '应用数据目录被重定向 (WinError 17)。请从普通 PowerShell 或计划任务运行同步。' 'App data folder is redirected (WinError 17). Run sync from a normal PowerShell window or the scheduled task.') | Out-Null
+      } else {
+        Send-CooldownToast -Key "refresh-$errCode" -Title (L 'MMU 自动同步异常' 'MMU background sync failed') -Body (L "快照刷新失败 ($errCode)。请在 PowerShell 运行：.\mmu.cmd doctor" "Snapshot refresh failed ($errCode). In PowerShell run: .\mmu.cmd doctor") | Out-Null
+      }
+    }
+    return $false
+  }
+  Clear-ToastCooldown -Key 'ebwise-login_required'
+  Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
+  Write-SyncLog @{ step = 'refresh'; status = 'ok' }
+  return $true
+}
+
 function Invoke-DedicatedBrowserMemoryTrim {
   try {
     $profileDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'
@@ -240,8 +383,13 @@ public static class MmuMemTrimWin32 {
 
 if ($NotifyTest) {
   Send-WindowsToast -Title 'MMU Academic Agent' -Body (L 'Windows 后台定时同步通知测试成功。' 'Background sync notification test succeeded.')
-  Write-Output '{"status":"ok","notify_test":true}'
-  exit 0
+  # Truthful result: 'submitted' means Windows accepted the toast, not that anyone saw it.
+  if ($script:lastToastOk) {
+    Write-Output '{"status":"ok","notify_test":true,"notification":"submitted","note":"Windows accepted the notification; this does not confirm it was displayed or seen."}'
+    exit 0
+  }
+  Write-Output '{"status":"error","notify_test":true,"notification":"failed","error":"notification_submit_failed","hint":"See the notify entry in scheduled-sync.log."}'
+  exit 1
 }
 
 Set-Location -LiteralPath $repoRoot
@@ -261,18 +409,38 @@ if ($FastCheck) {
   if ($fc.exit_code -ne 0) {
     $errCode = Get-ErrorCode $fc 'fast_check_failed'
     Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = $errCode }
-    if ($errCode -eq 'login_required') {
-      Send-CooldownToast -Key 'ebwise-login_required' -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.') | Out-Null
-    } elseif ($errCode -eq 'cdp_unavailable') {
-      Send-CooldownToast -Key 'ebwise-cdp_unavailable' -Action 'start-browser' -Title (L 'MMU 专用浏览器未启动' 'MMU browser is not running') -Body (L '无法连接 Chrome/Edge (127.0.0.1:9224)。请在 PowerShell 运行：.\mmu.cmd start-browser' 'Cannot reach Chrome/Edge (127.0.0.1:9224). In PowerShell run: .\mmu.cmd start-browser') | Out-Null
-    }
+    Send-EbwiseRecoveryToast -ErrCode $errCode | Out-Null
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
     exit 1
   }
+  $fcKind = Get-FastCheckResultKind $fc.parsed
+  if (-not $fcKind) {
+    # Exit 0 without a real fast_check result shape is not evidence that eBwise was verified: keep every
+    # cooldown, send no sign-in notification and do not start a full sync.
+    Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = 'fast_check_invalid_result' }
+    Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
+    exit 1
+  }
+  $fcStatus = [string]$fc.parsed.status
+  $fcReason = if ($fc.parsed.reason) { [string]$fc.parsed.reason } else { '' }
+  if ($fcKind -eq 'skipped') {
+    # Nothing was verified, so keep any pending recovery cooldowns.
+    if ($fcReason -eq 'browser_not_running') {
+      # fast_check exits 0 when the CDP endpoint is closed. Treating that as "unchanged" hid a closed
+      # dedicated browser: no notification, and the snapshot silently went stale.
+      Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = 'cdp_unavailable'; reason = $fcReason }
+      Send-EbwiseRecoveryToast -ErrCode 'cdp_unavailable' | Out-Null
+      Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
+      exit 1
+    }
+    Write-SyncLog @{ step = 'fast-check'; status = 'skipped'; reason = $fcReason }
+    Write-SyncLog @{ step = 'complete'; status = 'ok'; skipped_full_sync = $true }
+    exit 0
+  }
+  # baseline / unchanged / changed: the eBwise session and account were verified over HTTP.
   Clear-ToastCooldown -Key 'ebwise-login_required'
   Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
-  $fcStatus = if ($fc.parsed -and $fc.parsed.status) { [string]$fc.parsed.status } else { 'unchanged' }
-  $fcChanged = [bool]($fc.parsed -and $fc.parsed.changed)
+  $fcChanged = $fcKind -eq 'changed'
   Write-SyncLog @{
     step = 'fast-check'
     status = $fcStatus
@@ -281,8 +449,30 @@ if ($FastCheck) {
     deadline_changes = if ($fc.parsed) { $fc.parsed.deadline_changes } else { $null }
     elapsed_ms = if ($fc.parsed) { $fc.parsed.elapsed_ms } else { $null }
   }
+  # CLiC stays on demand. This only looks at the local tab list for an explicit expired-session URL.
+  Invoke-ClicTabNotice
   if (-not $fcChanged) {
-    Write-SyncLog @{ step = 'complete'; status = 'ok'; skipped_full_sync = $true }
+    # Read-only local snapshot status. Stale means "old", not "signed out": fast-check just verified
+    # eBwise. A stale snapshot gets an eBwise-only refresh, never deep-sync, CLiC or calendar sync.
+    $snap = Invoke-AgentStep @('snapshot-status')
+    $snapState = if ($snap.exit_code -ne 0 -or -not $snap.parsed) { 'unknown' }
+      elseif ($snap.parsed.paused -eq $true) { 'paused' }
+      elseif ($snap.parsed.freshness) { [string]$snap.parsed.freshness } else { 'unknown' }
+    if ($snapState -ne 'stale') {
+      Write-SyncLog @{ step = 'snapshot-status'; status = $snapState }
+      Write-SyncLog @{ step = 'complete'; status = 'ok'; skipped_full_sync = $true }
+      exit 0
+    }
+    Write-SyncLog @{
+      step = 'snapshot-status'; status = 'stale'
+      last_error = if ($snap.parsed.last_error) { [string]$snap.parsed.last_error } else { $null }
+      age_seconds = $snap.parsed.age_seconds
+    }
+    if (-not (Invoke-RefreshStep)) {
+      Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'refresh'; stale_refresh = $true }
+      exit 1
+    }
+    Write-SyncLog @{ step = 'complete'; status = 'ok'; skipped_full_sync = $true; stale_refresh = $true }
     exit 0
   }
 }
@@ -301,39 +491,22 @@ try {
 } catch {}
 
 # 1. Refresh encrypted DPAPI snapshot from the dedicated browser (Chrome/Edge CDP or Ego)
-$refresh = Invoke-AgentStep @('refresh')
-if ($refresh.exit_code -ne 0) {
-  $errCode = Get-ErrorCode $refresh 'refresh_failed'
-  Write-SyncLog @{ step = 'refresh'; status = 'error'; error = $errCode }
-  if ($errCode -eq 'login_required') {
-    Send-WindowsToast -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.')
-  } elseif ($errCode -eq 'user_control') {
-    Send-WindowsToast -Title (L 'MMU 自动同步已暂停' 'MMU background sync paused') -Body (L 'Ego Space 当前由你手动占用，用完归还后会自动恢复同步。' 'You are using the Ego Space; sync resumes after you hand it back.')
-  } elseif ($errCode -eq 'cdp_unavailable') {
-    Send-WindowsToast -Action 'start-browser' -Title (L 'MMU 专用浏览器未启动' 'MMU browser is not running') -Body (L '无法连接 Chrome/Edge (127.0.0.1:9224)。请在 PowerShell 运行：.\mmu.cmd start-browser' 'Cannot reach Chrome/Edge (127.0.0.1:9224). In PowerShell run: .\mmu.cmd start-browser')
-  } elseif ($errCode -eq 'app_data_redirected') {
-    Send-WindowsToast -Title (L 'MMU 同步无法写入本地数据' 'MMU sync cannot save local data') -Body (L '应用数据目录被重定向 (WinError 17)。请从普通 PowerShell 或计划任务运行同步。' 'App data folder is redirected (WinError 17). Run sync from a normal PowerShell window or the scheduled task.')
-  } else {
-    Send-WindowsToast -Title (L 'MMU 自动同步异常' 'MMU background sync failed') -Body (L "快照刷新失败 ($errCode)。请在 PowerShell 运行：.\mmu.cmd doctor" "Snapshot refresh failed ($errCode). In PowerShell run: .\mmu.cmd doctor")
-  }
+# Failure notifications are cooldown-throttled: a pending fast-check receipt can retry every 15 minutes.
+if (-not (Invoke-RefreshStep)) {
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'refresh' }
   exit 1
 }
-Clear-ToastCooldown -Key 'ebwise-login_required'
-Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
-Write-SyncLog @{ step = 'refresh'; status = 'ok' }
+# Full-only schedules (fast-check off) still get the passive CLiC tab notice once per run.
+# The fast-check path already ran it above. This never runs clic-sync.
+if (-not $FastCheck) { Invoke-ClicTabNotice }
 
 # 2. Deep-sync active course announcements and assignments
 $deep = Invoke-AgentStep @('deep-sync')
 if ($deep.exit_code -ne 0) {
   $errCode = Get-ErrorCode $deep 'deep_sync_failed'
   Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = $errCode }
-  if ($errCode -eq 'login_required') {
-    Send-WindowsToast -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '抓取公告时会话已过期，请在专用浏览器窗口重新登录。' 'The session expired while reading announcements. Sign in again in the dedicated browser window.')
-  } elseif ($errCode -eq 'cdp_unavailable') {
-    Send-WindowsToast -Action 'start-browser' -Title 'MMU' -Body (L '请启动专用浏览器。' 'Start the dedicated browser.')
-  } else {
-    Send-WindowsToast -Title (L 'MMU 公告抓取异常' 'MMU announcement sync failed') -Body (L "deep-sync 失败 ($errCode)，下次计划运行会自动重试。" "deep-sync failed ($errCode); the next scheduled run retries automatically.")
+  if (-not (Send-EbwiseRecoveryToast -ErrCode $errCode)) {
+    Send-CooldownToast -Key "deep-sync-$errCode" -Title (L 'MMU 公告抓取异常' 'MMU announcement sync failed') -Body (L "deep-sync 失败 ($errCode)，下次计划运行会自动重试。" "deep-sync failed ($errCode); the next scheduled run retries automatically.") | Out-Null
   }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'deep-sync' }
   exit 1
