@@ -271,6 +271,41 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
                         continue
                     pending.append((did, row, f_id, f_name, is_news))
 
+                intro_md = html_to_markdown(listed.get("intro_html") or "").strip()
+                if len(intro_md) >= 20 and re.search(
+                    r"\b(date|time|venue|exam(?:ination)?|mid[-\s]?term|test|quiz|due|deadline|submit|schedule|postpone|cancel|replacement|week\s+\d+)\b",
+                    intro_md,
+                    re.IGNORECASE,
+                ):
+                    intro_did = -f_id
+                    if intro_did not in seen_discussions:
+                        seen_discussions.add(intro_did)
+                        intro_core = {"title": f_name, "author": "", "body_markdown": intro_md, "modified_at": None}
+                        intro_hash = content_hash(intro_core)
+                        prior_intro = prior_discussions.get(intro_did)
+                        intro_ts = prior_intro.get("created_at") if (prior_intro and prior_intro.get("content_hash") == intro_hash) else now
+                        discussions_out.append({
+                            "discussion_id": intro_did,
+                            "listing_modified_at": intro_ts,
+                            "listing_title": f_name,
+                            "course_id": cid,
+                            "course_name": cname,
+                            "forum_module_id": f_id,
+                            "forum_name": f_name,
+                            "is_news_forum": is_news,
+                            "pinned": False,
+                            "title": f_name,
+                            "author": "",
+                            "created_at": intro_ts,
+                            "modified_at": intro_ts,
+                            "body_markdown": intro_md,
+                            "attachments": [],
+                            "source_id": f"moodle:forum:intro:{f_id}",
+                            "source_url": f"{ORIGIN}/mod/forum/view.php?id={f_id}",
+                            "content_hash": intro_hash,
+                            "observed_at": now,
+                        })
+
             jobs = [("discussion_post", item[0]) for item in pending]
             posts = _fetch_details(selected, jobs, size, max_discussions_per_forum)
             detail_calls += (len(jobs) + size - 1) // size

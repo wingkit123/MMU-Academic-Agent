@@ -107,12 +107,16 @@ def _listing(raw, key):
         found[ident] = hashlib.sha256(json.dumps([label, dates]).encode()).hexdigest()
         if len(found) >= 10:
             break
+    intro_nodes = main[0].xpath(".//*[@id='intro' or contains(@class,'activity-description')]")
+    intro_text = " ".join(" ".join(node.xpath(".//text()")).split()) if intro_nodes else ""
+    if intro_text:
+        found["intro"] = hashlib.sha256(intro_text.encode("utf-8")).hexdigest()
     return found
 
 
 def _forum_rows(pin, endpoint, timeout):
     deep = load_deep_cache(pin)
-    forums = [f for f in deep["forums"] if f.get("is_news_forum") or "announcement" in f["name"].lower()]
+    forums = list(deep["forums"])
     session = extract_cdp_session(endpoint, DEFAULT_ORIGIN, extract_sesskey=True, force_refresh=True)
     if str(session.get("userid")) != str(pin) or not session.get("sesskey"):
         raise MoodleError("account_mismatch", "The dedicated browser account changed.")

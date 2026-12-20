@@ -41,9 +41,14 @@ exit 0
 
 _STUBS = {
     "Show-WindowsToastXml": r"""function Show-WindowsToastXml {
-  param([string]$ToastXml)
+  param([string]$ToastXml, [string]$Tag = '', [string]$Group = '', [int]$ExpireMinutes = 0)
   if ($env:FAKE_TOAST_FAIL -eq '1') { throw [InvalidOperationException]::new('fake toast failure') }
   Add-Content -LiteralPath $env:FAKE_TOAST_SINK -Value $ToastXml -Encoding UTF8
+  if ($Tag) { Add-Content -LiteralPath "$env:FAKE_TOAST_SINK.meta" -Value "$Tag|$Group|$ExpireMinutes" -Encoding UTF8 }
+}""",
+    "Remove-WindowsToast": r"""function Remove-WindowsToast {
+  param([string]$Key, [string]$Group = '')
+  Add-Content -LiteralPath "$env:FAKE_TOAST_SINK.removed" -Value "$Key|$Group" -Encoding UTF8
 }""",
     "Test-ToastProtocolRegistered": r"""function Test-ToastProtocolRegistered {
   return ($env:FAKE_PROTOCOL_REGISTERED -eq '1')
@@ -102,7 +107,7 @@ class Harness:
         return self.run_raw(*flags, clic_tab=clic_tab, toast_fail=toast_fail, registered=registered).returncode
 
     def run_raw(self, *flags, clic_tab="absent", toast_fail=False, registered=False):
-        for path in (self.calls, self.log, self.sink):
+        for path in (self.calls, self.log, self.sink, Path(f"{self.sink}.meta"), Path(f"{self.sink}.removed")):
             path.unlink(missing_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MMU_", "FAKE_"))}
         env.update({
@@ -240,9 +245,27 @@ def test_unreadable_snapshot_status_does_not_refresh(harness):
 @needs_pwsh
 def test_fast_check_confirmed_login_required_notifies_open_ebwise(harness):
     harness.respond("fast-check", {"status": "unavailable", "error": "login_required"}, exit_code=1)
-    assert harness.run("-FastCheck", registered=True) == 1
-    assert harness.called() == ["fast-check"]
-    assert harness.notices() == [("submitted", "open-ebwise", "ebwise-login_required")]
+    assert harness.run("-FastCheck", clic_tab="expired", registered=True) == 1
+    assert harness.called() == ["fast-check", "clic-tab-state"]
+    assert harness.notices() == [
+        ("submitted", "open-ebwise", "ebwise-login_required"),
+        ("submitted", "open-clic", "clic-session_expired"),
+    ]
+    meta = Path(f"{harness.sink}.meta").read_text(encoding="utf-8-sig").splitlines()
+    assert meta == [
+        "ebwise-login_required|mmu-academic-agent|15",
+        "clic-session_expired|mmu-academic-agent|15",
+    ]
+
+
+@needs_pwsh
+def test_verified_recovery_removes_windows_toast(harness):
+    harness.set_cooldown("ebwise-login_required")
+    harness.set_cooldown("ebwise-cdp_unavailable")
+    assert harness.run("-FastCheck") == 0
+    removed = Path(f"{harness.sink}.removed").read_text(encoding="utf-8-sig").splitlines()
+    assert "ebwise-login_required|" in removed
+    assert "ebwise-cdp_unavailable|" in removed
 
 
 @needs_pwsh
@@ -417,11 +440,14 @@ def test_full_only_schedule_shows_passive_clic_notice(harness):
 
 
 @needs_pwsh
-def test_full_only_refresh_failure_skips_clic_notice(harness):
+def test_full_only_refresh_failure_still_runs_clic_notice(harness):
     harness.respond("refresh", {"status": "unavailable", "error": "login_required"}, exit_code=1)
     assert harness.run("-SkipCalendar", clic_tab="expired", registered=True) == 1
-    assert harness.called() == ["refresh"]
-    assert harness.notices() == [("submitted", "open-ebwise", "ebwise-login_required")]
+    assert harness.called() == ["refresh", "clic-tab-state"]
+    assert harness.notices() == [
+        ("submitted", "open-ebwise", "ebwise-login_required"),
+        ("submitted", "open-clic", "clic-session_expired"),
+    ]
 
 
 @needs_pwsh

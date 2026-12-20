@@ -59,32 +59,89 @@ function Build-ToastXml {
   return '<toast activationType="protocol" launch="{0}"><visual><binding template="ToastGeneric"><text>{1}</text><text>{2}</text></binding></visual><actions>{3}</actions></toast>' -f $safeLaunch,$safeTitle,$safeBody,$buttons
 }
 
+$toastGroup = 'mmu-academic-agent'
+
+function Get-ToastTag {
+  param([string]$Key)
+  if (-not $Key) { return '' }
+  $safe = ($Key -replace '[^A-Za-z0-9_.-]', '_')
+  if ($safe.Length -gt 64) { $safe = $safe.Substring(0, 64) }
+  return $safe
+}
+
 function Show-WindowsToastXml {
   # The only part that talks to Windows. Throws (or reports a non-zero child exit) when the toast is not shown.
-  param([string]$ToastXml)
+  param([string]$ToastXml, [string]$Tag = '', [string]$Group = '', [int]$ExpireMinutes = 0)
+  $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
   if ($PSVersionTable.PSEdition -eq 'Desktop') {
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+    if ($Tag) {
+      try { [Windows.UI.Notifications.ToastNotificationManager]::History.Remove($Tag, $Group, $appId) } catch {}
+    }
     $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
     $xml.LoadXml($ToastXml)
     $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
-    $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+    if ($Tag) {
+      $toast.Tag = $Tag
+      $toast.Group = $Group
+    }
+    if ($ExpireMinutes -gt 0) {
+      $toast.ExpirationTime = [DateTimeOffset]::Now.AddMinutes($ExpireMinutes)
+    }
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)
     return
   }
+  $safeTag = $Tag.Replace("'", "''")
+  $safeGroup = $Group.Replace("'", "''")
+  $safeXml = $ToastXml.Replace("'", "''")
   $toastScript = @"
 `$ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+`$appId = '$appId'
+`$tag = '$safeTag'
+`$group = '$safeGroup'
+if (`$tag) {
+  try { [Windows.UI.Notifications.ToastNotificationManager]::History.Remove(`$tag, `$group, `$appId) } catch {}
+  }
 `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-`$xml.LoadXml('$ToastXml')
+`$xml.LoadXml('$safeXml')
 `$toast = [Windows.UI.Notifications.ToastNotification]::new(`$xml)
-`$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+if (`$tag) {
+  `$toast.Tag = `$tag
+  `$toast.Group = `$group
+  }
+if ($ExpireMinutes -gt 0) {
+  `$toast.ExpirationTime = [DateTimeOffset]::Now.AddMinutes($ExpireMinutes)
+  }
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(`$appId).Show(`$toast)
 "@
   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($toastScript))
   $toastProc = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded) -WindowStyle Hidden -Wait -PassThru
   if (-not $toastProc -or $toastProc.ExitCode -ne 0) { throw [InvalidOperationException]::new('toast_process_failed') }
+}
+
+function Remove-WindowsToast {
+  param([string]$Key, [string]$Group = $toastGroup)
+  $tag = Get-ToastTag -Key $Key
+  if (-not $tag) { return }
+  $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+  try {
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+      [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+      [Windows.UI.Notifications.ToastNotificationManager]::History.Remove($tag, $Group, $appId)
+      return
+    }
+    $safeTag = $tag.Replace("'", "''")
+    $safeGroup = $Group.Replace("'", "''")
+    $rmScript = @"
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.ToastNotificationManager]::History.Remove('$safeTag', '$safeGroup', '$appId')
+"@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($rmScript))
+    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded) -WindowStyle Hidden -Wait | Out-Null
+  } catch {}
 }
 
 function Test-ToastProtocolRegistered {
@@ -115,7 +172,7 @@ function Get-ToastManualHint {
 }
 
 function Send-WindowsToast {
-  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [string]$Key = '')
+  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [string]$Key = '', [int]$ExpireMinutes = 0)
   # Sets $script:lastToastOk and logs one 'notify' line (action/key/error type only). 'submitted' means
   # Windows accepted the toast; it does not prove the user saw it.
   $script:lastToastOk = $false
@@ -128,9 +185,14 @@ function Send-WindowsToast {
     $hint = Get-ToastManualHint -Action $Action
     if ($hint -and -not $Body.Contains($hint.cmd)) { $toastBody = "$Body $($hint.text)" }
   }
+  $toastTag = Get-ToastTag -Key $Key
   try {
     $toastXml = Build-ToastXml -Title $Title -Body $toastBody -Action $effectiveAction -Registered $registered
-    Show-WindowsToastXml -ToastXml $toastXml
+    if ($toastTag) {
+      Show-WindowsToastXml -ToastXml $toastXml -Tag $toastTag -Group $toastGroup -ExpireMinutes $ExpireMinutes
+    } else {
+      Show-WindowsToastXml -ToastXml $toastXml
+    }
   } catch {
     # Notification failure must never abort sync logging.
     $toastFailure = if ($_.Exception.Message -eq 'toast_process_failed') { 'toast_process_failed' } else { $_.Exception.GetType().Name }
@@ -143,7 +205,10 @@ function Send-WindowsToast {
   try { Write-SyncLog $notifyEntry } catch {}
 }
 
-$toastCooldownHours = 3.0
+# Default 14 min (~0.233h) aligns with the 15-min FastCheck schedule so minor execution drift
+# never skips a run and doubles the interval to 30 min. Each re-send replaces the old toast by Tag/Group.
+$toastCooldownHours = 14.0 / 60.0
+$toastExpireMinutes = 15
 if ($env:MMU_TOAST_COOLDOWN_HOURS) {
   $parsedCooldown = 0.0
   if ([double]::TryParse($env:MMU_TOAST_COOLDOWN_HOURS, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$parsedCooldown) -and $parsedCooldown -ge 0) {
@@ -187,15 +252,16 @@ function Clear-ToastCooldown {
       Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     }
   } catch {}
+  try { Remove-WindowsToast -Key $Key } catch {}
 }
 
 function Send-CooldownToast {
-  param([string]$Key, [string]$Title, [string]$Body, [string]$Action = 'open-log', [double]$Hours = $toastCooldownHours)
+  param([string]$Key, [string]$Title, [string]$Body, [string]$Action = 'open-log', [double]$Hours = $toastCooldownHours, [int]$ExpireMinutes = $toastExpireMinutes)
   if (Test-ToastCooldown -Key $Key -Hours $Hours) {
     Write-SyncLog @{ step = 'notify'; status = 'suppressed'; reason = 'cooldown'; key = $Key; action = $Action }
     return $false
   }
-  Send-WindowsToast -Title $Title -Body $Body -Action $Action -Key $Key
+  Send-WindowsToast -Title $Title -Body $Body -Action $Action -Key $Key -ExpireMinutes $ExpireMinutes
   # Start the cooldown only after Windows accepted the toast, so a failed attempt is retried next run.
   if (-not $script:lastToastOk) { return $false }
   Set-ToastCooldown -Key $Key
@@ -410,6 +476,8 @@ if ($FastCheck) {
     $errCode = Get-ErrorCode $fc 'fast_check_failed'
     Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = $errCode }
     Send-EbwiseRecoveryToast -ErrCode $errCode | Out-Null
+    # Keep passive CLiC expiry check running even when eBwise is signed out.
+    if ($errCode -eq 'login_required') { Invoke-ClicTabNotice }
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
     exit 1
   }
@@ -493,6 +561,7 @@ try {
 # 1. Refresh encrypted DPAPI snapshot from the dedicated browser (Chrome/Edge CDP or Ego)
 # Failure notifications are cooldown-throttled: a pending fast-check receipt can retry every 15 minutes.
 if (-not (Invoke-RefreshStep)) {
+  if (-not $FastCheck) { Invoke-ClicTabNotice }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'refresh' }
   exit 1
 }

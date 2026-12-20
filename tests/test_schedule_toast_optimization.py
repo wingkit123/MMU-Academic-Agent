@@ -174,9 +174,12 @@ def test_login_and_cdp_toast_cooldown_and_recovery_clear(tmp_path, case):
     toast_log = tmp_path / "toasts.jsonl"
     mock_toast = f"""
 function Send-WindowsToast {{
-  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [string]$Key = '')
-  Add-Content -LiteralPath '{toast_log}' -Value (@{{ title=$Title; body=$Body; action=$Action; key=$Key }} | ConvertTo-Json -Compress) -Encoding UTF8
+  param([string]$Title, [string]$Body, [string]$Action = 'open-log', [string]$Key = '', [int]$ExpireMinutes = 0)
+  Add-Content -LiteralPath '{toast_log}' -Value (@{{ title=$Title; body=$Body; action=$Action; key=$Key; expire=$ExpireMinutes }} | ConvertTo-Json -Compress) -Encoding UTF8
   $script:lastToastOk = $true
+}}
+function Remove-WindowsToast {{
+  param([string]$Key, [string]$Group = '')
 }}
 """
     patched_sync = real_sync.replace(marker, mock_toast + "\n" + marker, 1)

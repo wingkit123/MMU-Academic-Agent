@@ -185,7 +185,9 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
         } catch (_) {}
       }
     }
-    return {data: {forum_module_id: forumModuleId, is_news_forum: isNewsForum, discussions}};
+    const introEl = doc.querySelector("#intro, .activity-description");
+    const introHtml = introEl ? String(introEl.innerHTML || "").slice(0, 12000) : "";
+    return {data: {forum_module_id: forumModuleId, is_news_forum: isNewsForum, intro_html: introHtml, discussions}};
   }
 
   if (op === "discussion_post") {
