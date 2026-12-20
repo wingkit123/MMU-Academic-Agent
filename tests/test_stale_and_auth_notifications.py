@@ -607,7 +607,7 @@ def test_doctor_stale_without_error_is_not_reported_as_login_expiry():
     assert item["status"] == WARN
     assert "freshness stale" in item["detail"] and "30h ago" in item["detail"]
     assert "does not mean the sign-in expired" in item["detail"]
-    assert item["hint"] == "Run: mmu.cmd refresh"
+    assert item["hint"] == r"Run: .\mmu.cmd refresh"
 
 
 def test_doctor_login_required_gives_sign_in_hint():
@@ -632,4 +632,4 @@ def test_doctor_first_sync_login_required_is_actionable():
 def test_doctor_other_error_keeps_generic_refresh_hint():
     item = evaluate_snapshot_health(_snapshot(last_error="rate_limited", auth_status="unknown"))
     assert item["status"] == WARN and "last error rate_limited" in item["detail"]
-    assert item["hint"] == "Run: mmu.cmd refresh"
+    assert item["hint"] == r"Run: .\mmu.cmd refresh"

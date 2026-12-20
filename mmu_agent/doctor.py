@@ -124,7 +124,7 @@ def check_browser(cdp_url):
         targets = _get_json(cdp_url + "/json/list")
     except (OSError, ValueError):
         return checks + [_check("dedicated_window", WARN, "Dedicated Chrome/Edge connection is unavailable (window closed or debugging port not answering)",
-                                "Run: mmu.cmd start-browser   (then sign in to eBwise and CLIC in that window)")]
+                                r"Run: .\mmu.cmd start-browser   (then sign in to eBwise and CLIC in that window)")]
     checks.append(_check("dedicated_window", OK, f"Dedicated window is running at {cdp_url}"))
     counts = count_site_tabs(targets)
     try:
@@ -151,7 +151,7 @@ def check_browser(cdp_url):
         checks.append(_check("clic_tab", INFO, "CLiC is disabled in preferences (tab not required)"))
     elif n_clic and _clic_tab_expired(targets):
         checks.append(_check("clic_tab", WARN, "CLiC tab shows the CLiC sign-in page (session expired)",
-                             "Sign in to CLiC again in the dedicated window, then run: mmu.cmd clic-sync"))
+                             r"Sign in to CLiC again in the dedicated window, then run: .\mmu.cmd clic-sync"))
     elif n_clic == 1:
         checks.append(_check("clic_tab", OK, "1 clic tab open"))
     elif n_clic == 0:
@@ -221,12 +221,12 @@ def check_account():
         load_pin()
     except MoodleError as error:
         if error.code == "account_not_pinned":
-            return _check("account", WARN, "No eBwise account is bound yet", "Run: mmu.cmd enroll")
-        return _check("account", FAIL, f"Account binding unreadable ({error.code})", "Run: mmu.cmd enroll")
+            return _check("account", WARN, "No eBwise account is bound yet", r"Run: .\mmu.cmd enroll")
+        return _check("account", FAIL, f"Account binding unreadable ({error.code})", r"Run: .\mmu.cmd enroll")
     except Exception:
         return _check("account", FAIL, "Windows Credential Manager could not be read")
     return _check("account", OK, "An eBwise account is bound (ID not shown)",
-                  "Run: mmu.cmd verify-account   to confirm the browser is signed in to that same account.")
+                  r"Run: .\mmu.cmd verify-account   to confirm the browser is signed in to that same account.")
 
 
 def _scoped_local_snapshot_env():
@@ -248,29 +248,29 @@ def _scoped_local_snapshot_env():
 def evaluate_snapshot_health(snapshot):
     """Unified snapshot health classifier shared by doctor, setup, and diagnostics."""
     if not isinstance(snapshot, dict) or not snapshot:
-        return _check("snapshot", WARN, "No local snapshot yet", "Run: mmu.cmd refresh, then deep-sync and clic-sync")
+        return _check("snapshot", WARN, "No local snapshot yet", r"Run: .\mmu.cmd refresh, then deep-sync and clic-sync")
     state = snapshot.get("state")
     error_code = snapshot.get("error")
     if state == "absent" or error_code == "snapshot_unavailable":
-        return _check("snapshot", WARN, "No local snapshot yet", "Run: mmu.cmd refresh, then deep-sync and clic-sync")
+        return _check("snapshot", WARN, "No local snapshot yet", r"Run: .\mmu.cmd refresh, then deep-sync and clic-sync")
     if error_code == "account_not_pinned":
-        return _check("snapshot", WARN, "No eBwise account is bound yet (account_not_pinned)", "Run: mmu.cmd enroll, then mmu.cmd refresh")
+        return _check("snapshot", WARN, "No eBwise account is bound yet (account_not_pinned)", r"Run: .\mmu.cmd enroll, then .\mmu.cmd refresh")
     if error_code == "snapshot_invalid":
         return _check("snapshot", FAIL, "Local snapshot is corrupted or could not be verified (snapshot_invalid)",
-                      "Run: mmu.cmd refresh to rebuild the local snapshot.")
+                      r"Run: .\mmu.cmd refresh to rebuild the local snapshot.")
     if error_code == "account_mismatch":
         return _check("snapshot", FAIL, "Local snapshot does not match the bound eBwise account (account_mismatch)",
-                      "Run: mmu.cmd verify-account, then mmu.cmd refresh.")
+                      r"Run: .\mmu.cmd verify-account, then .\mmu.cmd refresh.")
     if state == "unavailable" or error_code:
         code_text = f" ({error_code})" if error_code else ""
-        return _check("snapshot", FAIL, f"Local snapshot unavailable{code_text}", "Run: mmu.cmd refresh")
+        return _check("snapshot", FAIL, f"Local snapshot unavailable{code_text}", r"Run: .\mmu.cmd refresh")
     if snapshot.get("paused"):
-        return _check("snapshot", WARN, "Snapshot is paused", "Run: mmu.cmd resume")
+        return _check("snapshot", WARN, "Snapshot is paused", r"Run: .\mmu.cmd resume")
     if not snapshot.get("last_successful_sync"):
         advice = _SNAPSHOT_ERROR_ADVICE.get(snapshot.get("last_error"))
         if advice:
             return _check("snapshot", WARN, f"No successful local snapshot sync yet ({advice[0]})", advice[1])
-        return _check("snapshot", WARN, "No successful local snapshot sync yet", "Run: mmu.cmd refresh")
+        return _check("snapshot", WARN, "No successful local snapshot sync yet", r"Run: .\mmu.cmd refresh")
     freshness = snapshot.get("freshness")
     last_error = snapshot.get("last_error")
     detail = f"Snapshot {state or 'present'}" + (f", freshness {freshness}" if freshness else "")
@@ -290,16 +290,16 @@ def evaluate_snapshot_health(snapshot):
         if type(age) is int and age >= 0:
             detail += f" (last successful sync {age // 3600}h ago)"
         detail += "; no sync error was recorded, and age alone does not mean the sign-in expired"
-    return _check("snapshot", WARN, detail, "Run: mmu.cmd refresh")
+    return _check("snapshot", WARN, detail, r"Run: .\mmu.cmd refresh")
 
 
 _SNAPSHOT_ERROR_ADVICE = {
     "login_required": ("eBwise sign-in expired",
-                       "Sign in to eBwise again in the dedicated browser window, then run: mmu.cmd refresh"),
+                       r"Sign in to eBwise again in the dedicated browser window, then run: .\mmu.cmd refresh"),
     "cdp_unavailable": ("the dedicated browser connection was unavailable",
-                        "Run: mmu.cmd start-browser   (keep it open/minimized), then run: mmu.cmd refresh"),
+                        r"Run: .\mmu.cmd start-browser   (keep it open/minimized), then run: .\mmu.cmd refresh"),
     "session_changed": ("the eBwise session changed during sync",
-                        "Keep one eBwise tab open in the dedicated window, then run: mmu.cmd refresh"),
+                        r"Keep one eBwise tab open in the dedicated window, then run: .\mmu.cmd refresh"),
 }
 
 
@@ -311,7 +311,7 @@ def check_snapshot():
         with scoped():
             result = status()
     except Exception:
-        return _check("snapshot", WARN, "No readable local snapshot yet", "Bind the account first, then run: mmu.cmd refresh")
+        return _check("snapshot", WARN, "No readable local snapshot yet", r"Bind the account first, then run: .\mmu.cmd refresh")
     snapshot = result.get("snapshot", {}) if isinstance(result, dict) else {}
     return evaluate_snapshot_health(snapshot)
 
@@ -456,7 +456,7 @@ def run(cdp_url="http://127.0.0.1:9224"):
     win = next((c for c in checks if c["name"] == "dedicated_window"), None)
     if sched and "installed" in sched.get("detail", "") and win and win["status"] == WARN:
         win["detail"] = "Dedicated Chrome/Edge connection is unavailable (needed for scheduled 09:00/21:00 sync)"
-        win["hint"] = "Run: mmu.cmd start-browser   (keep it open/minimized for background sync, and sign in to eBwise)"
+        win["hint"] = r"Run: .\mmu.cmd start-browser   (keep it open/minimized for background sync, and sign in to eBwise)"
     blocking = [c for c in checks if c["status"] == FAIL]
     pending = [c for c in checks if c["status"] == WARN]
     first = (blocking or pending or [None])[0]
