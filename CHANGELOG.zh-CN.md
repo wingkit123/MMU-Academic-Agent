@@ -3,6 +3,18 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.6] - 2026-12-20
+
+修复 `fast-check` 在含简介的 Moodle 论坛页崩溃的问题，并在官网与 Wiki 补全一键更新说明。
+
+### Fixed
+- **`fast-check` 简介哈希崩溃**：修复 `mmu_agent/fast_check.py` 解析 `#intro` / `.activity-description` 时未定义变量 `node`（`NameError` / `F821`）导致的报错。
+
+### Improved
+- **更新文档补全**：在官网中英双语页面与 Installation Wiki 中补全 `.\mmu.cmd update` 一键更新说明。
+
+---
+
 ## [v0.3.5] - 2026-12-20
 
 补全 Moodle 论坛简介抓取与监控，修复跨行考试时间解析，并优化登录过期通知刷新行为。

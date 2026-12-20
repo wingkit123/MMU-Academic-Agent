@@ -3,6 +3,18 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.6] - 2026-12-20
+
+Fixes a `fast-check` crash on Moodle forum intros and adds one-command update instructions to the website and wiki.
+
+### Fixed
+- **`fast-check` intro hashing crash**: Fixed an undefined `node` variable (`NameError` / `F821`) when hashing `#intro` / `.activity-description` content on Moodle forum pages.
+
+### Improved
+- **Upgrade documentation**: Added `.\mmu.cmd update` instructions to the bilingual website and Installation wiki.
+
+---
+
 ## [v0.3.5] - 2026-12-20
 
 More reliable Moodle forum intro capture, accurate multiline exam time parsing, and cleaner sign-in notifications.

@@ -16,11 +16,11 @@
 
 ---
 
-## [Download v0.3.5 for Windows x64](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.5/MMU-Academic-Agent-v0.3.5-windows.zip)
+## [Download v0.3.6 for Windows x64](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.6/MMU-Academic-Agent-v0.3.6-windows.zip)
 
 **Extract the ZIP and double-click `bootstrap.cmd`.** Keep Chrome or Edge installed. The ZIP includes Python, Node.js, the browser driver and a Google Calendar desktop client. You can use it without Git, an AI subscription or a personal Google Cloud project.
 
-[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.5) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
+[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.6) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
 
 | Setting | What happens |
 | --- | --- |

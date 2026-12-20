@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.5 · <span class="i18n-en" lang="en">10 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 10 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.6 · <span class="i18n-en" lang="en">11 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 11 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.5/MMU-Academic-Agent-v0.3.5-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.6/MMU-Academic-Agent-v0.3.6-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,37 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.5" class="cl-entry is-latest">
+        <article id="v0.3.6" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.6" class="cl-version">v0.3.6</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-20">2026-12-20</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.6" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Fixes a <code>fast-check</code> crash on Moodle forum intros and adds one-command update instructions to the website and wiki.</span><span class="i18n-zh" lang="zh-Hans">修复 <code>fast-check</code> 在含简介的 Moodle 论坛页崩溃的问题，并在官网与 Wiki 补全一键更新说明。</span></p>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong><code>fast-check</code> intro hashing crash</strong>: Fixed an undefined <code>node</code> variable (<code>NameError</code> / <code>F821</code>) when hashing <code>#intro</code> / <code>.activity-description</code> content on Moodle forum pages.</span><span class="i18n-zh" lang="zh-Hans"><strong><code>fast-check</code> 简介哈希崩溃</strong>：修复 <code>mmu_agent/fast_check.py</code> 解析 <code>#intro</code> / <code>.activity-description</code> 时未定义变量 <code>node</code>（<code>NameError</code> / <code>F821</code>）导致的报错。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Upgrade documentation</strong>: Added <code>.\mmu.cmd update</code> instructions to the bilingual website and Installation wiki.</span><span class="i18n-zh" lang="zh-Hans"><strong>更新文档补全</strong>：在官网中英双语页面与 Installation Wiki 中补全 <code>.\mmu.cmd update</code> 一键更新说明。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.5" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.5" class="cl-version">v0.3.5</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-20">2026-12-20</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.5" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

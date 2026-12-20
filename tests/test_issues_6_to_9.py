@@ -193,6 +193,17 @@ def test_fast_listing_is_session_bound_and_detects_edits():
         fast_check._listing(source, "wrong")
 
 
+def test_fast_listing_hashes_forum_intro_and_detects_changes():
+    source = """<body id="page-mod-forum-view"><a href="/login/logout.php?sesskey=fake">out</a>
+    <main id="region-main"><div id="intro"><p>Date: 22nd December 2026</p></div></main></body>"""
+    baseline = fast_check._listing(source, "fake")
+    assert list(baseline) == ["intro"]
+    changed = fast_check._listing(source.replace("22nd", "23rd"), "fake")
+    assert changed["intro"] != baseline["intro"]
+    class_desc = source.replace('id="intro"', 'class="box activity-description"')
+    assert fast_check._listing(class_desc, "fake")["intro"] == baseline["intro"]
+
+
 def test_auto_write_invalid_preferences_do_not_authorize(monkeypatch):
     for invalid in (False, "true", None):
         path = ego_runtime.runtime_dir() / "user-preferences.json"

@@ -108,7 +108,7 @@ def _listing(raw, key):
         if len(found) >= 10:
             break
     intro_nodes = main[0].xpath(".//*[@id='intro' or contains(@class,'activity-description')]")
-    intro_text = " ".join(" ".join(node.xpath(".//text()")).split()) if intro_nodes else ""
+    intro_text = " ".join(" ".join(t for node in intro_nodes for t in node.xpath(".//text()")).split())
     if intro_text:
         found["intro"] = hashlib.sha256(intro_text.encode("utf-8")).hexdigest()
     return found
