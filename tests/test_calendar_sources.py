@@ -36,6 +36,73 @@ def test_timing_kinds_timed_date_only_week_and_undated():
     assert [u["title"] for u in out["undated"]] == ["Presentation"]
 
 
+def test_multiline_date_and_time_assessment_block():
+    posted = datetime(2026, 12, 10, 9, 0, tzinfo=MYT)
+    body = (
+        "Dear Students,\n\n"
+        "Please be informed that the Mid Term Test will be held as the following schedule:\n\n"
+        "Date: 22nd December 2026 (Tuesday)\n\n"
+        "Time: 8:15 PM - 9:45 PM\n\n"
+        "Mode: Physical\n\n"
+        "Venue: CNMX1001, CNMX1002, CNMX1003\n\n"
+        "Coverage: Lecture 1 to Lecture 4"
+    )
+    out = _notices([_post(-184176, "Mid Term Examination Details", body, posted, course="CDS6314-DATA MINING")])
+    assert len(out["notices"]) == 1
+    notice = out["notices"][0]
+    assert notice["event_date"] == "2026-12-22"
+    assert notice["timing"] == "timed"
+    start = datetime.fromtimestamp(notice["start_epoch"], tz=MYT)
+    end = datetime.fromtimestamp(notice["end_epoch"], tz=MYT)
+    assert (start.hour, start.minute) == (20, 15)
+    assert (end.hour, end.minute) == (21, 45)
+    assert "Time: 8:15 PM - 9:45 PM" in notice["excerpt"]
+    assert "Mode: Physical" in notice["excerpt"]
+    assert "Venue: CNMX1001, CNMX1002, CNMX1003" in notice["excerpt"]
+    assert "Coverage:" not in notice["excerpt"]
+
+
+def test_multiline_time_does_not_bleed_across_assessments():
+    posted = datetime(2026, 11, 20, 9, 0, tzinfo=MYT)
+    body = (
+        "Quiz 1 on 10 December 2026\n\n"
+        "Quiz 2 on 20 December 2026\n"
+        "Time: 2:00 PM - 3:00 PM\n\n"
+        "Test 1\n"
+        "Date: 22 December 2026\n"
+        "Test 2\n"
+        "Date: 25 December 2026\n"
+        "Time: 4:00 PM - 5:00 PM"
+    )
+    out = _notices([_post(99, "Test Schedule", body, posted)])
+    by_date = {n["event_date"]: n for n in out["notices"]}
+    assert by_date["2026-12-10"]["timing"] == "date_only"
+    assert by_date["2026-12-20"]["timing"] == "timed"
+    assert datetime.fromtimestamp(by_date["2026-12-20"]["start_epoch"], tz=MYT).hour == 14
+    assert by_date["2026-12-22"]["timing"] == "date_only"
+    assert by_date["2026-12-25"]["timing"] == "timed"
+    assert datetime.fromtimestamp(by_date["2026-12-25"]["start_epoch"], tz=MYT).hour == 16
+
+
+def test_multiline_time_after_mode_and_venue_is_merged():
+    posted = datetime(2026, 11, 20, 9, 0, tzinfo=MYT)
+    body = (
+        "Midterm Exam\n"
+        "- Date: 22 December 2026\n"
+        "- Mode: Physical\n"
+        "- Venue: AR1001\n"
+        "- Time: 9:00 AM - 11:00 AM\n"
+    )
+    out = _notices([_post(100, "Midterm Exam", body, posted)])
+    assert len(out["notices"]) == 1
+    notice = out["notices"][0]
+    assert notice["timing"] == "timed"
+    start = datetime.fromtimestamp(notice["start_epoch"], tz=MYT)
+    end = datetime.fromtimestamp(notice["end_epoch"], tz=MYT)
+    assert (start.hour, start.minute) == (9, 0)
+    assert (end.hour, end.minute) == (11, 0)
+
+
 def test_newer_announcement_corrects_the_same_assessment_in_place():
     old = _post(10, "Quiz 1", "Quiz 1 will be on 5 December 2026 at 2pm.", datetime(2026, 11, 20, tzinfo=MYT))
     new = _post(11, "Quiz 1 postponed", "Quiz 1 originally on 5 December 2026 is postponed to 12 December 2026 at 2pm.",

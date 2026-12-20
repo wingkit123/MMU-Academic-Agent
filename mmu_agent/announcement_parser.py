@@ -96,6 +96,14 @@ _RESULT_LINE_RE = re.compile(
     r"\b(results?|marks?|grades?|graded|feedback|solutions?|answer\s+scheme|answers?\s+(?:are|will)|scores?)\b",
     re.IGNORECASE,
 )
+_DETAIL_FIELD_RE = re.compile(
+    r"^\s*[-*•]?\s*(?:time|mode|venue|location|room)\s*[:\-]\s*.+",
+    re.IGNORECASE,
+)
+_TIME_FIELD_RE = re.compile(
+    r"^\s*[-*•]?\s*time\s*[:\-]\s*(.+)",
+    re.IGNORECASE,
+)
 _RESCHEDULE_TO_RE = re.compile(
     r"\b(?:postponed|rescheduled|moved|shifted|changed|brought\s+forward|replaced)\b[^.\n]*?\b(?:to|until|on)\b",
     re.IGNORECASE,
@@ -633,7 +641,8 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
         explicit_assessment_found = False
         ambiguous_date = False
         section_heading = ""
-        for line in body.splitlines():
+        lines = body.splitlines()
+        for idx, line in enumerate(lines):
             s = line.strip()
             if not s or _NOISE_LINE_RE.search(s):
                 continue
@@ -669,9 +678,25 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 if after:
                     dates_on_line = after
             _, _, ev_date, _ = dates_on_line[0]
+            detail_lines = [s]
+            time_line = None
+            for nxt_raw in lines[idx + 1:]:
+                nxt = nxt_raw.strip()
+                if not nxt:
+                    continue
+                if extract_dates(nxt, ref_date=ref_date):
+                    break
+                if _DETAIL_FIELD_RE.match(nxt):
+                    detail_lines.append(nxt)
+                    if time_line is None and _TIME_FIELD_RE.match(nxt):
+                        time_line = nxt
+                    continue
+                break
             label = _extract_label_from_line(s, title)
             default_dur = 120 if _MAJOR_ASSESSMENT_RE.search(label) else 60
             span = extract_time_span(s, default_duration_minutes=default_dur)
+            if not span and time_line:
+                span = extract_time_span(time_line, default_duration_minutes=default_dur)
             if span:
                 (sh, sm), (eh, em) = span
                 start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
@@ -694,7 +719,7 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 "end_epoch": int(end_dt.timestamp()),
                 "week_num": None,
                 "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
-                "excerpt": s[:350],
+                "excerpt": " | ".join(detail_lines)[:350],
                 "source_url": source_url,
                 "source_title": title,
                 "confidence": "high",
