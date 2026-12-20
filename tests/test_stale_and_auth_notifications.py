@@ -167,6 +167,15 @@ def test_expired_clic_tab_with_healthy_ebwise_notifies_open_clic_once(harness):
     assert [n[0] for n in harness.notices()] == ["suppressed"]
     assert harness.toasts() == []
 
+    # Even well past the 15-minute eBwise/Outlook/Teams cooldown and past 24 hours (e.g. 2 days), CLiC stays suppressed.
+    from datetime import timedelta
+    harness.cooldown("clic-session_expired").write_text(
+        (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(), encoding="utf-8"
+    )
+    assert harness.run("-FastCheck", clic_tab="expired", registered=True) == 0
+    assert [n[0] for n in harness.notices()] == ["suppressed"]
+    assert harness.toasts() == []
+
     # Tab no longer on the expired URL: cooldown cleared, no notification.
     assert harness.run("-FastCheck", clic_tab="not_expired", registered=True) == 0
     assert harness.notices() == []
@@ -254,7 +263,7 @@ def test_fast_check_confirmed_login_required_notifies_open_ebwise(harness):
     meta = Path(f"{harness.sink}.meta").read_text(encoding="utf-8-sig").splitlines()
     assert meta == [
         "ebwise-login_required|mmu-academic-agent|15",
-        "clic-session_expired|mmu-academic-agent|15",
+        "clic-session_expired|mmu-academic-agent|0",
     ]
 
 

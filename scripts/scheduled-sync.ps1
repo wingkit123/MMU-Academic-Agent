@@ -215,6 +215,15 @@ if ($env:MMU_TOAST_COOLDOWN_HOURS) {
     $toastCooldownHours = $parsedCooldown
   }
 }
+# CLiC sessions expire quickly and are only needed for occasional timetable/exam checks,
+# so throttle CLiC reminders to once every 7 days separately from eBwise, Outlook, and Teams.
+$clicToastCooldownHours = 168.0
+if ($env:MMU_CLIC_TOAST_COOLDOWN_HOURS) {
+  $parsedClicCooldown = 0.0
+  if ([double]::TryParse($env:MMU_CLIC_TOAST_COOLDOWN_HOURS, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$parsedClicCooldown) -and $parsedClicCooldown -ge 0) {
+    $clicToastCooldownHours = $parsedClicCooldown
+  }
+}
 
 function Get-ToastCooldownPath {
   param([string]$Key)
@@ -378,7 +387,7 @@ function Invoke-ClicTabNotice {
   $state = Invoke-ClicTabStateStep
   Write-SyncLog @{ step = 'clic-tab-check'; status = $state }
   if ($state -eq 'expired') {
-    Send-CooldownToast -Key 'clic-session_expired' -Action 'open-clic' -Title (L 'MMU CLiC 登录已过期' 'MMU CLiC sign-in expired') -Body (L '专用浏览器中的 CLiC 标签页显示登录页。请在那里重新登录 CLiC，然后运行 .\mmu.cmd clic-sync 更新 CLiC 数据。' 'The CLiC tab in the dedicated browser shows the sign-in page. Sign in to CLiC there, then run .\mmu.cmd clic-sync to update CLiC data.') | Out-Null
+    Send-CooldownToast -Key 'clic-session_expired' -Action 'open-clic' -Hours $clicToastCooldownHours -ExpireMinutes 0 -Title (L 'MMU CLiC 登录已过期' 'MMU CLiC sign-in expired') -Body (L '专用浏览器中的 CLiC 标签页显示登录页。需要更新课表或考试时间表时再重新登录并运行 .\mmu.cmd clic-sync。' 'The CLiC tab in the dedicated browser shows the sign-in page. Sign in and run .\mmu.cmd clic-sync only when you need to refresh timetable or exam data.') | Out-Null
   } elseif ($state -eq 'not_expired') {
     Clear-ToastCooldown -Key 'clic-session_expired'
   }
