@@ -11,9 +11,10 @@ You can also double-click `bootstrap.cmd`. The v0.3.6 Windows x64 release includ
 
 ## Upgrading
 
-From **v0.3.3 or newer**, run one command in your existing folder:
+From **v0.3.3 or newer**, open PowerShell **inside your extracted folder** (or `cd` to its full path first — do not run from `C:\Windows\System32`):
 
 ```powershell
+cd "C:\path\to\MMU-Academic-Agent"
 .\mmu.cmd update
 ```
 
