@@ -3,6 +3,20 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.5] - 2026-12-20
+
+More reliable Moodle forum intro capture, accurate multiline exam time parsing, and cleaner sign-in notifications.
+
+### Improved
+- **Docs & website polish**: Refined visual geometry, motion, and spec-sheet copy on the student guide site.
+
+### Fixed
+- **Forum intro capture & monitoring**: Deep sync now extracts `#intro` / `.activity-description` text across all Moodle forums regardless of whether discussion posts exist, and `fast-check` monitors all forums with intro hash change detection.
+- **Multiline exam date/time parsing**: Assessment announcements with `Date:` and `Time:` (plus `Mode:`, `Venue:`, `Location:`, `Room:`) split onto separate lines now merge cleanly without bleeding across separate assessments.
+- **Actionable auth notifications**: Restored actionable sync and login notifications, replaced stale auth toasts every 15 minutes to match the scheduled task cadence, cleared them on recovery, and kept CLiC checks running during eBwise `login_required`.
+
+---
+
 ## [v0.3.4] - 2026-12-18
 
 Silent background scheduled sync, lower dedicated browser memory usage, and smarter sign-in notifications.

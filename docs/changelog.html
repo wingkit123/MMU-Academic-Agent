@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=0334">
+  <link rel="stylesheet" href="site.css?v=0333">
 </head>
 <body class="page-changelog">
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.4 · <span class="i18n-en" lang="en">9 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 9 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.5 · <span class="i18n-en" lang="en">10 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 10 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.4/MMU-Academic-Agent-v0.3.4-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.5/MMU-Academic-Agent-v0.3.5-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,39 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.4" class="cl-entry is-latest">
+        <article id="v0.3.5" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.5" class="cl-version">v0.3.5</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-20">2026-12-20</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.5" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">More reliable Moodle forum intro capture, accurate multiline exam time parsing, and cleaner sign-in notifications.</span><span class="i18n-zh" lang="zh-Hans">补全 Moodle 论坛简介抓取与监控，修复跨行考试时间解析，并优化登录过期通知刷新行为。</span></p>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Docs &amp; website polish</strong>: Refined visual geometry, motion, and spec-sheet copy on the student guide site.</span><span class="i18n-zh" lang="zh-Hans"><strong>文档与官网界面优化</strong>：调整学生指南页面的几何排版、动效与参数表文案。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Forum intro capture &amp; monitoring</strong>: Deep sync now extracts <code>#intro</code> / <code>.activity-description</code> text across all Moodle forums regardless of whether discussion posts exist, and <code>fast-check</code> monitors all forums with intro hash change detection.</span><span class="i18n-zh" lang="zh-Hans"><strong>全部论坛简介抓取与监控</strong>：深度同步现会抓取所有 Moodle 论坛的 <code>#intro</code> / <code>.activity-description</code> 文本（无论是否有讨论帖），<code>fast-check</code> 也改为监控全部论坛并将简介哈希纳入变更检测。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Multiline exam date/time parsing</strong>: Assessment announcements with <code>Date:</code> and <code>Time:</code> (plus <code>Mode:</code>, <code>Venue:</code>, <code>Location:</code>, <code>Room:</code>) split onto separate lines now merge cleanly without bleeding across separate assessments.</span><span class="i18n-zh" lang="zh-Hans"><strong>跨行考试日期与时间解析</strong>：考核公告中拆分成多行的 <code>Date:</code>、<code>Time:</code>（及 <code>Mode:</code>、<code>Venue:</code>、<code>Location:</code>、<code>Room:</code>）现会正确合并，不再误合并不同考核项或回落为 <code>08:00 (时间未公布)</code>。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Actionable auth notifications</strong>: Restored actionable sync and login notifications, replaced stale auth toasts every 15 minutes to match the scheduled task cadence, cleared them on recovery, and kept CLiC checks running during eBwise <code>login_required</code>.</span><span class="i18n-zh" lang="zh-Hans"><strong>可操作登录通知刷新</strong>：恢复可操作的同步与登录通知，按 15 分钟计划任务周期删旧重弹过期提醒（恢复后自动清除），并在 eBwise <code>login_required</code> 时继续执行 CLiC 检查。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.4" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.4" class="cl-version">v0.3.4</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-18">2026-12-18</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.4" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
