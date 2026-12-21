@@ -13,22 +13,22 @@ You can also double-click `bootstrap.cmd`. The v0.3.8 Windows x64 release includ
 
 From **v0.3.3 or newer**, update from **either PowerShell or CMD**:
 
-- **Fastest (works in both):** Open your extracted folder in File Explorer, click the address bar, type `powershell` or `cmd`, press Enter, then run:
+- **Fastest (works in both):** Open your `MMU-Academic-Agent` folder in File Explorer, click the address bar, type `powershell` or `cmd`, press Enter, then run (make sure the prompt is not `C:\Windows\System32`):
 
   ```text
   .\mmu.cmd update
   ```
 
-- **From any folder (including `C:\Windows\System32`), using full path:**
+- **From any folder (including `C:\Windows\System32`), replace `C:\Users\YourName\MMU-Academic-Agent` with your actual folder path:**
 
   **PowerShell:**
   ```powershell
-  & "C:\path\to\MMU-Academic-Agent\mmu.cmd" update
+  & "C:\Users\YourName\MMU-Academic-Agent\mmu.cmd" update
   ```
 
   **CMD:**
   ```cmd
-  "C:\path\to\MMU-Academic-Agent\mmu.cmd" update
+  "C:\Users\YourName\MMU-Academic-Agent\mmu.cmd" update
   ```
 
 It downloads the latest release from GitHub, verifies its SHA-256 checksum, installs it to `%LOCALAPPDATA%\MMU-Academic-Agent\app\<version>`, and points `app\current` at it while keeping your data and settings. Use `.\mmu.cmd update -Check` to check without installing.
