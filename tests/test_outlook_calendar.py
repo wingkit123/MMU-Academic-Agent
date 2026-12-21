@@ -254,3 +254,121 @@ def test_calendar_sync_and_ics_export_include_outlook_notices(monkeypatch):
 
     ics_preview = ics_export.export_ics(scope="deadlines", dry_run=True, now=NOW)
     assert any(ev["kind"] == "notice-class_change" for ev in ics_preview["events"])
+
+
+def test_class_replacement_multiline_calendar_body_online_and_24h_sender_match():
+    from mmu_agent import announcement_parser as ap
+
+    courses = [
+        {"id": 16520, "name": "CDS6224-STATISTICAL DATA ANALYSIS"},
+        {"id": 16564, "name": "CDS6214-DATA SCIENCE FUNDAMENTALS"},
+    ]
+    ts = int(datetime(2026, 12, 21, 10, 45, tzinfo=MYT).timestamp())
+    discussions = [
+        {
+            "discussion_id": 98679,
+            "course_id": 16564,
+            "course_name": "CDS6214-DATA SCIENCE FUNDAMENTALS",
+            "forum_name": "Announcements",
+            "title": "Week 7 Class Replacement",
+            "created_at": ts,
+            "modified_at": ts,
+            "body_markdown": (
+                "The coming Friday, 25th December 2026 is a public holiday.\n"
+                "Date: 24th December 2026, Thursday\n"
+                "Time: 2:00-4:00pm\n"
+                "Venue: [Online Class Meet Link](https://ebwise.mmu.edu.my/mod/page/view.php?id=173411)"
+            ),
+            "source_url": "https://ebwise.mmu.edu.my/mod/forum/discuss.php?d=98679",
+        },
+        {
+            "discussion_id": 98680,
+            "course_id": 16564,
+            "course_name": "CDS6214-DATA SCIENCE FUNDAMENTALS",
+            "forum_name": "Announcements",
+            "title": "Week 7 - TT1L",
+            "created_at": ts,
+            "modified_at": ts,
+            "body_markdown": (
+                "Class on 23th December 2026 will be conducted online as announced by MMU as the online T&L day."
+            ),
+            "source_url": "https://ebwise.mmu.edu.my/mod/forum/discuss.php?d=98680",
+        },
+        {
+            "discussion_id": 98686,
+            "course_id": 16520,
+            "course_name": "CDS6224-STATISTICAL DATA ANALYSIS",
+            "forum_name": "Announcements",
+            "title": "Week 7 Teaching Calendar & Announcement",
+            "created_at": ts,
+            "modified_at": ts,
+            "body_markdown": (
+                "Monday, 21 December - Lab 6 (Part 1)\n\n"
+                "TT1L: 8:00 AM-10:00 AM\n\n"
+                "Replacement Lecture 7\n\n"
+                "Wednesday, 23 December 2026 at 8:00 PM\n\n"
+                "Section: TC1L\n\n"
+                "Class mode: Teams. Link :\n\n"
+                "[Replacement Class (PH: Christmas) - Lecture 7](https://teams.microsoft.com/meet/490159189467995?p=abc)"
+            ),
+            "source_url": "https://ebwise.mmu.edu.my/mod/forum/discuss.php?d=98686",
+        },
+    ]
+    from datetime import date
+    res = ap.extract_announcement_notices(discussions, week1_monday=date(2026, 11, 9))
+    by_disc = {n["discussion_id"]: n for n in res["notices"]}
+
+    assert 98679 in by_disc
+    assert by_disc[98679]["event_date"] == "2026-12-24"
+    assert by_disc[98679]["timing"] == "timed"
+
+    assert 98680 in by_disc
+    assert by_disc[98680]["event_date"] == "2026-12-23"
+    assert by_disc[98680]["category"] == "class_change"
+    assert by_disc[98680]["timing"] == "date_only"
+
+    assert 98686 in by_disc
+    assert by_disc[98686]["event_date"] == "2026-12-23"
+    assert by_disc[98686]["timing"] == "timed"
+    assert by_disc[98686]["meeting_url"].startswith("https://teams.microsoft.com/")
+
+    # Outlook course group email with term prefix and 24-hour range
+    msg = {
+        **_msg(
+            "grp1",
+            "Replacement Class (PH: Christmas) - Lecture 7",
+            "没有预览。 周三 2026-12-23 20:00 - 22:00 无冲突 回复",
+            sender="2630CDS6224-TC1L@mmu.edu.my",
+            received="2026-12-21T10:55:00+08:00",
+        ),
+        "sender_name": "[2630] CDS6224 - TC1L",
+    }
+    outlook_notices, review = oc.extract_outlook_notices([msg], courses=courses, now=ts, return_review=True)
+    assert len(outlook_notices) == 1
+    assert review == []
+    assert outlook_notices[0]["course_id"] == 16520
+    assert outlook_notices[0]["match_reason"] == "sender_course_code"
+    assert outlook_notices[0]["timing"] == "timed"
+    start_dt = datetime.fromtimestamp(outlook_notices[0]["start_epoch"], tz=MYT)
+    end_dt = datetime.fromtimestamp(outlook_notices[0]["end_epoch"], tz=MYT)
+    assert (start_dt.hour, start_dt.minute) == (20, 0)
+    assert (end_dt.hour, end_dt.minute) == (22, 0)
+
+    # eBwise-forwarded Outlook email must ignore the Moodle "by ... - Monday, 21 Dec 2026, 10:42 AM" header
+    fwd_msg = {
+        **_msg(
+            "fwd1",
+            "UGRD-FCI-CDS6214-2630: Week 7 - TT1L",
+            "UGRD-FCI-CDS6214-2630 » Forums » Announcements » Week 7 - TT1L DK Week 7 - TT1L "
+            "by Dr. Ku Day Chyi - Monday, 21 December 2026, 10:42 AM Dear students, "
+            "Class on 23th December 2026 will be conducted online as announced by MMU as the online T&L day.",
+            sender="noreply@ebwise.mmu.edu.my",
+            received="2026-12-21T10:58:00+08:00",
+        ),
+        "sender_name": "Dr. Ku Day Chyi (via eBwise)",
+    }
+    fwd_notices = oc.extract_outlook_notices([fwd_msg], courses=courses, now=ts)
+    assert len(fwd_notices) == 1
+    assert fwd_notices[0]["event_date"] == "2026-12-23"
+    assert fwd_notices[0]["timing"] == "date_only"
+

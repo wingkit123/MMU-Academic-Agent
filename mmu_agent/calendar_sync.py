@@ -945,6 +945,31 @@ def _existing_for_plan(calendar_id, plan, state):
     return existing, truncated
 
 
+def _is_tba_downgrade(ev, remote):
+    """True when a planned date-only TBA marker would overwrite an existing timed event on the same date."""
+    if not isinstance(remote, dict) or remote.get("_from_state"):
+        return False
+    ev_start = str(ev.get("start") or "")
+    ev_end = str(ev.get("end") or "")
+    ev_summary = str(ev.get("summary") or "")
+    is_planned_tba = (
+        ev_start.endswith("T08:00:00+08:00") and ev_end.endswith("T08:30:00+08:00")
+    ) or "(时间未公布)" in ev_summary or "(time TBA)" in ev_summary
+    if not is_planned_tba:
+        return False
+    r_start = str((remote.get("start") or {}).get("dateTime") or "")
+    r_end = str((remote.get("end") or {}).get("dateTime") or "")
+    r_summary = str(remote.get("summary") or "")
+    if not r_start or not r_end or r_start[:10] != ev_start[:10]:
+        return False
+    remote_is_tba = (
+        ("T08:00:00" in r_start and "T08:30:00" in r_end)
+        or "(时间未公布)" in r_summary
+        or "(time TBA)" in r_summary
+    )
+    return not remote_is_tba
+
+
 def classify_plan(plan, existing, state):
     """Split planned events into create / update / skip without writing anything."""
     actions = []
@@ -954,6 +979,8 @@ def classify_plan(plan, existing, state):
         if remote is None:
             action = "create"
         elif local and local.get("event_id") == remote["id"] and local.get("fingerprint") == ev["fingerprint"]:
+            action = "skip"
+        elif _is_tba_downgrade(ev, remote):
             action = "skip"
         else:
             action = "update"
@@ -1062,6 +1089,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             "outlook_review_candidates": outlook_review,
             "syllabus_events": sum(1 for n in syllabus_notices if n in notices),
             "undated_items": [{k: u.get(k) for k in ("course_name", "title", "source", "reason")} for u in undated],
+            "unparsed_high_signal": parsed_notices.get("unparsed_high_signal", []),
             "writes_performed": 0,
             "review_required": ambiguous,
             "events": [{k: ev[k] for k in ("sync_key", "kind", "summary", "start", "end", "color")} for ev in plan],

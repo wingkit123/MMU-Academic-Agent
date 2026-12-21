@@ -23,7 +23,14 @@ from .outlook_parser import OUTLOOK_HOME_URL
 from .outlook_store import load_outlook_cache
 
 _COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,5}\d{3,5}[A-Z]?)\b")
+_SENDER_COURSE_CODE_RE = re.compile(r"(?<![A-Z])([A-Z]{2,5}\d{3,5}[A-Z]?)\b")
 _EBWISE_NOTIFY_SENDER = "noreply@ebwise.mmu.edu.my"
+_EBWISE_POST_HEADER_RE = re.compile(
+    r"(?:\bForums?\s*[»>]\s*[^\n»>]+?\s*[»>]\s*[^\n]+?\s+)?\bby\s+[^\n—–\-]{2,80}?\s+[-–—]\s+"
+    r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+\d{1,2}\s+[A-Za-z]+\s+20\d{2}"
+    r"(?:,?\s+\d{1,2}:\d{2}\s*(?:AM|PM))?",
+    re.IGNORECASE,
+)
 _TITLE_PREFIX_RE = re.compile(r"\b(?:prof(?:essor)?|assoc\.?\s*prof\.?|dr|ts|ir|mr|mrs|ms|miss|madam|encik|puan|cik)\.?\s+", re.IGNORECASE)
 _CAMPUS_EVENT_NOISE_RE = re.compile(
     r"\b(club|society|carnival|webinar|workshop|career\s+fair|hackathon|competition|scholarship|"
@@ -139,6 +146,11 @@ def _match_course(text, sender_name, sender_email, course_index):
         return ("outlook", "MMU eBwise (Outlook)"), "ebwise_noreply"
 
     if sender_low.endswith("@mmu.edu.my") or sender_low.endswith(".mmu.edu.my"):
+        sender_local = sender_low.split("@", 1)[0].upper()
+        for src in ((sender_name or "").upper(), sender_local):
+            for code in _SENDER_COURSE_CODE_RE.findall(src):
+                if code in code_map:
+                    return code_map[code], "sender_course_code"
         person = _normalize_person(sender_name)
         if person and person in lecturer_map:
             matches = sorted(lecturer_map[person], key=lambda item: item[0])
@@ -193,6 +205,11 @@ def extract_outlook_notices(messages, *, courses=None, discussions=None, now=Non
     """
     now_epoch = int(time.time()) if now is None else int(now)
     course_index = _build_course_index(courses, discussions=discussions)
+    ebwise_titles = {
+        str(d.get("title") or "").strip().lower()
+        for d in (discussions or [])
+        if isinstance(d, dict) and str(d.get("title") or "").strip()
+    }
     notices = []
     review_candidates = []
     seen_keys = set()
@@ -204,6 +221,13 @@ def extract_outlook_notices(messages, *, courses=None, discussions=None, now=Non
         preview = str(msg.get("preview") or "").strip()
         sender_name = str(msg.get("sender_name") or "").strip()
         sender_email = str(msg.get("sender_email") or "").strip()
+        # Skip truncated eBwise notification emails when the full forum discussion is already cached.
+        if _EBWISE_NOTIFY_SENDER in sender_email.lower() and ebwise_titles:
+            norm_subj = re.sub(r"^(?:(?:re|fw|fwd)\s*:\s*)+", "", subject, flags=re.IGNORECASE).strip()
+            if ":" in norm_subj:
+                norm_subj = norm_subj.split(":", 1)[1].strip()
+            if norm_subj.lower() in ebwise_titles:
+                continue
         combined = f"{subject}\n{preview}".strip()
         if not combined or _NOISE_LINE_RE.search(combined):
             continue
@@ -216,7 +240,11 @@ def extract_outlook_notices(messages, *, courses=None, discussions=None, now=Non
             continue
 
         posted_at, ref_date = _parse_received_at(msg.get("received_at"), fallback_epoch=now_epoch)
-        ev_date = _pick_event_date(combined, ref_date=ref_date)
+        # Strip Moodle forum post metadata header so "by <author> - Monday, 21 December 2026, 10:42 AM"
+        # is never mistaken for the actual event date or time.
+        parse_preview = _EBWISE_POST_HEADER_RE.sub(" ", preview).strip()
+        parse_text = f"{subject}\n{parse_preview}".strip()
+        ev_date = _pick_event_date(parse_text, ref_date=ref_date)
         if ev_date is None:
             continue
 
@@ -246,7 +274,7 @@ def extract_outlook_notices(messages, *, courses=None, discussions=None, now=Non
         title = _extract_title(subject, combined, category)
         is_major = bool(_MAJOR_ASSESSMENT_RE.search(combined))
         default_dur = 120 if (category == "class_change" or is_major) else 60
-        span = extract_time_span(combined, default_duration_minutes=default_dur)
+        span = extract_time_span(parse_text, default_duration_minutes=default_dur)
         if span:
             (sh, sm), (eh, em) = span
             start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)

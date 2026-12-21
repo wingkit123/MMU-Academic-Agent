@@ -43,6 +43,9 @@ _TIME_RANGE_RE = re.compile(
     r"(?P<eh>\d{1,2})(?:[:.](?P<em2>\d{2}))?\s*(?P<eap>am|pm)\b",
     re.IGNORECASE,
 )
+_TIME_RANGE_24H_RE = re.compile(
+    r"\b(?P<sh>[01]?\d|2[0-3]):(?P<sm>[0-5]\d)\s*[-–—]\s*(?P<eh>[01]?\d|2[0-3]):(?P<em2>[0-5]\d)\b",
+)
 _TIME_SINGLE_RE = re.compile(
     r"\b(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?\s*(?P<ap>am|pm)\b",
     re.IGNORECASE,
@@ -70,7 +73,9 @@ _ASSESSMENT_RE = re.compile(
 _BLENDED_RE = re.compile(r"\bblended\s+learning\b", re.IGNORECASE)
 _CLASS_CHANGE_RE = re.compile(
     r"\b(replacement(?:\s+for|\s+(?:class(?:es)?|lecture|tutorial|lab|session))|"
-    r"online\s+(?:class(?:es)?|teaching|learning|lecture|tutorial)|"
+    r"(?:class(?:es)?|lecture|tutorial|lab|session)\s+replacement|"
+    r"online\s+(?:class(?:es)?|teaching|learning|lecture|tutorial|session|mode|t\s*&\s*l)|"
+    r"(?:conducted|held|moved|switched|changed)\s+online|"
     r"reschedul(?:e|ed|ing)|cancel(?:led|ed)?)\b",
     re.IGNORECASE,
 )
@@ -412,6 +417,13 @@ def extract_time_span(text, default_duration_minutes=90):
             if (end_hm[0] * 60 + end_hm[1]) > (start_hm[0] * 60 + start_hm[1]):
                 return start_hm, end_hm
 
+    m24 = _TIME_RANGE_24H_RE.search(text)
+    if m24:
+        start_hm = (int(m24.group("sh")), int(m24.group("sm")))
+        end_hm = (int(m24.group("eh")), int(m24.group("em2")))
+        if (end_hm[0] * 60 + end_hm[1]) > (start_hm[0] * 60 + start_hm[1]):
+            return start_hm, end_hm
+
     m2 = _TIME_SINGLE_RE.search(text)
     if m2:
         start_hm = _to_24h(m2.group("h"), m2.group("m"), m2.group("ap"))
@@ -575,9 +587,18 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
     sections_map = load_section_profile() if sections is None else (sections or {})
     notices = []
     undated = []
+    unparsed_high_signal = []
     seen = set()
 
+    _HIGH_SIGNAL_RE = re.compile(
+        r"\b(replacement|online|reschedul|postpon|cancel|exam|mid[-\s]?term|quiz|test|"
+        r"assignment|project|deadline|due\s+(?:date|by|on)|submission|viva|presentation)\b",
+        re.IGNORECASE,
+    )
+
     for disc in discussions or []:
+        before_count = len(notices)
+        before_undated = len(undated)
         disc_id = disc.get("discussion_id")
         course_id = disc.get("course_id")
         course_name = disc.get("course_name") or f"Course {course_id}"
@@ -697,6 +718,14 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
             span = extract_time_span(s, default_duration_minutes=default_dur)
             if not span and time_line:
                 span = extract_time_span(time_line, default_duration_minutes=default_dur)
+            if span is None and re.match(r"^\s*date\s*[:\-]", s, re.IGNORECASE):
+                for look_i in range(idx + 1, len(lines)):
+                    nxt = lines[look_i].strip()
+                    if not nxt:
+                        continue
+                    if re.match(r"^\s*time\s*[:\-]", nxt, re.IGNORECASE):
+                        span = extract_time_span(nxt, default_duration_minutes=default_dur)
+                    break
             if span:
                 (sh, sm), (eh, em) = span
                 start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
@@ -817,13 +846,21 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 _add(notice)
 
         # 5. Multi-section weekly schedule / online-or-replacement bullet items (e.g., "Week 5 Teaching Calendar")
+        branch5_emitted = False
         if not explicit_assessment_found and not _CLASS_CHANGE_RE.search(title):
             body_has_online = bool(re.search(r"\b(online|replacement|teams\.microsoft\.com)\b", raw_markdown, re.IGNORECASE))
             if body_has_online:
+                lines = [
+                    ln.strip()
+                    for ln in raw_markdown.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").splitlines()
+                ]
                 cur_date = None
                 cur_heading = ""
-                for raw_line in raw_markdown.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").splitlines():
-                    s_raw = raw_line.strip()
+                pending_label = ""
+                idx = 0
+                while idx < len(lines):
+                    s_raw = lines[idx]
+                    idx += 1
                     if not s_raw or _POST_HEADER_RE.match(s_raw):
                         continue
                     s_clean = _MD_LINK_RE.sub(lambda m: m.group(1), s_raw).strip(" -*•\t")
@@ -832,30 +869,67 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                     line_dates = extract_dates(s_clean, ref_date=ref_date)
                     line_span = extract_time_span(s_clean, default_duration_minutes=120)
                     line_url = extract_meeting_url(s_raw)
+                    if not line_dates and not line_span:
+                        if _CLASS_CHANGE_RE.search(s_clean) and len(s_clean) <= 80:
+                            pending_label = s_clean
+                        continue
                     if line_dates and not line_span:
                         cur_date = line_dates[0][2]
                         cur_heading = s_clean
+                        if not _CLASS_CHANGE_RE.search(s_clean):
+                            pending_label = ""
                         continue
                     ev_date = line_dates[0][2] if line_dates else cur_date
                     if ev_date is None or not line_span:
                         continue
+                    # Look ahead through short metadata lines (Section:, Teams link) before next date/time block
+                    meta_lines = []
+                    meta_url = line_url
+                    j = idx
+                    while j < len(lines) and len(meta_lines) < 4:
+                        nxt_raw = lines[j]
+                        if not nxt_raw:
+                            j += 1
+                            continue
+                        nxt_clean = _MD_LINK_RE.sub(lambda m: m.group(1), nxt_raw).strip(" -*•\t")
+                        if not nxt_clean:
+                            j += 1
+                            continue
+                        if extract_dates(nxt_clean, ref_date=ref_date) or extract_time_span(nxt_clean, default_duration_minutes=120):
+                            break
+                        if _CLASS_CHANGE_RE.search(nxt_clean) and not extract_meeting_url(nxt_raw) and not re.search(r"\bsection\s*:", nxt_clean, re.IGNORECASE):
+                            break
+                        meta_lines.append(nxt_clean)
+                        if not meta_url:
+                            meta_url = extract_meeting_url(nxt_raw)
+                        j += 1
+                    meta_text = " | ".join(meta_lines)
                     is_online_or_rep = bool(
-                        line_url
+                        meta_url
                         or re.search(r"\b(online|replacement)\b", s_clean, re.IGNORECASE)
                         or re.search(r"\b(online|replacement)\b", cur_heading, re.IGNORECASE)
+                        or pending_label
                     )
                     if not is_online_or_rep:
                         continue
-                    if not matches_section(s_clean, course_name, sections_map) or not matches_section(cur_heading, course_name, sections_map):
+                    sec_check_text = f"{s_clean} {meta_text}" if pending_label else s_clean
+                    if not matches_section(sec_check_text, course_name, sections_map):
+                        pending_label = ""
+                        continue
+                    if not pending_label and not matches_section(cur_heading, course_name, sections_map):
                         continue
                     (sh, sm), (eh, em) = line_span
                     start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
                     end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
-                    sec_tokens = [m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(s_clean)]
+                    sec_tokens = [m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(sec_check_text)]
                     sec_prefix = " ".join(dict.fromkeys(sec_tokens))
-                    heading_tail = cur_heading.split("—", 1)[-1].split("-", 1)[-1].strip() if cur_heading else title
+                    if pending_label:
+                        heading_tail = pending_label
+                    else:
+                        heading_tail = cur_heading.split("—", 1)[-1].split("-", 1)[-1].strip() if cur_heading else title
                     item_title = f"{sec_prefix} {heading_tail}".strip() if sec_prefix else heading_tail
                     item_title = item_title[:72] or title[:72]
+                    excerpt = f"{s_clean} | {meta_text}".strip(" |")[:350] if meta_text else s_clean[:350]
                     notice = {
                         "discussion_id": disc_id,
                         "course_id": course_id,
@@ -869,16 +943,83 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                         "end_epoch": int(end_dt.timestamp()),
                         "week_num": None,
                         "reminder_days": [1],
-                        "excerpt": s_clean[:350],
+                        "excerpt": excerpt,
                         "source_url": source_url,
                         "source_title": title,
-                        "confidence": "high" if line_url else "medium",
+                        "confidence": "high" if meta_url else "medium",
                         "timing": "timed",
                         "posted_at": ts,
                     }
-                    if line_url:
-                        notice["meeting_url"] = line_url
+                    if meta_url:
+                        notice["meeting_url"] = meta_url
                     _add(notice)
+                    branch5_emitted = True
+                    pending_label = ""
+                    idx = j
+
+        # 6. Fallback for short single-date class-change notices where keywords only appear in the body (e.g., "Week 7 - TT1L")
+        if (
+            not explicit_assessment_found
+            and not _CLASS_CHANGE_RE.search(title)
+            and not branch5_emitted
+            and _CLASS_CHANGE_RE.search(body)
+            and not _NOISE_LINE_RE.search(body)
+            and matches_section(title, course_name, sections_map)
+        ):
+            body_dates = extract_dates(body, ref_date=ref_date)
+            unique_dates = list(dict.fromkeys(d[2] for d in body_dates))
+            if len(unique_dates) == 1:
+                ev_date = unique_dates[0]
+                span = extract_time_span(body, default_duration_minutes=120)
+                if span:
+                    (sh, sm), (eh, em) = span
+                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
+                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
+                else:
+                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT)
+                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
+                meeting_url = extract_meeting_url(raw_markdown)
+                notice = {
+                    "discussion_id": disc_id,
+                    "course_id": course_id,
+                    "course_name": course_name,
+                    "forum_name": forum_name,
+                    "category": "class_change",
+                    "slug": _slug(f"{title}-online") if re.search(r"\bonline\b", body, re.IGNORECASE) else _slug(title),
+                    "title": title[:72],
+                    "event_date": ev_date.isoformat(),
+                    "start_epoch": int(start_dt.timestamp()),
+                    "end_epoch": int(end_dt.timestamp()),
+                    "week_num": None,
+                    "reminder_days": [1],
+                    "excerpt": body[:400],
+                    "source_url": source_url,
+                    "source_title": title,
+                    "confidence": "medium",
+                    "timing": "timed" if span else "date_only",
+                    "posted_at": ts,
+                }
+                if meeting_url:
+                    notice["meeting_url"] = meeting_url
+                _add(notice)
+
+        # Surface high-signal dated notices that produced zero calendar items instead of dropping them silently.
+        if (
+            len(notices) == before_count
+            and len(undated) == before_undated
+            and not _RESULT_LINE_RE.search(title)
+            and not _NOISE_LINE_RE.search(full_text)
+            and _HIGH_SIGNAL_RE.search(full_text)
+            and extract_dates(full_text, ref_date=ref_date)
+        ):
+            unparsed_high_signal.append({
+                "discussion_id": disc_id,
+                "course_id": course_id,
+                "course_name": course_name,
+                "title": title[:120],
+                "source_url": source_url,
+                "reason": "high_signal_unparsed",
+            })
 
     notices = resolve_corrections(notices)
     if estimated:
@@ -887,4 +1028,10 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 notice["review_required"] = True
                 notice["week_anchor"] = "estimated_from_timetable"
     notices.sort(key=lambda n: (n["start_epoch"], n["discussion_id"] or 0, n["slug"]))
-    return {"week1_monday": wk1.isoformat() if wk1 else None, "week1_estimated": estimated, "notices": notices, "undated": undated}
+    return {
+        "week1_monday": wk1.isoformat() if wk1 else None,
+        "week1_estimated": estimated,
+        "notices": notices,
+        "undated": undated,
+        "unparsed_high_signal": unparsed_high_signal,
+    }
