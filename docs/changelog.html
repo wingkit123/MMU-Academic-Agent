@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.7 · <span class="i18n-en" lang="en">12 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 12 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.8 · <span class="i18n-en" lang="en">13 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 13 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.7/MMU-Academic-Agent-v0.3.7-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.8/MMU-Academic-Agent-v0.3.8-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,31 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.7" class="cl-entry is-latest">
+        <article id="v0.3.8" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.8" class="cl-version">v0.3.8</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-21">2026-12-21</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.8" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Fixes a false-positive <code>ambiguous_correction</code> block when an exam announcement mentions a timetable-clash email deadline.</span><span class="i18n-zh" lang="zh-Hans">修复考试公告提及“撞课请于某日前发邮件”时触发 <code>ambiguous_correction</code> 误拦截日历同步的问题。</span></p>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Timetable-clash email deadline filter</strong>: Ignored administrative contact/clash lines (such as *&quot;If you have any timetable clashes with the examination, kindly email me by or before 31 December 2026&quot;*) when extracting explicit assessment dates, so they no longer create a duplicate <code>(time TBA)</code> event or block Google Calendar sync with <code>ambiguous_correction</code>.</span><span class="i18n-zh" lang="zh-Hans"><strong>撞课申报邮件截止行过滤</strong>：在显式考试/测验日期提取中忽略行政沟通/撞课申报行（例如 *“If you have any timetable clashes with the examination, kindly email me by or before 31 December 2026”*），不再误生成重复的 <code>(时间未公布)</code> 事件或导致 Google Calendar 同步被 <code>ambiguous_correction</code> 拦截。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.7" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.7" class="cl-version">v0.3.7</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-21">2026-12-21</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.7" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

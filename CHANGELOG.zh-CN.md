@@ -3,6 +3,15 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.8] - 2026-12-21
+
+修复考试公告提及“撞课请于某日前发邮件”时触发 `ambiguous_correction` 误拦截日历同步的问题。
+
+### Fixed
+- **撞课申报邮件截止行过滤**：在显式考试/测验日期提取中忽略行政沟通/撞课申报行（例如 *“If you have any timetable clashes with the examination, kindly email me by or before 31 December 2026”*），不再误生成重复的 `(时间未公布)` 事件或导致 Google Calendar 同步被 `ambiguous_correction` 拦截。
+
+---
+
 ## [v0.3.7] - 2026-12-21
 
 更准确的调课/补课与 Outlook 跨行日程解析，防止 TBA 占位事件覆盖已有带时间日程，降低 CLiC 过期提醒频率，并改进 PowerShell/CMD 升级提示。

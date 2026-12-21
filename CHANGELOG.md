@@ -3,6 +3,15 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.8] - 2026-12-21
+
+Fixes a false-positive `ambiguous_correction` block when an exam announcement mentions a timetable-clash email deadline.
+
+### Fixed
+- **Timetable-clash email deadline filter**: Ignored administrative contact/clash lines (such as *"If you have any timetable clashes with the examination, kindly email me by or before 31 December 2026"*) when extracting explicit assessment dates, so they no longer create a duplicate `(time TBA)` event or block Google Calendar sync with `ambiguous_correction`.
+
+---
+
 ## [v0.3.7] - 2026-12-21
 
 More accurate class replacement and Outlook schedule parsing, protection against overwriting timed calendar events with TBA placeholders, quieter CLiC expiry alerts, and clearer PowerShell/CMD upgrade hints.
