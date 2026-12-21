@@ -179,3 +179,27 @@ def test_invariant_ebwise_beats_truncated_outlook_and_syllabus():
     merged = sc.merge_notices(ann_notices, [], outlook_notices=outlook_notices)
     assert len(merged) == 1
     assert merged[0]["event_date"] == "2026-12-24"
+
+
+def test_cob6223_midterm_ignores_timetable_clash_email_deadline():
+    disc = _disc(
+        98766,
+        16572,
+        "COB6223-ORGANISATIONAL BEHAVIOUR",
+        "Announcement: Mid-Term Test",
+        (
+            "Dear students,\n\n"
+            "Please be informed that the Mid-Term Test will be conducted as follows:\n\n"
+            "Date: 28 January 2027 (Thursday)\n"
+            "Time: 8:00 PM – 9:15 PM\n"
+            "Venue: CNMX1001, CNMX1002 and CNMX1003\n\n"
+            "If you have any timetable clashes with the examination, kindly email me by or before 31 December 2026 for further consideration."
+        ),
+    )
+    parsed = ap.extract_announcement_notices([disc], week1_monday=date(2026, 11, 9))
+    assert len(parsed["notices"]) == 1
+    notice = parsed["notices"][0]
+    assert notice["event_date"] == "2027-01-28"
+    assert notice["timing"] == "timed"
+    assert not notice.get("review_required")
+    assert "8:00 PM" in notice["excerpt"]

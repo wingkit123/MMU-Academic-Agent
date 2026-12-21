@@ -101,6 +101,11 @@ _RESULT_LINE_RE = re.compile(
     r"\b(results?|marks?|grades?|graded|feedback|solutions?|answer\s+scheme|answers?\s+(?:are|will)|scores?)\b",
     re.IGNORECASE,
 )
+_ADMIN_REQUEST_LINE_RE = re.compile(
+    r"\b(?:(?:timetable|exam(?:ination)?|schedule)\s+clash(?:es)?|clash(?:es)?\s+with\s+(?:the\s+)?(?:exam(?:ination)?|test))\b"
+    r"|\b(?:kindly|please)\s+(?:email|contact|notify|inform|reach\s+out\s+to)\b[^.\n]*\b(?:by(?:\s+or\s+before)?|before|no\s+later\s+than)\b",
+    re.IGNORECASE,
+)
 _DETAIL_FIELD_RE = re.compile(
     r"^\s*[-*•]?\s*(?:time|mode|venue|location|room)\s*[:\-]\s*.+",
     re.IGNORECASE,
@@ -676,7 +681,7 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
             if not dates_on_line:
                 continue
             has_assessment = bool(_ASSESSMENT_RE.search(s)) or (bool(_ASSESSMENT_RE.search(title)) and re.search(r"\b(date|on|time)\b", s, re.IGNORECASE))
-            if not has_assessment or _RESULT_LINE_RE.search(s):
+            if not has_assessment or _RESULT_LINE_RE.search(s) or _ADMIN_REQUEST_LINE_RE.search(s):
                 continue
             if not matches_section(s, course_name, sections_map):
                 continue
