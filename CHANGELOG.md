@@ -3,6 +3,21 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.7] - 2026-12-21
+
+More accurate class replacement and Outlook schedule parsing, protection against overwriting timed calendar events with TBA placeholders, quieter CLiC expiry alerts, and clearer PowerShell/CMD upgrade hints.
+
+### Fixed
+- **Calendar & Outlook parsing accuracy**: Improved class replacement and multiline schedule parsing, matched course codes from `@mmu.edu.my` sender names/addresses, stripped Moodle forum post headers so post timestamps are not mistaken for event times, and skipped duplicate truncated eBwise notification emails when the full discussion is cached.
+- **TBA downgrade guard**: Prevented date-only `(time TBA)` / `(时间未公布)` placeholders from overwriting existing timed Google Calendar events on the same date, and surfaced `unparsed_high_signal` notices for manual review.
+- **CLiC expiry toast cooldown**: Throttled CLiC sign-in expiry Windows Toast reminders to a 7-day cooldown.
+- **PowerShell-ready `doctor` hints**: Prefixed `mmu.cmd` hints in `doctor` output with `.\` so they copy-paste cleanly in PowerShell.
+
+### Improved
+- **Upgrade instructions**: Updated website and Installation wiki guides to cover both PowerShell and CMD, including opening the extracted folder before running `.\mmu.cmd update`.
+
+---
+
 ## [v0.3.6] - 2026-12-20
 
 Fixes a `fast-check` crash on Moodle forum intros and adds one-command update instructions to the website and wiki.

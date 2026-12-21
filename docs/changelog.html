@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.6 · <span class="i18n-en" lang="en">11 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 11 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.7 · <span class="i18n-en" lang="en">12 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 12 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.6/MMU-Academic-Agent-v0.3.6-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.7/MMU-Academic-Agent-v0.3.7-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,40 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.6" class="cl-entry is-latest">
+        <article id="v0.3.7" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.7" class="cl-version">v0.3.7</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-21">2026-12-21</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.7" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">More accurate class replacement and Outlook schedule parsing, protection against overwriting timed calendar events with TBA placeholders, quieter CLiC expiry alerts, and clearer PowerShell/CMD upgrade hints.</span><span class="i18n-zh" lang="zh-Hans">更准确的调课/补课与 Outlook 跨行日程解析，防止 TBA 占位事件覆盖已有带时间日程，降低 CLiC 过期提醒频率，并改进 PowerShell/CMD 升级提示。</span></p>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Calendar &amp; Outlook parsing accuracy</strong>: Improved class replacement and multiline schedule parsing, matched course codes from <code>@mmu.edu.my</code> sender names/addresses, stripped Moodle forum post headers so post timestamps are not mistaken for event times, and skipped duplicate truncated eBwise notification emails when the full discussion is cached.</span><span class="i18n-zh" lang="zh-Hans"><strong>日历与 Outlook 解析准确率</strong>：改进调课/补课与跨行时间表解析，支持从 <code>@mmu.edu.my</code> 发件人名称/邮箱匹配课程代码，剥离 Moodle 论坛发帖元信息头避免误抓发帖时间，并在已缓存完整讨论帖时跳过截断的 eBwise 通知邮件。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>TBA downgrade guard</strong>: Prevented date-only <code>(time TBA)</code> / <code>(时间未公布)</code> placeholders from overwriting existing timed Google Calendar events on the same date, and surfaced <code>unparsed_high_signal</code> notices for manual review.</span><span class="i18n-zh" lang="zh-Hans"><strong>TBA 降级保护</strong>：防止仅有日期的 <code>(time TBA)</code> / <code>(时间未公布)</code> 占位事件覆盖同一天已有的带时间 Google Calendar 事件，并暴露 <code>unparsed_high_signal</code> 高信号公告供手动核查。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>CLiC expiry toast cooldown</strong>: Throttled CLiC sign-in expiry Windows Toast reminders to a 7-day cooldown.</span><span class="i18n-zh" lang="zh-Hans"><strong>CLiC 过期提醒冷却</strong>：将 CLiC 登录过期 Windows 通知冷却周期调整为 7 天。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>PowerShell-ready <code>doctor</code> hints</strong>: Prefixed <code>mmu.cmd</code> hints in <code>doctor</code> output with <code>.\</code> so they copy-paste cleanly in PowerShell.</span><span class="i18n-zh" lang="zh-Hans"><strong><code>doctor</code> PowerShell 提示</strong>：为 <code>doctor</code> 输出中的 <code>mmu.cmd</code> 命令统一加上 <code>.\</code> 前缀，便于在 PowerShell 中直接复制运行。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Upgrade instructions</strong>: Updated website and Installation wiki guides to cover both PowerShell and CMD, including opening the extracted folder before running <code>.\mmu.cmd update</code>.</span><span class="i18n-zh" lang="zh-Hans"><strong>升级文档说明</strong>：更新官网与 Installation Wiki，覆盖 PowerShell 和 CMD 两种方式，并提醒先进入解压目录再运行 <code>.\mmu.cmd update</code>。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.6" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.6" class="cl-version">v0.3.6</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+              
             </div>
             <time class="cl-date" datetime="2026-12-20">2026-12-20</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.6" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

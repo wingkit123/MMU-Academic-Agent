@@ -3,6 +3,21 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.7] - 2026-12-21
+
+更准确的调课/补课与 Outlook 跨行日程解析，防止 TBA 占位事件覆盖已有带时间日程，降低 CLiC 过期提醒频率，并改进 PowerShell/CMD 升级提示。
+
+### Fixed
+- **日历与 Outlook 解析准确率**：改进调课/补课与跨行时间表解析，支持从 `@mmu.edu.my` 发件人名称/邮箱匹配课程代码，剥离 Moodle 论坛发帖元信息头避免误抓发帖时间，并在已缓存完整讨论帖时跳过截断的 eBwise 通知邮件。
+- **TBA 降级保护**：防止仅有日期的 `(time TBA)` / `(时间未公布)` 占位事件覆盖同一天已有的带时间 Google Calendar 事件，并暴露 `unparsed_high_signal` 高信号公告供手动核查。
+- **CLiC 过期提醒冷却**：将 CLiC 登录过期 Windows 通知冷却周期调整为 7 天。
+- **`doctor` PowerShell 提示**：为 `doctor` 输出中的 `mmu.cmd` 命令统一加上 `.\` 前缀，便于在 PowerShell 中直接复制运行。
+
+### Improved
+- **升级文档说明**：更新官网与 Installation Wiki，覆盖 PowerShell 和 CMD 两种方式，并提醒先进入解压目录再运行 `.\mmu.cmd update`。
+
+---
+
 ## [v0.3.6] - 2026-12-20
 
 修复 `fast-check` 在含简介的 Moodle 论坛页崩溃的问题，并在官网与 Wiki 补全一键更新说明。
