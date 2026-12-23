@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MMU 学业看板（本地只读）</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      color: var(--accent);
+    }
+    .brand .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #fff;
+    }
+    button:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.6; cursor: default; }
+
+    nav.tabs {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      overflow-x: auto;
+    }
+    nav.tabs button {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 16px;
+    }
+    nav.tabs button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill.danger { background: rgba(248, 113, 113, 0.16); color: var(--danger); }
+    .pill.warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .pill.ok { background: rgba(74, 222, 128, 0.16); color: var(--ok); }
+    .pill.muted { background: rgba(148, 163, 184, 0.16); color: var(--muted); }
+
+    .item {
+      background: var(--card);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .item-title {
+      font-weight: 600;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+    .item-title a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .item-title a:hover { text-decoration: underline; }
+    .item-meta {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .empty {
+      color: var(--muted);
+      font-size: 13px;
+      padding: 12px 0;
+    }
+
+    /* Calendar */
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+    .cal-dow {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 6px 0;
+      font-weight: 600;
+    }
+    .cal-cell {
+      min-height: 88px;
+      background: var(--card);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cal-cell.other-month { opacity: 0.4; }
+    .cal-cell.today { border-color: var(--accent); }
+    .cal-cell.selected { background: #1d4ed8; }
+    .cal-day-num {
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .cal-chip {
+      font-size: 11px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: rgba(56, 189, 248, 0.2);
+      color: #e0f2fe;
+    }
+    .cal-chip.overdue { background: rgba(248, 113, 113, 0.28); color: #fee2e2; }
+    .cal-chip.soon { background: rgba(251, 191, 36, 0.25); color: #fef3c7; }
+
+    /* Daily Timetable */
+    .day-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .day-pills button.active {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #fff;
+    }
+    .att-bar-wrap {
+      height: 8px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .att-bar {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--ok);
+    }
+    .att-bar.low { background: var(--danger); }
+    input.search {
+      width: 100%;
+      max-width: 320px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>MMU 学业看板（本地只读）</h1>
+      <div id="syncMeta" class="sub">正在加载本地快照...</div>
+    </div>
+    <div class="actions">
+      <button id="refreshBtn" class="primary">🔄 立即同步 eBwise</button>
+      <button id="copyMdBtn">📋 复制 Markdown 汇总</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="active" data-tab="overview">📋 总览与今日</button>
+    <button data-tab="calendar">🗓️ 作业日历</button>
+    <button data-tab="timetable">🕒 每日课表</button>
+    <button data-tab="announcements">📢 公告与出勤</button>
+  </nav>
+
+  <main>
+    <!-- Tab 1: Overview -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2><span>🕒 今日课程</span><span id="todayLabel" class="pill muted"></span></h2>
+          <div id="todayClasses"></div>
+        </div>
+        <div class="card">
+          <h2><span>⏰ 即将到期作业</span><span id="dueCountPill" class="pill muted"></span></h2>
+          <div id="upcomingAssignments"></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h2><span>📊 出勤率概览</span></h2>
+          <div id="overviewAttendance"></div>
+        </div>
+        <div class="card">
+          <h2><span>📢 最新课程公告</span></h2>
+          <div id="overviewAnnouncements"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Calendar -->
+    <section id="tab-calendar" class="tab-panel">
+      <div class="card">
+        <div class="cal-header">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="prevMonthBtn">◀ 上月</button>
+            <strong id="calMonthTitle" style="font-size:16px;min-width:120px;text-align:center;"></strong>
+            <button id="nextMonthBtn">下月 ▶</button>
+            <button id="todayMonthBtn">今天</button>
+          </div>
+          <span class="sub" style="color:var(--muted);font-size:12px;">纯本地日历视图（不同步 Google Calendar）</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+      <div class="card">
+        <h2 id="selectedDayTitle">选中日期事项</h2>
+        <div id="selectedDayList"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Daily Timetable -->
+    <section id="tab-timetable" class="tab-panel">
+      <div class="card">
+        <h2><span>🕒 每周每日课表</span><span id="termPill" class="pill muted"></span></h2>
+        <div class="day-pills" id="dayPills"></div>
+        <div id="dayScheduleList"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Announcements & Attendance -->
+    <section id="tab-announcements" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2><span>📢 全部课程公告</span></h2>
+          <input id="annSearch" class="search" type="search" placeholder="搜索课程名或公告关键词..." />
+          <div id="allAnnouncements"></div>
+        </div>
+        <div class="card">
+          <h2><span>📊 各科出勤率详情</span></h2>
+          <div id="allAttendance"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="token.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

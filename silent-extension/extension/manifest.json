@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "MMU Silent Sync (Read-Only)",
+  "version": "1.0.0",
+  "description": "Silently reads your open MMU eBwise and CLiC pages (read-only) and saves a local JSON snapshot.",
+  "permissions": [
+    "alarms",
+    "notifications",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://ebwise.mmu.edu.my/*",
+    "https://clic.mmu.edu.my/*",
+    "http://127.0.0.1:18765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://ebwise.mmu.edu.my/*"],
+      "js": ["content_ebwise.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://clic.mmu.edu.my/*"],
+      "js": ["content_clic.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "icons": {
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_icon": "icon128.png",
+    "default_popup": "popup.html",
+    "default_title": "MMU Silent Sync"
+  }
+}

@@ -1,0 +1,8 @@
+# Runtime data, local tokens, and logs (never commit!)
+data/
+logs/
+extension/token.js
+__pycache__/
+*.py[cod]
+*.log
+*.tmp

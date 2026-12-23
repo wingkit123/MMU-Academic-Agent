@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      width: 290px;
+      margin: 0;
+      padding: 12px 14px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-size: 13px;
+    }
+    h1 {
+      font-size: 14px;
+      margin: 0 0 10px;
+      color: #38bdf8;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+    .label {
+      font-weight: 600;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+    .meta {
+      color: #94a3b8;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .ok { color: #4ade80; }
+    .warn { color: #fbbf24; }
+    .err { color: #f87171; }
+    .btn-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    button {
+      width: 100%;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 6px;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    #openDashBtn {
+      background: #0284c7;
+    }
+    #syncBtn, #syncClicBtn {
+      background: #334155;
+    }
+    button:hover {
+      filter: brightness(1.08);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <h1>MMU Silent Sync (只读)</h1>
+  <div class="card">
+    <div class="label">本地接收服务 (127.0.0.1:18765)</div>
+    <div id="receiverStatus" class="meta">检测中...</div>
+  </div>
+  <div class="card">
+    <div class="label">eBwise (作业与公告)</div>
+    <div id="ebwiseStatus" class="meta">尚未同步</div>
+  </div>
+  <div class="card">
+    <div class="label">CLiC (课表与出勤率)</div>
+    <div id="clicStatus" class="meta">尚未同步（打开 CLiC 课表/出勤页会自动抓取）</div>
+  </div>
+  <div class="btn-row">
+    <button id="openDashBtn">📊 查看结果 / 日历 / 每日课表</button>
+    <button id="syncBtn">🔄 立即静默同步 eBwise</button>
+    <button id="syncClicBtn">🔄 抓取当前已打开的 CLiC 页面</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
