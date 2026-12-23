@@ -56,7 +56,7 @@ def check_python():
 def check_node():
     node = shutil.which("node")
     if not node:
-        return _check("node", FAIL, "Node.js not found on PATH", "Install Node.js 18+ (needed for the Chrome/Edge driver).")
+        return _check("node", FAIL, "Node.js not found on PATH", "Install Node.js 20+ (needed for the Chrome/Edge driver).")
     try:
         version = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):

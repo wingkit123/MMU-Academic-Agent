@@ -52,7 +52,7 @@ function Get-MmuTools {
   $nodeOk = $false
   if ($node -and (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
     $version = & $node.Source --version
-    $nodeOk = $LASTEXITCODE -eq 0 -and $version -match '^v(\d+)\.' -and [int]$Matches[1] -ge 18
+    $nodeOk = $LASTEXITCODE -eq 0 -and $version -match '^v(\d+)\.' -and [int]$Matches[1] -ge 20
   }
   $missing = @()
   if (-not $python) { $missing += 'Python.Python.3.12' }
@@ -90,7 +90,7 @@ try {
   }
   $tools = Get-MmuTools
   $needNode = $ForceReinstall -or -not (Test-Path -LiteralPath $driver -PathType Leaf)
-  Write-Host 'Step 1/4 - Python 3.11+, Node 18+ with npm, Git'
+  Write-Host 'Step 1/4 - Python 3.11+, Node 20+ with npm, Git'
   if ($tools.Missing.Count) { Write-Host "Missing: $($tools.Missing -join ', ')" }
   else { Write-Host 'System tools ready.' }
   if ($CheckOnly) {
