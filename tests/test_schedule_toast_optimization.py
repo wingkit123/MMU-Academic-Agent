@@ -13,6 +13,7 @@ def _patch_install_schedule(tmp_path: Path, existing_task_snippet: str = "$null"
     scripts = tmp_path / "scripts"
     scripts.mkdir(exist_ok=True)
     shutil.copy(ROOT / "scripts" / "scheduled-sync.ps1", scripts / "scheduled-sync.ps1")
+    shutil.copy(ROOT / "scripts" / "sync-log-view.ps1", scripts / "sync-log-view.ps1")
     (scripts / "toast-protocol.ps1").write_text("function Set-MmuToastProtocol { param([switch]$Remove) }", encoding="ascii")
     real_install = (ROOT / "scripts" / "install-schedule.ps1").read_text(encoding="utf-8")
     mock_prelude = f"""
@@ -166,6 +167,7 @@ def test_login_and_cdp_toast_cooldown_and_recovery_clear(tmp_path, case):
 
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    shutil.copy(ROOT / "scripts" / "sync-log-view.ps1", scripts / "sync-log-view.ps1")
     real_sync = (ROOT / "scripts" / "scheduled-sync.ps1").read_text(encoding="utf-8-sig")
     # Intercept Send-WindowsToast so no real desktop notification is popped. The mock reports success
     # ($script:lastToastOk) like the real one, so Send-CooldownToast starts the cooldown.
@@ -256,6 +258,7 @@ def test_send_windows_toast_in_process_on_desktop_and_fallback_on_pwsh(tmp_path,
         + f"""
 $notifyLang = 'en'
 $logPath = '{tmp_path / "sync.log"}'
+. '{ROOT / "scripts" / "sync-log-view.ps1"}'
 function Start-Process {{
   param($FilePath, $ArgumentList, $WindowStyle, [switch]$Wait)
   Set-Content -LiteralPath '{marker_file}' -Value $FilePath -Encoding UTF8
@@ -277,6 +280,7 @@ def test_fast_check_invokes_python_directly_when_available(tmp_path):
 
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    shutil.copy(ROOT / "scripts" / "sync-log-view.ps1", scripts / "sync-log-view.ps1")
     args_log = tmp_path / "py_args.txt"
     agent_log = tmp_path / "agent_calls.txt"
     mock_py = tmp_path / "mock_python.cmd"

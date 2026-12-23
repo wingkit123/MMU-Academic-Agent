@@ -22,6 +22,7 @@ def test_agent_schedule_switch_combinations_bind_cleanly(tmp_path, shell, outloo
     scripts.mkdir()
     shutil.copy(ROOT / "scripts" / "agent.ps1", scripts / "agent.ps1")
     shutil.copy(ROOT / "scripts" / "scheduled-sync.ps1", scripts / "scheduled-sync.ps1")
+    shutil.copy(ROOT / "scripts" / "sync-log-view.ps1", scripts / "sync-log-view.ps1")
     (scripts / "toast-protocol.ps1").write_text("function Set-MmuToastProtocol {}", encoding="ascii")
 
     # Wrap real install-schedule.ps1 with mocked ScheduledTask cmdlets so no real Windows task is touched.
@@ -73,6 +74,7 @@ def test_schedule_can_disable_previously_enabled_modules(tmp_path, shell, mode):
     scripts.mkdir()
     shutil.copy(ROOT / "scripts" / "agent.ps1", scripts / "agent.ps1")
     shutil.copy(ROOT / "scripts" / "scheduled-sync.ps1", scripts / "scheduled-sync.ps1")
+    shutil.copy(ROOT / "scripts" / "sync-log-view.ps1", scripts / "sync-log-view.ps1")
     (scripts / "toast-protocol.ps1").write_text("function Set-MmuToastProtocol {}", encoding="ascii")
 
     real_install = (ROOT / "scripts" / "install-schedule.ps1").read_text(encoding="utf-8")

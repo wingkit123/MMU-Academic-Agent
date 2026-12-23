@@ -63,6 +63,7 @@ async function runOutlookExtract(page, { isCdp, spaceId, maxMessages, finishPage
         preview = rest.slice(1).join(" ").trim();
       }
       // Labels of row quick-action buttons (e.g. "Mark as unread"); used only as read evidence, stripped before emit.
+      // is_read is the list state before any meeting-link scan opens the message.
       const actionLabels = [];
       for (const btn of el.querySelectorAll('button[title], button[aria-label], [role="button"][title], [role="button"][aria-label]')) {
         if (actionLabels.length >= 30) break;
@@ -99,7 +100,10 @@ async function runOutlookExtract(page, { isCdp, spaceId, maxMessages, finishPage
   }, maxMessages);
 
   if (result?.status === "ok" && Array.isArray(result.messages)) {
-    // Bounded read-only meeting-link capture; any failure leaves preview-only rows.
+    // Bounded meeting-link capture (outlook_meeting_links.mjs): confirmed-read academic rows plus a few
+    // confirmed-unread academic rows with a meeting hint are opened in one temporary same-origin tab.
+    // Opening an unread row may mark it read; is_read stays the value observed in the list above.
+    // Unknown read state and unrelated unread mail are never opened. Any failure leaves preview-only rows.
     let links = null;
     try {
       links = await import(new URL("./outlook_meeting_links.mjs", import.meta.url).href);

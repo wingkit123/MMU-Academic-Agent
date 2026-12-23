@@ -184,6 +184,28 @@ def _teams(payload):
 
 
 def _schedule(payload):
+    if isinstance(payload.get("steps"), list):
+        status = str(payload.get("status") or "unknown").replace("_", " ")
+        lines = [f"Background sync: {status}."]
+        for step in payload["steps"]:
+            if not isinstance(step, dict):
+                continue
+            name = str(step.get("step") or "unknown").replace("-", " ")
+            state = str(step.get("status") or "unknown").replace("_", " ")
+            details = []
+            for key in ("created_count", "updated_count", "skipped_count"):
+                if isinstance(step.get(key), int):
+                    details.append(f"{_words(key)} {step[key]}")
+            for key in ("error", "reason", "failed_step"):
+                if step.get(key):
+                    details.append(str(step[key]).replace("_", " ").replace("-", " "))
+            if step.get("events_may_exist_in_calendar"):
+                details.append("check Google Calendar before retrying")
+            suffix = f" ({'; '.join(details)})" if details else ""
+            lines.append(f"  {name}: {state}{suffix}")
+        if payload.get("hint") and status != "ok":
+            lines.append(f"  Next: {payload['hint']}")
+        return lines
     if payload.get("status") not in {"ok", "installed", "registered"}:
         return None
     lines = ["Background sync is installed."]
@@ -228,6 +250,8 @@ _RENDERERS = {
 
 def render(action, payload):
     status = payload.get("status")
+    if action == "schedule" and isinstance(payload.get("steps"), list):
+        return _schedule(payload)
     if payload.get("error") or status in _FAIL_STATUSES:
         return _error(action, payload)
     special = _RENDERERS.get(action)

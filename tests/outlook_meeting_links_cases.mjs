@@ -5,10 +5,13 @@ import {
   classifyReadEvidence,
   collectReadingPaneState,
   enrichMeetingLinks,
+  isUnreadMeetingCandidate,
   normalizeMeetingUrl,
   pickMeetingUrl,
   resolveCapture,
+  resolveScanConfig,
   scanReadCandidates,
+  selectMeetingCandidates,
   selectReadCandidates,
 } from "../mmu_agent/outlook_meeting_links.mjs";
 
@@ -310,10 +313,19 @@ function row(conv, { evidence = "read", isRead = true, subject = "TCP1101 Replac
 }
 
 {
+  const CONV_PROMO_UNREAD = "AAQkADPromoUnread11=";
+  const CONV_UNREAD_NO_HINT = "AAQkADUnreadNoHint12=";
+  const CONV_UNREAD_VISIBLE = "AAQkADUnreadVisUrl13=";
+  const CONV_UNREAD_MIXED = "AAQkADUnreadMixed014=";
+  const meetPane = (conv) => paneDom({ selectedConv: conv, bodies: [body(1, [a(MEET, "x")])] });
   const routes = {
     [itemUrl(CONV_READ)]: paneDom({ selectedConv: CONV_READ, bodies: [hiddenTeamsBody()] }),
-    [itemUrl(CONV_UNREAD)]: paneDom({ selectedConv: CONV_UNREAD, bodies: [body(1, [a(MEET, "x")])] }),
-    [itemUrl(CONV_UNKNOWN)]: paneDom({ selectedConv: CONV_UNKNOWN, bodies: [body(1, [a(MEET, "x")])] }),
+    [itemUrl(CONV_UNREAD)]: meetPane(CONV_UNREAD),
+    [itemUrl(CONV_UNKNOWN)]: meetPane(CONV_UNKNOWN),
+    [itemUrl(CONV_PROMO_UNREAD)]: meetPane(CONV_PROMO_UNREAD),
+    [itemUrl(CONV_UNREAD_NO_HINT)]: meetPane(CONV_UNREAD_NO_HINT),
+    [itemUrl(CONV_UNREAD_VISIBLE)]: meetPane(CONV_UNREAD_VISIBLE),
+    [itemUrl(CONV_UNREAD_MIXED)]: meetPane(CONV_UNREAD_MIXED),
   };
   const { context, log } = fakeContext(routes);
   const mainDom = paneDom({ selectedConv: CONV_SELECTED, bodies: [body(9, [a(MEET, "Join the class")])] });
@@ -329,20 +341,159 @@ function row(conv, { evidence = "read", isRead = true, subject = "TCP1101 Replac
     row(CONV_UNKNOWN, { evidence: "unknown" }),
     row(CONV_READ),
     { ...row("AAQkADForgedUrl010="), meeting_url: "https://evil.example/x", _read_evidence: "unknown" },
+    row(CONV_PROMO_UNREAD, { evidence: "unread", isRead: false, subject: "Weekend sale", preview: "Join our online session, 50% off", sender: "promo@shop.example" }),
+    row(CONV_UNREAD_NO_HINT, { evidence: "unread", isRead: false, subject: "TCP1101 Assignment 2 marks", preview: "Marks are now on eBwise." }),
+    row(CONV_UNREAD_VISIBLE, { evidence: "unread", isRead: false, subject: "TCP1101 Online class", preview: "Join teams.microsoft.com/l/meetup-join/abc today" }),
+    row(CONV_UNREAD_MIXED, { evidence: "unread", isRead: true, subject: "TCP1101 Online class" }),
   ];
   const summary = await enrichMeetingLinks({ page: mainPage, rows, origin: ORIGIN, allowedOrigins: ALLOWED });
   assert.equal(rows[0].meeting_url, MEET); // selected message read from existing DOM, no navigation
+  assert.equal(rows[1].meeting_url, MEET); // permitted unread meeting candidate opened
+  assert.equal(rows[1].is_read, false); // list state as observed; never rewritten either way
+  assert.equal(rows[2].meeting_url, undefined); // unknown read state never opened
   assert.equal(rows[3].meeting_url, TEAMS);
-  assert.equal(rows[1].meeting_url, undefined);
-  assert.equal(rows[2].meeting_url, undefined);
   assert.equal(rows[4].meeting_url, undefined); // untrusted value dropped
-  assert.deepEqual(log.gotos, [itemUrl(CONV_READ)]); // unread/unknown/selected never navigated
+  assert.equal(rows[7].meeting_url, MEET); // a bare hostname does not supply a usable href
+  for (const i of [5, 6, 8]) assert.equal(rows[i].meeting_url, undefined);
+  // Unknown, unrelated, hint-less, inconsistent and selected rows are never navigated.
+  assert.deepEqual(log.gotos, [itemUrl(CONV_UNREAD), itemUrl(CONV_UNREAD_VISIBLE), itemUrl(CONV_READ)]);
+  assert.equal(log.newPage, 1);
   assert.equal(log.closed, 1);
   assert.equal(log.clicks, 0);
   assert.equal(summary.selected, 1);
-  assert.equal(summary.found, 1);
+  assert.equal(summary.found, 3);
+  assert.equal(summary.unread_candidates, 2);
+  assert.equal(summary.unread_opened, 2);
+  assert.equal(summary.unread_found, 2);
+  assert.equal(JSON.stringify(summary).includes("AAQk"), false); // counts only, no conversation IDs
   for (const r of rows) assert.deepEqual(Object.keys(r).filter((k) => k.startsWith("_")), []);
   passed.push("enrich_end_to_end");
+}
+
+{
+  const unreadRow = (n, extra = {}) => row(`AAQkADUnreadHint0${n}=`, { evidence: "unread", isRead: false, subject: `TCP1101 Online class ${n}`, preview: "See you on Teams.", ...extra });
+  const U = [1, 2, 3, 4].map((n) => `AAQkADUnreadHint0${n}=`);
+  const R1 = "AAQkADReadHinted21=";
+  const R2 = "AAQkADReadPlain022=";
+  const rows = [
+    row("AAQkADUnknownRow23=", { evidence: "unknown", isRead: false, subject: "TCP1101 Online class" }),
+    row("AAQkADPromoUnrd24=", { evidence: "unread", isRead: false, subject: "Flash sale", preview: "Online session today", sender: "promo@shop.example" }),
+    row(R2, { subject: "TCP1101 Assignment 2", preview: "Marks released." }),
+    ...[1, 2, 3, 4].map((n) => unreadRow(n)),
+    row(R1),
+  ];
+  assert.deepEqual(selectMeetingCandidates(rows, { limit: 5, maxUnread: 3 }), { convIds: [U[0], U[1], U[2], R1, R2], unread: [U[0], U[1], U[2]] });
+  assert.deepEqual(selectMeetingCandidates(rows, { limit: 2, maxUnread: 3 }), { convIds: [U[0], U[1]], unread: [U[0], U[1]] });
+  assert.deepEqual(selectMeetingCandidates(rows, { limit: 5, maxUnread: 3, exclude: [U[0]] }).unread, [U[1], U[2], U[3]]);
+  assert.deepEqual(selectMeetingCandidates(rows, { limit: 5, includeUnread: false }), { convIds: [R1, R2], unread: [] });
+  assert.deepEqual(selectMeetingCandidates(rows, { limit: 5, maxUnread: 0 }), { convIds: [R1, R2], unread: [] });
+  assert.deepEqual(selectMeetingCandidates(rows, { limit: 0 }), { convIds: [], unread: [] });
+  assert.deepEqual(selectReadCandidates(rows, { limit: 5 }), [R1, R2]); // read-only selection unchanged
+  assert.equal(isUnreadMeetingCandidate(unreadRow(5, { subject: "TCP1101 线上补课" , preview: "" })), true);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(6, { subject: "TCP1101 Consultation slot", preview: "" })), true);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(7, { evidence: "unknown" })), false);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(8, { isRead: true })), false); // inconsistent evidence
+  assert.equal(isUnreadMeetingCandidate(unreadRow(9, { subject: "TCP1101 Assignment 2", preview: "Marks released." })), false);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(9, { subject: "Online class sale", sender: "shop@example.com" })), false);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(1, { preview: "Join https://mmu.zoom.us/j/123" })), false);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(1, { preview: "Join meet.google.com/abc-defg-hij" })), true);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(1, { preview: "Join http://meet.google.com/abc-defg-hij" })), true);
+  assert.equal(isUnreadMeetingCandidate(unreadRow(1, { preview: "Join https://meet.google.com.evil.example/x" })), true);
+  assert.equal(isUnreadMeetingCandidate({ ...unreadRow(1), meeting_url: MEET }), false);
+  assert.equal(isUnreadMeetingCandidate({ ...unreadRow(1), _convid: "bad id" }), false);
+  passed.push("select_meeting_candidates");
+}
+
+{
+  const rows = [row(CONV_UNREAD, { evidence: "unread", isRead: false, preview: `Join ${MEET}.` })];
+  const fixture = enrichFixture({});
+  const summary = await enrichMeetingLinks({ page: fixture.page, rows, origin: ORIGIN, allowedOrigins: ALLOWED });
+  assert.equal(rows[0].meeting_url, MEET);
+  assert.equal(summary.unread_opened, 0);
+  assert.deepEqual(fixture.log.gotos, []);
+  passed.push("visible_approved_url");
+}
+
+{
+  assert.equal(resolveScanConfig({}).includeUnread, true);
+  assert.equal(resolveScanConfig({}).maxUnread, 3);
+  assert.equal(resolveScanConfig({ maxUnread: 99 }).maxUnread, 5);
+  assert.equal(resolveScanConfig({ maxCandidates: 2, maxUnread: 5 }).maxUnread, 2);
+  assert.equal(resolveScanConfig({ maxCandidates: 99 }).maxCandidates, 10);
+  assert.equal(resolveScanConfig({ maxUnread: -4 }).maxUnread, 0);
+  assert.equal(resolveScanConfig({ includeUnread: false }).includeUnread, false);
+  passed.push("scan_config_bounds");
+}
+
+function enrichFixture(routes, opts = {}) {
+  const { context, log } = fakeContext(routes, opts);
+  const mainDom = paneDom({ selectedConv: "AAQkADNoSuchRow99=", bodies: [body(9, [])] });
+  const page = { evaluate: async (fn, arg) => runInDom(mainDom, `${ORIGIN}/mail/inbox`, fn, arg), context: () => context };
+  return { page, log };
+}
+
+{
+  const unreadIds = [1, 2, 3, 4, 5, 6].map((n) => `AAQkADBoundUnrd${n}0=`);
+  const readIds = [1, 2, 3].map((n) => `AAQkADBoundRead${n}0=`);
+  // Fresh rows per run: enrichMeetingLinks strips internal fields in place.
+  const makeRows = () => [
+    ...unreadIds.map((id, i) => row(id, { evidence: "unread", isRead: false, subject: `TCP1101 Replacement lecture ${i + 1}` })),
+    ...readIds.map((id, i) => row(id, { subject: `TCP1101 Tutorial ${i + 1}` })),
+  ];
+  const routes = Object.fromEntries([...unreadIds, ...readIds].map((id) => [itemUrl(id), paneDom({ selectedConv: id, bodies: [body(1, [a(MEET, "x")])] })]));
+
+  const rows = makeRows();
+  const first = enrichFixture(routes);
+  const summary = await enrichMeetingLinks({ page: first.page, rows, origin: ORIGIN, allowedOrigins: ALLOWED });
+  assert.deepEqual(first.log.gotos, [...unreadIds.slice(0, 3), ...readIds.slice(0, 2)].map(itemUrl));
+  assert.equal(summary.candidates, 5);
+  assert.equal(summary.unread_candidates, 3);
+  assert.equal(summary.unread_opened, 3);
+  assert.equal(summary.found, 5);
+  assert.equal(rows.filter((r) => r.meeting_url).length, 5);
+  assert.equal(first.log.newPage, 1);
+  assert.equal(first.log.closed, 1);
+
+  const second = enrichFixture(routes);
+  const off = await enrichMeetingLinks({ page: second.page, rows: makeRows(), origin: ORIGIN, allowedOrigins: ALLOWED, scanConfig: { includeUnread: false, maxCandidates: 10 } });
+  assert.deepEqual(second.log.gotos, readIds.map(itemUrl));
+  assert.equal(off.unread_opened, 0);
+
+  const third = enrichFixture(routes);
+  await enrichMeetingLinks({ page: third.page, rows: makeRows(), origin: ORIGIN, allowedOrigins: ALLOWED, scanConfig: { maxCandidates: 10, maxUnread: 99 } });
+  assert.equal(third.log.gotos.filter((g) => g.includes("BoundUnrd")).length, 5); // hard cap on unread opens
+  assert.ok(third.log.gotos.length <= 10);
+  passed.push("enrich_unread_bounds");
+}
+
+{
+  const conv = "AAQkADUnreadExtLink1=";
+  const makeRows = () => [row(conv, { evidence: "unread", isRead: false, subject: "TCP1101 Online class", preview: "Click here to join." })];
+  const routes = { [itemUrl(conv)]: paneDom({ selectedConv: conv, bodies: [hiddenTeamsBody()] }) };
+
+  const rows = makeRows();
+  const ok = enrichFixture(routes);
+  const summary = await enrichMeetingLinks({ page: ok.page, rows, origin: ORIGIN, allowedOrigins: ALLOWED });
+  assert.equal(rows[0].meeting_url, TEAMS);
+  assert.deepEqual(ok.log.gotos, [itemUrl(conv)]); // body links (evil.example, javascript:, Teams) never followed
+  assert.ok(ok.log.gotos.every((g) => g.startsWith(`${ORIGIN}/mail/inbox/id/`)));
+  assert.equal(ok.log.clicks, 0);
+  assert.equal(summary.unread_opened, 1);
+
+  const rows2 = makeRows();
+  const redirected = enrichFixture({}, { landOn: () => "https://evil.example/phish" });
+  const res = await enrichMeetingLinks({ page: redirected.page, rows: rows2, origin: ORIGIN, allowedOrigins: ALLOWED });
+  assert.equal(res.aborted, "origin_changed");
+  assert.equal(rows2[0].meeting_url, undefined);
+  assert.deepEqual(redirected.log.gotos, [itemUrl(conv)]);
+  assert.equal(redirected.log.closed, 1);
+
+  const foreign = enrichFixture(routes);
+  const res3 = await enrichMeetingLinks({ page: foreign.page, rows: makeRows(), origin: "https://evil.example", allowedOrigins: ALLOWED });
+  assert.equal(res3.aborted, "origin_not_allowed");
+  assert.equal(foreign.log.newPage, 0);
+  assert.equal(foreign.log.gotos.length, 0);
+  passed.push("unread_no_external_navigation");
 }
 
 {

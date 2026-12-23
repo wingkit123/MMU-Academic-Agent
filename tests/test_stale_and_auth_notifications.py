@@ -72,6 +72,7 @@ class Harness:
     def __init__(self, tmp_path):
         scripts = tmp_path / "repo" / "scripts"
         scripts.mkdir(parents=True)
+        shutil.copy(REPO / 'scripts' / 'sync-log-view.ps1', scripts / 'sync-log-view.ps1')
         src = (REPO / "scripts" / "scheduled-sync.ps1").read_text(encoding="utf-8-sig")
         for name, stub in _STUBS.items():
             src, count = re.subn(rf"(?ms)^function {re.escape(name)}\b.*?^\}}", lambda _m, s=stub: s, src, count=1)

@@ -12,9 +12,10 @@ $action = $Matches[1]
 if ($ValidateOnly) { Write-Output $action; exit 0 }
 if ($action -eq 'open-log') {
   $log = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime\scheduled-sync.log'
-  if (Test-Path -LiteralPath $log -PathType Leaf) {
-    Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $log + '"')
-  }
+  . (Join-Path $PSScriptRoot 'sync-log-view.ps1')
+  $view = Join-Path (Split-Path -Parent $log) 'scheduled-sync-readable.txt'
+  Write-MmuReadableSyncLog -LogPath $log -OutputPath $view | Out-Null
+  Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $view + '"')
   exit 0
 }
 

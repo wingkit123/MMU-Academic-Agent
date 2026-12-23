@@ -40,6 +40,22 @@ def test_error_shows_message_and_next_step():
     assert "{" not in text
 
 
+def test_schedule_run_shows_steps_even_when_failed():
+    text = _render("schedule", {
+        "status": "failed", "steps": [
+            {"step": "outlook-sync", "status": "ok"},
+            {"step": "calendar-write", "status": "error", "error": "gcalendar_auth_required",
+             "events_may_exist_in_calendar": True},
+        ], "hint": "Review the calendar.",
+    })
+    assert "outlook sync: ok" in text
+    assert "calendar write: error" in text
+    assert "gcalendar auth required" in text
+    assert "check Google Calendar" in text
+    assert "Next: Review the calendar." in text
+    assert "{" not in text
+
+
 def test_generic_output_hides_json_and_formats_times():
     text = _render("outlook-sync", {"status": "ok", "synced_at": 1797442460, "items_count": 4,
                                     "folders": ["Inbox"], "items": [{"a": 1}]})

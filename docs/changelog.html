@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.9 · <span class="i18n-en" lang="en">14 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 14 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.10 · <span class="i18n-en" lang="en">15 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 15 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.9/MMU-Academic-Agent-v0.3.9-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.10/MMU-Academic-Agent-v0.3.10-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,32 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.9" class="cl-entry is-latest">
+        <article id="v0.3.10" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.10" class="cl-version">v0.3.10</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-23">2026-12-23</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.10" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Finds meeting links in relevant unread Outlook course notices without you opening them first, and makes sync logs easier to read.</span><span class="i18n-zh" lang="zh-Hans">无需先手动打开，即可从相关的未读 Outlook 课程通知中找到会议链接，同步日志也更易读。</span></p>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Automatic scan of unread course meeting notices</strong>: Outlook Web sync now opens a limited number of relevant unread course meeting notices on its own and reads their meeting links, so you no longer have to select each message first. The scan is bounded by message count and body length. Opening a message this way may mark it as read in Outlook.</span><span class="i18n-zh" lang="zh-Hans"><strong>自动扫描未读课程会议通知</strong>：Outlook Web 同步现会自动打开有限数量的相关未读课程会议通知并读取其中的会议链接，你无需再逐封手动选中。扫描的邮件数量与正文长度均有上限。以这种方式打开邮件可能会在 Outlook 中将其标记为已读。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Validated meeting links</strong>: Meeting links found by the scan pass the same approved-host check before they reach Google Calendar. Other links are dropped.</span><span class="i18n-zh" lang="zh-Hans"><strong>会议链接校验</strong>：扫描得到的会议链接同样须通过已批准域名校验，才会写入 Google Calendar；其他链接一律丢弃。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Readable sync logs</strong>: Sync logs now include a plain-language summary of each run. The machine-readable logs are still kept for troubleshooting.</span><span class="i18n-zh" lang="zh-Hans"><strong>易读的同步日志</strong>：同步日志现包含每次运行的通俗摘要，同时仍保留机器可读日志，便于排查问题。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.9" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.9" class="cl-version">v0.3.9</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
             </div>
             <time class="cl-date" datetime="2026-12-23">2026-12-23</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.9" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -88,7 +109,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.8" class="cl-version">v0.3.8</a>
-
             </div>
             <time class="cl-date" datetime="2026-12-21">2026-12-21</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.8" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -108,7 +128,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.7" class="cl-version">v0.3.7</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-21">2026-12-21</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.7" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -137,7 +156,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.6" class="cl-version">v0.3.6</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-20">2026-12-20</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.6" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -163,7 +181,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.5" class="cl-version">v0.3.5</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-20">2026-12-20</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.5" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -191,7 +208,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.4" class="cl-version">v0.3.4</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-18">2026-12-18</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.4" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -219,7 +235,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.3" class="cl-version">v0.3.3</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-17">2026-12-17</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.3" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -253,7 +268,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.2" class="cl-version">v0.3.2</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -285,7 +299,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.1" class="cl-version">v0.3.1</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-16">2026-12-16</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -319,7 +332,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.0" class="cl-version">v0.3.0</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -357,7 +369,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.2.2" class="cl-version">v0.2.2</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -383,7 +394,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.2.1" class="cl-version">v0.2.1</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-15">2026-12-15</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -411,7 +421,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.2.0" class="cl-version">v0.2.0</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-13">2026-12-13</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.2.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
@@ -434,7 +443,6 @@
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.1.0" class="cl-version">v0.1.0</a>
-              
             </div>
             <time class="cl-date" datetime="2026-12-07">2026-12-07</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/commits/main" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewCommits">Commit History</span> ↗</a>

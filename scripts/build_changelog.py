@@ -100,7 +100,8 @@ def build_html(releases: list[dict]) -> str:
         date = html.escape(rel["date"])
         summary = bilingual(rel["summary"], rel.get("summary_zh"))
         is_latest = idx == 0
-        badge = '<span class="cl-badge" data-i18n="clLatest">LATEST</span>' if is_latest else ""
+        # Badge carries its own newline + indent so non-latest entries emit no whitespace-only line.
+        badge = '\n              <span class="cl-badge" data-i18n="clLatest">LATEST</span>' if is_latest else ""
         tag_link = (
             f'<a href="{REPO_URL}/releases/tag/{ver}" class="cl-tag-link" target="_blank" rel="noopener noreferrer">'
             f'<span data-i18n="clViewRelease">GitHub Release</span> ↗</a>'
@@ -139,8 +140,7 @@ def build_html(releases: list[dict]) -> str:
             f"""        <article id="{ver}" class="cl-entry{' is-latest' if is_latest else ''}">
           <div class="cl-meta">
             <div class="cl-ver-row">
-              <a href="#{ver}" class="cl-version">{ver}</a>
-              {badge}
+              <a href="#{ver}" class="cl-version">{ver}</a>{badge}
             </div>
             <time class="cl-date" datetime="{date}">{date}</time>
             {tag_link}

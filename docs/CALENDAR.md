@@ -203,7 +203,7 @@ The parser reads common table layouts ("Quiz 1 10% Week 4", "Week 7: Mid-Term Te
 .\mmu.cmd schedule -Uninstall
 ```
 
-`-RunNow` prints each step (`refresh`, `deep-sync`, `outlook-sync`, `calendar-write`, `state-save`) with its status and error code, then `"status": "ok"` or `"failed"`. The log is at `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log`. It holds status codes and counts only, never course content.
+`-RunNow` shows each step and its result in the terminal. View Log opens a readable text report. The underlying `%LOCALAPPDATA%\MMU-Academic-Agent\runtime\scheduled-sync.log` is used by the scheduler and contains status codes and counts only, never course content.
 
 Windows notifications appear:
 
@@ -212,6 +212,8 @@ Windows notifications appear:
 - when the calendar was blocked or only partly written
 - with `-IncludeOutlook`, when the number of academic emails goes up
 
-When something needs you, the notification names the command to run (for example `.\mmu.cmd calendar-sync`). Run .\mmu.cmd schedule once after upgrading to enable per-user notification actions. Click Open eBwise Login, Start Dedicated Browser or Open Outlook to focus the dedicated browser or open a tab. Complete sign-in and MFA yourself. View Log opens scheduled-sync.log. Calendar errors open the log directly. Without protocol registration, clicks fall back to the log file. Uninstalling the schedule removes this installation's protocol.
+When something needs you, the notification names the command to run (for example `.\mmu.cmd calendar-sync`). Run .\mmu.cmd schedule once after upgrading to enable per-user notification actions. Click Open eBwise Login, Start Dedicated Browser or Open Outlook to focus the dedicated browser or open a tab. Complete sign-in and MFA yourself. View Log opens a readable report. Calendar errors open the report directly. Without protocol registration, clicks fall back to the readable report. Uninstalling the schedule removes this installation's protocol.
 
 For Outlook, the notification shows counts only, never subjects. Outlook needs the dedicated window started with `.\mmu.cmd start-browser -IncludeOutlook` and signed in.
+
+Outlook sync can open relevant unread course meeting notices to extract approved meeting links. Opening a notice may mark it as read. The default scan opens at most three unread candidates per run and stops when its time budget is reached. Unrelated or unclassified unread mail stays unopened.

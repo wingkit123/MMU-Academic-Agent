@@ -3,6 +3,17 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.10] - 2026-12-23
+
+Finds meeting links in relevant unread Outlook course notices without you opening them first, and makes sync logs easier to read.
+
+### Improved
+- **Automatic scan of unread course meeting notices**: Outlook Web sync now opens a limited number of relevant unread course meeting notices on its own and reads their meeting links, so you no longer have to select each message first. The scan is bounded by message count and body length. Opening a message this way may mark it as read in Outlook.
+- **Validated meeting links**: Meeting links found by the scan pass the same approved-host check before they reach Google Calendar. Other links are dropped.
+- **Readable sync logs**: Sync logs now include a plain-language summary of each run. The machine-readable logs are still kept for troubleshooting.
+
+---
+
 ## [v0.3.9] - 2026-12-23
 
 Keeps online meeting links from Outlook class notices so they appear in Google Calendar events.

@@ -67,6 +67,7 @@ def test_scheduled_partial_failure_is_not_reported_as_skip(tmp_path, shell):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     shutil.copy(ROOT / "scripts/scheduled-sync.ps1", scripts / "scheduled-sync.ps1")
+    shutil.copy(ROOT / "scripts/sync-log-view.ps1", scripts / "sync-log-view.ps1")
     (scripts / "agent.ps1").write_text(r'''
 param([Parameter(ValueFromRemainingArguments=$true)]$Rest)
 if ($Rest[0] -eq 'calendar-sync') {

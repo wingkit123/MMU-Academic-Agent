@@ -16,6 +16,7 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $agentScript = Join-Path $PSScriptRoot 'agent.ps1'
 $runtimeDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime'
 $logPath = Join-Path $runtimeDir 'scheduled-sync.log'
+. (Join-Path $PSScriptRoot 'sync-log-view.ps1')
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
@@ -48,7 +49,11 @@ function Build-ToastXml {
     'open-log' = L '查看日志' 'View Log'
   }
   if (-not $Registered -or -not $labels.ContainsKey($Action)) { $Action = 'open-log' }
-  $launch = if ($Registered) { "mmu-agent://action/$Action" } else { ([uri]$logPath).AbsoluteUri }
+  $launch = if ($Registered) { "mmu-agent://action/$Action" } else {
+    $viewPath = Join-Path (Split-Path -Parent $logPath) 'scheduled-sync-readable.txt'
+    Write-MmuReadableSyncLog -LogPath $logPath -OutputPath $viewPath -Language $notifyLang | Out-Null
+    ([uri]$viewPath).AbsoluteUri
+  }
   $safeLaunch = [Security.SecurityElement]::Escape($launch)
   $safeTitle = [Security.SecurityElement]::Escape($Title)
   $safeBody = [Security.SecurityElement]::Escape($Body)
@@ -691,7 +696,7 @@ if ($cal.exit_code -ne 0) {
   if ($errCode -eq 'gcalendar_auth_required' -or $errMsg -match 'no credentials found|auth login|unauthorized|invalid_grant') {
     Send-WindowsToast -Title (L 'Google Calendar 需要授权' 'Google Calendar needs sign-in') -Body (L '请在 PowerShell 运行一次 .\mmu.cmd calendar-sync，之后后台同步才能写入日历。' 'Run .\mmu.cmd calendar-sync once in PowerShell so background sync can write to your calendar.')
   } else {
-    Send-WindowsToast -Title (L 'MMU 日历同步失败' 'MMU calendar sync failed') -Body (L "Google Calendar 同步出错 ($errCode)。点击通知查看 scheduled-sync.log。" "Google Calendar sync failed ($errCode). Click to open scheduled-sync.log.")
+    Send-WindowsToast -Title (L 'MMU 日历同步失败' 'MMU calendar sync failed') -Body (L "Google Calendar 同步出错 ($errCode)。点击通知查看同步记录。" "Google Calendar sync failed ($errCode). Click to view the sync log.")
   }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'calendar-write' }
   exit 1
