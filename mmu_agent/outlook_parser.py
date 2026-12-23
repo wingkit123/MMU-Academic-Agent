@@ -1,7 +1,7 @@
 """Read-only parser and academic signal classifier for MMU Outlook Web (OWA) messages."""
 import hashlib
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 OUTLOOK_ALLOWED_ORIGINS = (
     "https://outlook.office.com",
@@ -25,6 +25,39 @@ _ACADEMIC_KW_RE = re.compile(
     r"\b(ebwise|clic|mmu|assignment|deadline|due|submit|submission|quiz|test|midterm|exam|final|timetable|attendance|barring|replacement|reschedule|cancel(?:led)?|fyp|capstone|project|lecture|tutorial|lab|trimester|lecturer)\b",
     re.IGNORECASE,
 )
+_MEETING_URL_MAX_LEN = 2048
+_MEETING_URL_BAD_CHARS_RE = re.compile(r"[\s<>\"'`\\\x00-\x1f\x7f]")
+_MEETING_HOST_RE = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+_EBWISE_PAGE_ID_RE = re.compile(r"\d{1,12}")
+
+
+def normalize_meeting_url(value):
+    """Return a canonical approved online-class URL (Teams, Meet, Zoom, eBwise page) or None."""
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw or len(raw) > _MEETING_URL_MAX_LEN or _MEETING_URL_BAD_CHARS_RE.search(raw):
+        return None
+    try:
+        parsed = urlsplit(raw)
+        port = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme.lower() != "https" or parsed.username or parsed.password or port not in (None, 443):
+        return None
+    host = (parsed.hostname or "").lower()
+    if not _MEETING_HOST_RE.fullmatch(host):
+        return None
+    path = parsed.path
+    if host in {"teams.microsoft.com", "meet.google.com", "zoom.us"} or host.endswith(".zoom.us"):
+        if not path or path == "/":
+            return None
+        return f"https://{host}{path}" + (f"?{parsed.query}" if parsed.query else "")
+    if host == "ebwise.mmu.edu.my" and path == "/mod/page/view.php":
+        ids = parse_qs(parsed.query, keep_blank_values=True).get("id") or []
+        if len(ids) == 1 and _EBWISE_PAGE_ID_RE.fullmatch(ids[0]):
+            return f"https://{host}/mod/page/view.php?id={ids[0]}"
+    return None
 
 
 def sanitize_text(value, *, max_len=400):
@@ -111,7 +144,7 @@ def normalize_outlook_messages(raw_messages, *, max_messages=30):
         web_link = row.get("web_link")
         safe_link = web_link.strip() if is_allowed_outlook_url(web_link) else None
         signal = classify_academic_signal(subject, sender_email, preview)
-        normalized.append({
+        entry = {
             "message_id": raw_id,
             "subject": subject or "(No subject)",
             "sender_name": sender_name,
@@ -124,7 +157,11 @@ def normalize_outlook_messages(raw_messages, *, max_messages=30):
             "is_academic": signal["is_academic"],
             "academic_signals": signal["academic_signals"],
             "untrusted_data": True,
-        })
+        }
+        meeting_url = normalize_meeting_url(row.get("meeting_url"))
+        if meeting_url:
+            entry["meeting_url"] = meeting_url
+        normalized.append(entry)
     return normalized
 
 

@@ -19,7 +19,7 @@ from .announcement_parser import (
     extract_time_span,
 )
 from .ego_runtime import is_module_enabled
-from .outlook_parser import OUTLOOK_HOME_URL
+from .outlook_parser import OUTLOOK_HOME_URL, normalize_meeting_url
 from .outlook_store import load_outlook_cache
 
 _COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,5}\d{3,5}[A-Z]?)\b")
@@ -301,7 +301,8 @@ def extract_outlook_notices(messages, *, courses=None, discussions=None, now=Non
         seen_keys.add(stable_key)
 
         reminder_days = ([14, 7, 3, 1] if is_major else [7, 3, 1]) if category == "assessment" else [1]
-        meeting_url = extract_meeting_url(combined)
+        # Prefer the validated reading-pane anchor URL; fall back to a URL visible in the list preview.
+        meeting_url = normalize_meeting_url(msg.get("meeting_url")) or normalize_meeting_url(extract_meeting_url(combined))
         notice = {
             "discussion_id": None,
             "course_id": course_id,

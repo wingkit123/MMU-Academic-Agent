@@ -4,7 +4,7 @@ function emit(obj) {
   console.log("MMU_OUTLOOK_RESULT:" + JSON.stringify(obj));
 }
 
-async function runOutlookExtract(page, { isCdp, spaceId, maxMessages, finishPage }) {
+async function runOutlookExtract(page, { isCdp, spaceId, maxMessages, finishPage, allowedOrigins = [], meetingLinkScan = null }) {
   const result = await page.evaluate((limit) => {
     const href = location.href || "";
     const title = document.title || "";
@@ -62,7 +62,20 @@ async function runOutlookExtract(page, { isCdp, spaceId, maxMessages, finishPage
         subject = (rest[0] || aria.slice(0, 160) || "").trim();
         preview = rest.slice(1).join(" ").trim();
       }
+      // Labels of row quick-action buttons (e.g. "Mark as unread"); used only as read evidence, stripped before emit.
+      const actionLabels = [];
+      for (const btn of el.querySelectorAll('button[title], button[aria-label], [role="button"][title], [role="button"][aria-label]')) {
+        if (actionLabels.length >= 30) break;
+        for (const attr of ["title", "aria-label"]) {
+          const v = (btn.getAttribute(attr) || "").trim().slice(0, 80);
+          if (v) actionLabels.push(v);
+        }
+      }
       rows.push({
+        _convid: el.getAttribute("data-convid") || "",
+        _aria: aria.slice(0, 400),
+        _action_labels: actionLabels,
+        _unread_flag: unreadFlag,
         message_id: el.getAttribute("data-convid") || el.getAttribute("id") || "",
         sender_name: senderName,
         sender_email: emailMatch ? emailMatch[0] : "",
@@ -85,6 +98,38 @@ async function runOutlookExtract(page, { isCdp, spaceId, maxMessages, finishPage
     };
   }, maxMessages);
 
+  if (result?.status === "ok" && Array.isArray(result.messages)) {
+    // Bounded read-only meeting-link capture; any failure leaves preview-only rows.
+    let links = null;
+    try {
+      links = await import(new URL("./outlook_meeting_links.mjs", import.meta.url).href);
+    } catch (_) {
+      links = null;
+    }
+    if (links) {
+      for (const row of result.messages) {
+        row._read_evidence = links.classifyReadEvidence({
+          ariaLabel: row._aria,
+          actionLabels: row._action_labels,
+          unreadFlag: row._unread_flag,
+        });
+      }
+      const summary = await links.enrichMeetingLinks({
+        page,
+        rows: result.messages,
+        origin: result.origin,
+        allowedOrigins,
+        scanConfig: isCdp ? meetingLinkScan : { enabled: false },
+      });
+      result.meeting_link_scan = summary;
+    } else {
+      for (const row of result.messages) {
+        for (const key of Object.keys(row)) if (key.startsWith("_")) delete row[key];
+      }
+    }
+  }
+
+  // Temporary tab (if any) is already closed here, so session verification sees the original tab only.
   await finishPage();
   emit({
     ...result,
@@ -145,6 +190,8 @@ if (!cfg) {
       isCdp: true,
       spaceId: null,
       maxMessages: Number(cfg.maxMessages) || 30,
+      allowedOrigins: origins,
+      meetingLinkScan: cfg.meetingLinkScan || null,
       finishPage: async () => {
         await cdpSession.verifyControl();
       },

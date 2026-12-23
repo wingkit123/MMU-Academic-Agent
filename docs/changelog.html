@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.8 · <span class="i18n-en" lang="en">13 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 13 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.3.9 · <span class="i18n-en" lang="en">14 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 14 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.8/MMU-Academic-Agent-v0.3.8-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.9/MMU-Academic-Agent-v0.3.9-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,33 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.8" class="cl-entry is-latest">
+        <article id="v0.3.9" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.3.9" class="cl-version">v0.3.9</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-23">2026-12-23</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.9" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Keeps online meeting links from Outlook class notices so they appear in Google Calendar events.</span><span class="i18n-zh" lang="zh-Hans">保留 Outlook 课程通知中的在线会议链接，并写入 Google Calendar 事件。</span></p>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Outlook meeting link capture</strong>: Outlook Web sync now reads a bounded part of the HTML body of messages you have already read, plus the message currently selected in the reading pane (whether it is read or unread), and keeps online meeting links that were lost when only plain text was read. Capture stays read-only: it never opens unread messages, so an unread message is only read if you have already selected it yourself.</span><span class="i18n-zh" lang="zh-Hans"><strong>Outlook 会议链接抓取</strong>：Outlook Web 同步现会读取已读邮件以及阅读窗格中当前选中邮件（无论已读或未读）的有限长度 HTML 正文，保留此前只读纯文本时丢失的在线会议链接。抓取保持只读，绝不会主动打开未读邮件；只有你自己已选中的未读邮件才会被读取。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Approved meeting URL validation</strong>: Only meeting links on approved hosts are kept. Other links are dropped.</span><span class="i18n-zh" lang="zh-Hans"><strong>会议链接白名单校验</strong>：仅保留已批准域名上的会议链接，其他链接一律丢弃。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Calendar description and location</strong>: A validated meeting link is added to the Google Calendar event description and location.</span><span class="i18n-zh" lang="zh-Hans"><strong>日历描述与地点</strong>：通过校验的会议链接会写入 Google Calendar 事件的描述与地点。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.8" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.8" class="cl-version">v0.3.8</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+
             </div>
             <time class="cl-date" datetime="2026-12-21">2026-12-21</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.8" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

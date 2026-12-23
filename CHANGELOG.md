@@ -3,6 +3,17 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.3.9] - 2026-12-23
+
+Keeps online meeting links from Outlook class notices so they appear in Google Calendar events.
+
+### Fixed
+- **Outlook meeting link capture**: Outlook Web sync now reads a bounded part of the HTML body of messages you have already read, plus the message currently selected in the reading pane (whether it is read or unread), and keeps online meeting links that were lost when only plain text was read. Capture stays read-only: it never opens unread messages, so an unread message is only read if you have already selected it yourself.
+- **Approved meeting URL validation**: Only meeting links on approved hosts are kept. Other links are dropped.
+- **Calendar description and location**: A validated meeting link is added to the Google Calendar event description and location.
+
+---
+
 ## [v0.3.8] - 2026-12-21
 
 Fixes a false-positive `ambiguous_correction` block when an exam announcement mentions a timetable-clash email deadline.

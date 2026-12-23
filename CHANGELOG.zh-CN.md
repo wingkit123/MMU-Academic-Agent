@@ -3,6 +3,17 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.3.9] - 2026-12-23
+
+保留 Outlook 课程通知中的在线会议链接，并写入 Google Calendar 事件。
+
+### Fixed
+- **Outlook 会议链接抓取**：Outlook Web 同步现会读取已读邮件以及阅读窗格中当前选中邮件（无论已读或未读）的有限长度 HTML 正文，保留此前只读纯文本时丢失的在线会议链接。抓取保持只读，绝不会主动打开未读邮件；只有你自己已选中的未读邮件才会被读取。
+- **会议链接白名单校验**：仅保留已批准域名上的会议链接，其他链接一律丢弃。
+- **日历描述与地点**：通过校验的会议链接会写入 Google Calendar 事件的描述与地点。
+
+---
+
 ## [v0.3.8] - 2026-12-21
 
 修复考试公告提及“撞课请于某日前发邮件”时触发 `ambiguous_correction` 误拦截日历同步的问题。
