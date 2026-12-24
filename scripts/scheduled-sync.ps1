@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Continue'
 $env:MMU_OUTPUT = 'json'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $agentScript = Join-Path $PSScriptRoot 'agent.ps1'
+$script:cdpUrl = if ($env:MMU_CDP_URL) { [string]$env:MMU_CDP_URL } else { 'http://127.0.0.1:9224' }
 $runtimeDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\runtime'
 $logPath = Join-Path $runtimeDir 'scheduled-sync.log'
 . (Join-Path $PSScriptRoot 'sync-log-view.ps1')
@@ -285,7 +286,27 @@ function Send-CooldownToast {
 # Only confirmed codes reach here: login_required means eBwise rejected the session, cdp_unavailable
 # means the dedicated browser endpoint did not answer. A stale snapshot age alone never triggers either.
 function Send-EbwiseRecoveryToast {
-  param([string]$ErrCode)
+  param([string]$ErrCode, [string]$Recovery = '')
+  if ($ErrCode -eq 'login_required' -and $Recovery) {
+    $title = L 'MMU eBwise 登录需要检查' 'MMU eBwise sign-in needs attention'
+    $body = L '自动登录没有完成。请检查专用 Chrome/Edge 窗口中的 eBwise 登录页；完成登录后后台同步会自动恢复。' 'Automatic sign-in did not finish. Check the eBwise sign-in page in the dedicated Chrome/Edge window; background sync resumes after sign-in.'
+    if ($Recovery -eq 'user_action') {
+      $title = L 'MMU eBwise 需要完成 Microsoft 登录' 'MMU eBwise: finish Microsoft sign-in'
+      $body = L 'eBwise 自动登录需要你操作：请在专用 Chrome/Edge 窗口中完成 Microsoft 登录（登录页已在该窗口打开），之后后台同步会自动恢复。' 'Automatic eBwise sign-in needs you: finish the Microsoft sign-in in the dedicated Chrome/Edge window, where the sign-in page is open. Background sync then resumes.'
+    } elseif ($Recovery -eq 'account_mismatch') {
+      $title = L 'MMU eBwise 账号不匹配' 'MMU eBwise account mismatch'
+      $body = L '专用浏览器当前登录的账号与已绑定账号不同。自动同步已停止；请先确认并切换到正确的 MMU 账号。' 'The account in the dedicated browser differs from the locally bound account. Automatic sync stopped; confirm and switch to the correct MMU account first.'
+    } elseif ($Recovery -eq 'ambiguous_tabs') {
+      $body = L '专用浏览器里有无法确认归属的 Microsoft 登录页，自动登录没有操作任何页面。请检查该窗口，再运行同步。' 'The dedicated browser has an unidentified Microsoft sign-in page. No page was changed; check that window, then retry sync.'
+    } elseif ($Recovery -eq 'account_not_pinned') {
+      $body = L '本机还没有确认绑定的 eBwise 账号。请先运行 .\mmu.cmd setup。' 'No eBwise account is bound on this computer yet. Run .\mmu.cmd setup first.'
+    } elseif ($Recovery -eq 'verification_inconclusive') {
+      $title = L 'MMU eBwise 登录状态无法确认' 'MMU eBwise sign-in could not be verified'
+      $body = L '当前页面无法确认是否登录了已绑定的 MMU 账号，因此没有重试同步。请检查专用 Chrome/Edge 窗口；确认登录后后台会继续检查。' 'The current page could not be verified against the bound MMU account, so sync was not retried. Check the dedicated Chrome/Edge window; after sign-in, background checks continue.'
+    }
+    Send-CooldownToast -Key 'ebwise-login_required' -Action 'open-ebwise' -Title $title -Body $body | Out-Null
+    return $true
+  }
   if ($ErrCode -eq 'login_required') {
     Send-CooldownToast -Key 'ebwise-login_required' -Action 'open-ebwise' -Title (L 'MMU eBwise 登录已过期' 'MMU eBwise sign-in expired') -Body (L '请在专用浏览器窗口重新登录 eBwise，之后自动同步会恢复。' 'Sign in to eBwise again in the dedicated browser window; background sync then resumes.') | Out-Null
     return $true
@@ -295,6 +316,102 @@ function Send-EbwiseRecoveryToast {
     return $true
   }
   return $false
+}
+
+# ---- one automatic eBwise Microsoft 365 sign-in attempt -------------------------------------------
+# Runs only after eBwise itself confirmed login_required. At most one browser attempt per run, and none
+# while an earlier attempt is waiting for the user (pending marker), so the scheduler never loops or
+# stacks sign-in tabs. Logs carry the state word only.
+$ebwiseSsoPendingPath = Join-Path $runtimeDir 'ebwise-sso-pending.txt'
+$script:ebwiseSsoAttempted = $false
+$ebwiseSsoStates = @('signed_in', 'user_action_required', 'user_action_pending', 'ambiguous_tabs', 'account_mismatch', 'verification_inconclusive', 'sso_failed', 'cdp_unavailable', 'browser_dependency_missing', 'account_not_pinned')
+
+function Test-DedicatedBrowserListener {
+  # Read-only guard: every listener must be loopback and owned by the one browser process launched with
+  # this exact profile, port and address. The Python helper repeats this check after taking browser_lock.
+  try {
+    $endpoint = [Uri]$script:cdpUrl
+    if (-not $endpoint.IsAbsoluteUri -or $endpoint.Scheme -cne 'http' -or $endpoint.Host -cne '127.0.0.1' -or
+        $endpoint.Port -lt 1024 -or $endpoint.UserInfo -or $endpoint.Query -or $endpoint.Fragment -or $endpoint.AbsolutePath -notin @('/', '')) { return $false }
+    $port = $endpoint.Port
+    $profileDir = Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'
+    $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop)
+    if (-not $listeners.Count -or @($listeners | Where-Object { $_.LocalAddress -cne '127.0.0.1' }).Count) { return $false }
+    $owners = @($listeners | ForEach-Object { [int]$_.OwningProcess } | Select-Object -Unique)
+    if ($owners.Count -ne 1 -or $owners[0] -le 0) { return $false }
+    $proc = Get-CimInstance Win32_Process -Filter ("ProcessId = " + $owners[0]) -ErrorAction Stop
+    if (-not $proc -or [string]$proc.Name -notin @('chrome.exe', 'msedge.exe')) { return $false }
+    $cmd = [string]$proc.CommandLine
+    $profilePattern = '(?<!\S)--user-data-dir="' + [regex]::Escape($profileDir) + '"(?=\s|$)'
+    $portPattern = '(?<!\S)--remote-debugging-port=' + $port + '(?=\s|$)'
+    $addressPattern = '(?<!\S)--remote-debugging-address=127\.0\.0\.1(?=\s|$)'
+    return ([regex]::Matches($cmd, $profilePattern).Count -eq 1 -and
+      [regex]::Matches($cmd, $portPattern).Count -eq 1 -and
+      [regex]::Matches($cmd, $addressPattern).Count -eq 1)
+  } catch {
+    return $false
+  }
+}
+
+function Invoke-EbwiseSsoStep {
+  # mmu_agent.ebwise_sso clicks eBwise's own Microsoft 365 link in the single dedicated eBwise tab. It never
+  # types into or reads Microsoft pages and prints one state word (no URLs, cookies or tokens).
+  $py = Get-MmuPython
+  if (-not $py) { return 'browser_dependency_missing' }
+  try {
+    $raw = (& $py -I -m mmu_agent.ebwise_sso --cdp-url $script:cdpUrl 2>$null | Out-String).Trim()
+    $result = Parse-StepOutput -Raw $raw -ExitCode $LASTEXITCODE
+    if ($result.exit_code -eq 0 -and $result.parsed -and [string]$result.parsed.sso_state -in $ebwiseSsoStates) {
+      return [string]$result.parsed.sso_state
+    }
+  } catch {}
+  return 'sso_failed'
+}
+
+function Test-EbwiseSsoPending {
+  # A user-action marker persists until a successful eBwise check clears it; time alone must never
+  # launch another Microsoft prompt while the existing tab may still be waiting for MFA/consent.
+  return (Test-Path -LiteralPath $ebwiseSsoPendingPath -PathType Leaf)
+}
+
+function Clear-EbwiseLoginState {
+  # Called only after eBwise was verified (fast-check result, refresh or deep-sync success).
+  Clear-ToastCooldown -Key 'ebwise-login_required'
+  try { Remove-Item -LiteralPath $ebwiseSsoPendingPath -Force -ErrorAction SilentlyContinue } catch {}
+}
+
+function Invoke-EbwiseSsoRecovery {
+  # Returns the state word. Only 'signed_in' allows the caller to retry its failed step, once.
+  param([string]$FailedStep)
+  if ($script:ebwiseSsoAttempted) {
+    Write-SyncLog @{ step = 'ebwise-sso'; status = 'skipped'; reason = 'already_attempted'; failed_step = $FailedStep }
+    return 'already_attempted'
+  }
+  $script:ebwiseSsoAttempted = $true
+  $reason = $null
+  if ($env:MMU_BROWSER_BACKEND -eq 'ego') {
+    $state = 'not_attempted'; $reason = 'backend_not_cdp'
+  } elseif (Test-EbwiseSsoPending) {
+    $state = 'user_action_pending'; $reason = 'pending_user_action'
+  } elseif (-not (Test-DedicatedBrowserListener)) {
+    $state = 'not_attempted'; $reason = 'dedicated_profile_unverified'
+  } else {
+    $state = Invoke-EbwiseSsoStep
+    if ($state -notin $ebwiseSsoStates) { $state = 'sso_failed' }
+  }
+  if ($state -in @('user_action_required', 'user_action_pending') -and $reason -ne 'pending_user_action') {
+    try { Set-Content -LiteralPath $ebwiseSsoPendingPath -Value ([DateTimeOffset]::Now.ToString('o')) -Encoding UTF8 -NoNewline } catch {}
+  }
+  $entry = @{ step = 'ebwise-sso'; status = $state; failed_step = $FailedStep }
+  if ($reason) { $entry['reason'] = $reason }
+  Write-SyncLog $entry
+  return $state
+}
+
+function Get-EbwiseSsoToastMode([string]$State) {
+  if ($State -in @('user_action_required', 'user_action_pending')) { return 'user_action' }
+  if ($State -in @('account_mismatch', 'verification_inconclusive', 'ambiguous_tabs', 'account_not_pinned')) { return $State }
+  return ''
 }
 
 function Write-SyncLog {
@@ -341,7 +458,7 @@ function Invoke-FastCheckStep {
   param([string]$FastReceipt = '')
   $py = Get-MmuPython
   if ($py -and $env:MMU_FORCE_AGENT_PS1 -ne '1') {
-    $fcArgs = @('-I', '-m', 'mmu_agent.fast_check', '--cdp-url', 'http://127.0.0.1:9224')
+    $fcArgs = @('-I', '-m', 'mmu_agent.fast_check', '--cdp-url', $script:cdpUrl)
     if ($FastReceipt) { $fcArgs += @('--ack', $FastReceipt) }
     $raw = (& $py @fcArgs 2>&1 | Out-String).Trim()
     return (Parse-StepOutput -Raw $raw -ExitCode $LASTEXITCODE)
@@ -354,6 +471,10 @@ function Invoke-FastCheckStep {
 function Get-ErrorCode($Result, [string]$Fallback) {
   if ($Result.parsed -and $Result.parsed.error) { return [string]$Result.parsed.error }
   return $Fallback
+}
+
+function Test-AgentStepSuccess($Result) {
+  return ($Result.exit_code -eq 0 -and $Result.parsed -and [string]$Result.parsed.status -ceq 'ok')
 }
 
 function Get-FastCheckResultKind($Parsed) {
@@ -373,13 +494,53 @@ function Get-FastCheckResultKind($Parsed) {
   return $null
 }
 
+function Get-AcademicChangeNotice($Parsed) {
+  # Toast text for a verified fast-check change. Titles were sanitized and bounded by fast_check.py and
+  # are XML-escaped by Build-ToastXml; they never go into scheduled-sync.log. Without usable titles the
+  # notice gives a truthful count and points to the dashboard.
+  if (-not $Parsed -or $Parsed -isnot [psobject]) { return $null }
+  $discussions = 0; $deadlines = 0
+  try { $discussions = [int]$Parsed.new_discussions; $deadlines = [int]$Parsed.deadline_changes } catch { return $null }
+  if ($discussions -lt 0 -or $deadlines -lt 0) { return $null }
+  $total = $discussions + $deadlines
+  if ($total -le 0) { return $null }
+  $titles = @()
+  foreach ($item in @($Parsed.changes)) {
+    if ($titles.Count -ge 3) { break }
+    if (-not $item -or $item -isnot [psobject] -or $item.title -isnot [string]) { continue }
+    $title = ($item.title -replace '\s+', ' ').Trim()
+    if (-not $title) { continue }
+    if ($title.Length -gt 80) { $title = $title.Substring(0, 77) + '...' }
+    $course = if ($item.course -is [string]) { ($item.course -replace '\s+', ' ').Trim() } else { '' }
+    if ($course.Length -gt 24) { $course = $course.Substring(0, 24) }
+    $label = if ($course) { '{0}: {1}' -f $course, $title } else { $title }
+    if ($item.kind -eq 'deadline') { $label += (L '（截止日期）' ' (deadline)') }
+    $titles += $label
+  }
+  $more = $total - $titles.Count
+  if ($titles.Count) {
+    $body = if ($notifyLang -eq 'en') {
+      $text = "$total eBwise change(s): " + ($titles -join '; ')
+      if ($more -gt 0) { $text += " and $more more" }
+      $text + '. Details: .\mmu.cmd dashboard'
+    } else {
+      $text = "eBwise 有 $total 项更新：" + ($titles -join '；')
+      if ($more -gt 0) { $text += "，另有 $more 项" }
+      $text + '。详情：.\mmu.cmd dashboard'
+    }
+  } else {
+    $body = L "发现 $total 项 eBwise 更新（公告 $discussions 项，截止日期 $deadlines 项）。运行 .\mmu.cmd dashboard 查看详情。" "$total eBwise change(s) found ($discussions announcement, $deadlines deadline). Run .\mmu.cmd dashboard for details."
+  }
+  return @{ title = (L 'MMU eBwise 有更新' 'MMU eBwise updated'); body = $body }
+}
+
 function Invoke-ClicTabStateStep {
   # Passive: reads only the local CDP tab list and preferences (mmu_agent.clic_tab_state). It never
   # contacts CLiC, navigates, launches a browser or syncs. Returns a state word only.
   $py = Get-MmuPython
   if (-not $py) { return 'unknown' }
   try {
-    $raw = (& $py -I -m mmu_agent.clic_tab_state --cdp-url 'http://127.0.0.1:9224' 2>$null | Out-String).Trim()
+    $raw = (& $py -I -m mmu_agent.clic_tab_state --cdp-url $script:cdpUrl 2>$null | Out-String).Trim()
     $result = Parse-StepOutput -Raw $raw -ExitCode $LASTEXITCODE
     if ($result.exit_code -eq 0 -and $result.parsed -and [string]$result.parsed.clic_tab_state -in @('expired', 'not_expired', 'absent', 'disabled', 'unknown')) {
       return [string]$result.parsed.clic_tab_state
@@ -403,10 +564,26 @@ function Invoke-RefreshStep {
   # Refreshes only the encrypted eBwise snapshot. Returns $true on success; on failure logs the error
   # code and sends the matching recovery notification (with cooldown).
   $refresh = Invoke-AgentStep @('refresh')
-  if ($refresh.exit_code -ne 0) {
-    $errCode = Get-ErrorCode $refresh 'refresh_failed'
-    Write-SyncLog @{ step = 'refresh'; status = 'error'; error = $errCode }
-    if (-not (Send-EbwiseRecoveryToast -ErrCode $errCode)) {
+  $ssoState = ''
+  if ($refresh.exit_code -ne 0 -and (Get-ErrorCode $refresh 'refresh_failed') -eq 'login_required') {
+    # Confirmed signed out: one automatic Microsoft 365 attempt, then at most one retry of this refresh.
+    Write-SyncLog @{ step = 'refresh'; status = 'error'; error = 'login_required' }
+    $ssoState = Invoke-EbwiseSsoRecovery -FailedStep 'refresh'
+    if ($ssoState -eq 'signed_in') {
+      $refresh = Invoke-AgentStep @('refresh')
+      if (Test-AgentStepSuccess $refresh) {
+        Write-SyncLog @{ step = 'ebwise-sso'; status = 'recovered'; failed_step = 'refresh' }
+        $ssoState = ''
+      } else {
+        $ssoState = 'retry_failed'
+        Write-SyncLog @{ step = 'refresh'; status = 'error'; error = (Get-ErrorCode $refresh 'refresh_invalid_result') }
+      }
+    }
+  }
+  if (-not (Test-AgentStepSuccess $refresh)) {
+    $errCode = Get-ErrorCode $refresh 'refresh_invalid_result'
+    if (-not $ssoState) { Write-SyncLog @{ step = 'refresh'; status = 'error'; error = $errCode } }
+    if (-not (Send-EbwiseRecoveryToast -ErrCode $errCode -Recovery (Get-EbwiseSsoToastMode $ssoState))) {
       if ($errCode -eq 'user_control') {
         Send-CooldownToast -Key 'refresh-user_control' -Title (L 'MMU 自动同步已暂停' 'MMU background sync paused') -Body (L 'Ego Space 当前由你手动占用，用完归还后会自动恢复同步。' 'You are using the Ego Space; sync resumes after you hand it back.') | Out-Null
       } elseif ($errCode -eq 'app_data_redirected') {
@@ -417,7 +594,7 @@ function Invoke-RefreshStep {
     }
     return $false
   }
-  Clear-ToastCooldown -Key 'ebwise-login_required'
+  Clear-EbwiseLoginState
   Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
   Write-SyncLog @{ step = 'refresh'; status = 'ok' }
   return $true
@@ -486,10 +663,26 @@ Write-SyncLog @{ step = 'start'; status = 'running'; mode = if ($FastCheck) { 'f
 # 0. Two-tier fast path: lightweight HTTP-only check (no browser launch). Skip full sync if unchanged.
 if ($FastCheck) {
   $fc = Invoke-FastCheckStep
+  $fcSsoState = ''
+  if ($fc.exit_code -ne 0 -and (Get-ErrorCode $fc 'fast_check_failed') -eq 'login_required') {
+    # Confirmed signed out: one automatic Microsoft 365 attempt, then at most one retry of this check.
+    Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = 'login_required' }
+    $fcSsoState = Invoke-EbwiseSsoRecovery -FailedStep 'fast-check'
+    if ($fcSsoState -eq 'signed_in') {
+      $fc = Invoke-FastCheckStep
+      if ($fc.exit_code -eq 0 -and (Get-FastCheckResultKind $fc.parsed)) {
+        Write-SyncLog @{ step = 'ebwise-sso'; status = 'recovered'; failed_step = 'fast-check' }
+        $fcSsoState = ''
+      } elseif ($fc.exit_code -ne 0) {
+        Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = (Get-ErrorCode $fc 'fast_check_failed') }
+        $fcSsoState = 'retry_failed'
+      }
+    }
+  }
   if ($fc.exit_code -ne 0) {
     $errCode = Get-ErrorCode $fc 'fast_check_failed'
-    Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = $errCode }
-    Send-EbwiseRecoveryToast -ErrCode $errCode | Out-Null
+    if (-not $fcSsoState) { Write-SyncLog @{ step = 'fast-check'; status = 'error'; error = $errCode } }
+    Send-EbwiseRecoveryToast -ErrCode $errCode -Recovery (Get-EbwiseSsoToastMode $fcSsoState) | Out-Null
     # Keep passive CLiC expiry check running even when eBwise is signed out.
     if ($errCode -eq 'login_required') { Invoke-ClicTabNotice }
     Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'fast-check' }
@@ -520,7 +713,7 @@ if ($FastCheck) {
     exit 0
   }
   # baseline / unchanged / changed: the eBwise session and account were verified over HTTP.
-  Clear-ToastCooldown -Key 'ebwise-login_required'
+  Clear-EbwiseLoginState
   Clear-ToastCooldown -Key 'ebwise-cdp_unavailable'
   $fcChanged = $fcKind -eq 'changed'
   Write-SyncLog @{
@@ -567,7 +760,18 @@ try {
     $up = $upLine | ConvertFrom-Json -ErrorAction Stop
     if ($up.notify) {
       Write-SyncLog @{ step = 'update-check'; status = 'update_available'; latest = [string]$up.latest; current = [string]$up.current }
-      Send-WindowsToast -Title (L "MMU Academic Agent 有新版本 $($up.latest)" "MMU Academic Agent $($up.latest) is available") -Body (L "当前是 $($up.current)。在 PowerShell 运行 .\mmu.cmd update 即可更新。" "You have $($up.current). Run .\mmu.cmd update in PowerShell to update.")
+      # Release notes are untrusted GitHub text, already sanitized and bounded by app_update.py;
+      # Build-ToastXml XML-escapes them. Old caches without notes keep the short notice.
+      $notes = @(@($up.release_notes) | Where-Object { $_ -is [string] -and $_.Trim() } | Select-Object -First 2 | ForEach-Object {
+        $n = ($_ -replace '\s+', ' ').Trim(); if ($n.Length -gt 120) { $n.Substring(0, 117) + '...' } else { $n }
+      })
+      $notesText = if ($notes.Count) { ' ' + (L '更新内容：' "What's new: ") + ($notes -join '; ') } else { '' }
+      Send-WindowsToast -Key "app-update-$($up.latest)" -Title (L "MMU Academic Agent 有新版本 $($up.latest)" "MMU Academic Agent $($up.latest) is available") -Body ((L "当前是 $($up.current)。在 PowerShell 运行 .\mmu.cmd update 即可更新。" "You have $($up.current). Run .\mmu.cmd update in PowerShell to update.") + $notesText)
+      if ($script:lastToastOk) {
+        # A failed notification remains pending for the next scheduled run.
+        $null = & $upPy -I -m mmu_agent.app_update notify-ack --version ([string]$up.latest) 2>$null
+        if ($LASTEXITCODE -ne 0) { Write-SyncLog @{ step = 'update-check'; status = 'notice_ack_failed' } }
+      }
     }
   }
 } catch {}
@@ -585,10 +789,28 @@ if (-not $FastCheck) { Invoke-ClicTabNotice }
 
 # 2. Deep-sync active course announcements and assignments
 $deep = Invoke-AgentStep @('deep-sync')
-if ($deep.exit_code -ne 0) {
-  $errCode = Get-ErrorCode $deep 'deep_sync_failed'
-  Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = $errCode }
-  if (-not (Send-EbwiseRecoveryToast -ErrCode $errCode)) {
+$deepSsoState = ''
+if ($deep.exit_code -ne 0 -and (Get-ErrorCode $deep 'deep_sync_failed') -eq 'login_required') {
+  # Confirmed signed out: one automatic Microsoft 365 attempt (unless this run already made one), then at
+  # most one retry of deep-sync.
+  Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = 'login_required' }
+  $deepSsoState = Invoke-EbwiseSsoRecovery -FailedStep 'deep-sync'
+  if ($deepSsoState -eq 'signed_in') {
+    $deep = Invoke-AgentStep @('deep-sync')
+    if (Test-AgentStepSuccess $deep) {
+      Write-SyncLog @{ step = 'ebwise-sso'; status = 'recovered'; failed_step = 'deep-sync' }
+      Clear-EbwiseLoginState
+      $deepSsoState = ''
+    } else {
+      Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = (Get-ErrorCode $deep 'deep_sync_invalid_result') }
+      $deepSsoState = 'retry_failed'
+    }
+  }
+}
+if (-not (Test-AgentStepSuccess $deep)) {
+  $errCode = Get-ErrorCode $deep 'deep_sync_invalid_result'
+  if (-not $deepSsoState) { Write-SyncLog @{ step = 'deep-sync'; status = 'error'; error = $errCode } }
+  if (-not (Send-EbwiseRecoveryToast -ErrCode $errCode -Recovery (Get-EbwiseSsoToastMode $deepSsoState))) {
     Send-CooldownToast -Key "deep-sync-$errCode" -Title (L 'MMU 公告抓取异常' 'MMU announcement sync failed') -Body (L "deep-sync 失败 ($errCode)，下次计划运行会自动重试。" "deep-sync failed ($errCode); the next scheduled run retries automatically.") | Out-Null
   }
   Write-SyncLog @{ step = 'complete'; status = 'error'; failed_step = 'deep-sync' }
@@ -597,8 +819,19 @@ if ($deep.exit_code -ne 0) {
 Write-SyncLog @{ step = 'deep-sync'; status = 'ok'; discussions_cached = if ($deep.parsed) { $deep.parsed.discussions_cached } else { $null } }
 
 if ($FastCheck -and $fc.parsed.receipt) {
-  $ack = Invoke-FastCheckStep -FastReceipt ([string]$fc.parsed.receipt)
-  if ($ack.exit_code -ne 0) { Write-SyncLog @{ step = 'fast-check-ack'; status = 'error' } }
+  $changeNotice = Get-AcademicChangeNotice $fc.parsed
+  if ($changeNotice) {
+    Send-WindowsToast -Key 'ebwise-changes' -Action 'open-ebwise' -Title $changeNotice.title -Body $changeNotice.body
+  }
+  if ($changeNotice -and $script:lastToastOk) {
+    $ack = Invoke-FastCheckStep -FastReceipt ([string]$fc.parsed.receipt)
+    if ($ack.exit_code -ne 0 -or -not $ack.parsed -or [string]$ack.parsed.status -ne 'acknowledged') {
+      Write-SyncLog @{ step = 'fast-check-ack'; status = 'error' }
+    }
+  } else {
+    # Keep the previous baseline so an unsubmitted notice is retried on the next check.
+    Write-SyncLog @{ step = 'fast-check-ack'; status = 'pending_notice' }
+  }
 }
 $portalResults = $null
 if ($IncludeOutlook -and $IncludeTeams -and $env:MMU_BROWSER_BACKEND -ne 'ego' -and $env:MMU_PARALLEL_PORTALS -ne '0') {

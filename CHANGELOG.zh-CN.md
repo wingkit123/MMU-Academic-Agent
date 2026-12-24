@@ -3,6 +3,19 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.4.0] - 2026-12-25
+
+### Added
+- **本地学习面板**：运行 `.\mmu.cmd dashboard` 可在私有只读页面查看缓存的课程日期、截止日期、公告和出勤。
+- **学术更新提醒**：可选的快速检查会显示公告和截止日期的简短标题。Windows 通知发送失败后，下次检查会重试。
+- **版本更新摘要**：更新通知和更新程序会显示 GitHub Release 的 Changes 部分中的简短摘要。
+- **单独的日历**：`.\mmu.cmd configure -CalendarId "<日历 ID>"` 可保存一个 Google 日历（例如你自己创建的 "MMU Academic"），截止日期、公告和课表同步都会写入该日历。这只是本机设置，不会写入 Google；在你确认对新日历的第一次写入前，写入确认和自动更新都会关闭。原日历中的事件不会被移动或删除。每个日历有各自的本地同步状态。默认仍为 `primary`。
+- **提醒强度**：将 `-ReminderProfile` 设为 `active`、`balanced` 或 `quiet`。例如，`.\mmu.cmd configure -ReminderProfile balanced`。`active`（默认）与之前版本相同。调低强度不会删除 Google Calendar 中已有的提醒事件。
+- **日历通知**：每个事件最多可设五个提醒时间，范围为截止前四周至事件开始时。
+- **Mini Dashboard 扩展**：可在专用 Chrome profile 中手动加载侧边栏扩展，查看本机捕获的 eBwise 和 CLiC 信息。
+- **eBwise 登录恢复**：eBwise 确认登录过期后，计划同步最多尝试一次页面上的 Microsoft 365 登录，核对已绑定账号，再重试失败的检查。密码、账号选择和 MFA 提示仍由你处理。
+- **源码安装要求 Node.js 20+**：升级 Node.js 后，可运行 `.\bootstrap.cmd -ForceReinstall` 更新已有的浏览器驱动。
+
 ## [v0.3.10] - 2026-12-23
 
 无需先手动打开，即可从相关的未读 Outlook 课程通知中找到会议链接，同步日志也更易读。

@@ -29,9 +29,22 @@ CLIC_OK_URL = "https://clic.mmu.edu.my/psc/csprd/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_
 _FAKE_AGENT = r"""
 $action = [string]$args[0]
 Add-Content -LiteralPath $env:FAKE_AGENT_CALLS -Value $action -Encoding UTF8
+if ($action -eq 'fast-check' -and $args -contains '-FastReceipt') {
+  Write-Output '{"status":"acknowledged"}'
+  exit 0
+}
 $file = Join-Path $env:FAKE_AGENT_DIR "$action.json"
 if (Test-Path -LiteralPath $file -PathType Leaf) {
   $spec = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($spec.results -and $spec.results.Count -gt 0) {
+    $indexFile = Join-Path $env:FAKE_AGENT_DIR "$action.index"
+    $index = 0
+    if (Test-Path -LiteralPath $indexFile -PathType Leaf) { try { $index = [int](Get-Content -LiteralPath $indexFile -Raw) } catch {} }
+    $result = $spec.results[[Math]::Min($index, $spec.results.Count - 1)]
+    Set-Content -LiteralPath $indexFile -Value ($index + 1) -Encoding ASCII -NoNewline
+    if ($null -ne $result.raw) { Write-Output ([string]$result.raw) } else { Write-Output ($result.out | ConvertTo-Json -Compress -Depth 5) }
+    exit [int]$result.exit
+  }
   if ($null -ne $spec.raw) { Write-Output ([string]$spec.raw) } else { Write-Output ($spec.out | ConvertTo-Json -Compress -Depth 5) }
   exit [int]$spec.exit
 }
@@ -57,6 +70,13 @@ _STUBS = {
   Add-Content -LiteralPath $env:FAKE_AGENT_CALLS -Value 'clic-tab-state' -Encoding UTF8
   if ($env:FAKE_CLIC_TAB_STATE) { return $env:FAKE_CLIC_TAB_STATE }
   return 'absent'
+}""",
+    "Test-DedicatedBrowserListener": r"""function Test-DedicatedBrowserListener {
+  return ($env:FAKE_SSO_LISTENER -eq '1')
+}""",
+    "Invoke-EbwiseSsoStep": r"""function Invoke-EbwiseSsoStep {
+  Add-Content -LiteralPath $env:FAKE_AGENT_CALLS -Value 'ebwise-sso' -Encoding UTF8
+  return $env:FAKE_SSO_STATE
 }""",
 }
 
@@ -98,16 +118,22 @@ class Harness:
     def respond_raw(self, action, text, exit_code=0):
         (self.responses / f"{action}.json").write_text(json.dumps({"exit": exit_code, "raw": text}), encoding="utf-8")
 
+    def respond_sequence(self, action, *results):
+        specs = [{"exit": code, "out": out} for out, code in results]
+        (self.responses / f"{action}.json").write_text(json.dumps({"results": specs}), encoding="utf-8")
+
     def cooldown(self, key):
         return self.runtime / f"toast-cooldown-{key}.txt"
 
     def set_cooldown(self, key):
         self.cooldown(key).write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
 
-    def run(self, *flags, clic_tab="absent", toast_fail=False, registered=False):
-        return self.run_raw(*flags, clic_tab=clic_tab, toast_fail=toast_fail, registered=registered).returncode
+    def run(self, *flags, clic_tab="absent", toast_fail=False, registered=False, sso_state="sso_failed", sso_listener=False):
+        return self.run_raw(*flags, clic_tab=clic_tab, toast_fail=toast_fail, registered=registered,
+                            sso_state=sso_state, sso_listener=sso_listener).returncode
 
-    def run_raw(self, *flags, clic_tab="absent", toast_fail=False, registered=False):
+    def run_raw(self, *flags, clic_tab="absent", toast_fail=False, registered=False,
+                sso_state="sso_failed", sso_listener=False):
         for path in (self.calls, self.log, self.sink, Path(f"{self.sink}.meta"), Path(f"{self.sink}.removed")):
             path.unlink(missing_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MMU_", "FAKE_"))}
@@ -119,6 +145,8 @@ class Harness:
             "FAKE_TOAST_FAIL": "1" if toast_fail else "0",
             "FAKE_PROTOCOL_REGISTERED": "1" if registered else "0",
             "FAKE_CLIC_TAB_STATE": clic_tab,
+            "FAKE_SSO_STATE": sso_state,
+            "FAKE_SSO_LISTENER": "1" if sso_listener else "0",
         })
         res = subprocess.run([PWSH, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.script), *flags],
                              capture_output=True, text=True, env=env, timeout=180, check=False)
@@ -266,6 +294,49 @@ def test_fast_check_confirmed_login_required_notifies_open_ebwise(harness):
         "ebwise-login_required|mmu-academic-agent|15",
         "clic-session_expired|mmu-academic-agent|0",
     ]
+
+
+@needs_pwsh
+def test_fast_check_sso_success_retries_check_once(harness):
+    harness.respond_sequence(
+        "fast-check",
+        ({"status": "unavailable", "error": "login_required"}, 1),
+        (UNCHANGED, 0),
+    )
+    assert harness.run("-FastCheck", sso_state="signed_in", sso_listener=True) == 0
+    assert harness.called() == ["fast-check", "ebwise-sso", "fast-check", "clic-tab-state", "snapshot-status"]
+    assert [(e["status"], e.get("failed_step")) for e in harness.entries("ebwise-sso")] == [
+        ("signed_in", "fast-check"), ("recovered", "fast-check")
+    ]
+    assert harness.notices() == []
+
+
+@needs_pwsh
+def test_sso_user_action_sets_persistent_marker_and_does_not_repeat(harness):
+    harness.respond("fast-check", {"status": "unavailable", "error": "login_required"}, exit_code=1)
+    assert harness.run("-FastCheck", sso_state="user_action_required", sso_listener=True) == 1
+    pending = harness.runtime / "ebwise-sso-pending.txt"
+    assert pending.exists()
+    assert harness.entries("ebwise-sso")[-1]["status"] == "user_action_required"
+    assert "finish Microsoft sign-in" in harness.toasts()[0]
+    assert harness.called() == ["fast-check", "ebwise-sso", "clic-tab-state"]
+
+    assert harness.run("-FastCheck", sso_state="signed_in", sso_listener=True) == 1
+    assert harness.called() == ["fast-check", "clic-tab-state"]
+    assert harness.entries("ebwise-sso")[-1]["status"] == "user_action_pending"
+    assert pending.exists()
+
+
+@needs_pwsh
+def test_sso_is_not_attempted_for_non_auth_failure_or_unverified_listener(harness):
+    harness.respond("fast-check", {"status": "unavailable", "error": "rate_limited"}, exit_code=1)
+    assert harness.run("-FastCheck", sso_state="signed_in", sso_listener=True) == 1
+    assert "ebwise-sso" not in harness.called()
+
+    harness.respond("fast-check", {"status": "unavailable", "error": "login_required"}, exit_code=1)
+    assert harness.run("-FastCheck", sso_state="signed_in", sso_listener=False) == 1
+    assert "ebwise-sso" not in harness.called()
+    assert harness.entries("ebwise-sso")[-1]["reason"] == "dedicated_profile_unverified"
 
 
 @needs_pwsh
@@ -466,6 +537,22 @@ def test_changed_fast_check_runs_clic_notice_once(harness):
     assert harness.run("-FastCheck", "-SkipCalendar", clic_tab="absent") == 0
     assert harness.called().count("clic-tab-state") == 1
     assert "clic-sync" not in harness.called()
+
+
+@needs_pwsh
+def test_academic_notice_acknowledges_only_after_toast_submission(harness):
+    harness.respond("fast-check", {"status": "changed", "changed": True, "receipt": "sample-receipt",
+                                   "new_discussions": 1, "deadline_changes": 1, "changes": [
+                                       {"kind": "announcement", "course": "ABC1234", "title": "Review & notes"},
+                                       {"kind": "deadline", "course": "ABC1234", "title": "Quiz"}]})
+    assert harness.run("-FastCheck", "-SkipCalendar", toast_fail=True) == 0
+    assert harness.called().count("fast-check") == 1
+    assert harness.entries("fast-check-ack")[-1]["status"] == "pending_notice"
+    assert harness.run("-FastCheck", "-SkipCalendar", registered=True) == 0
+    assert harness.called().count("fast-check") == 2
+    assert harness.notices() == [("submitted", "open-ebwise", "ebwise-changes")]
+    assert "ABC1234: Review &amp; notes" in harness.toasts()[0]
+    assert "Quiz" in harness.toasts()[0]
 
 
 # ---- passive CLiC tab classifier ----------------------------------------------------------------

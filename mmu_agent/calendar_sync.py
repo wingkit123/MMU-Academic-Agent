@@ -18,7 +18,9 @@ from .announcement_parser import extract_announcement_notices, load_calendar_con
 from .announcements_store import load_deep_cache
 from .clic_store import load_clic_cache
 from .client import ORIGIN, MoodleError
-from .ego_runtime import runtime_dir
+from .ego_runtime import (DEFAULT_CALENDAR_ID, REMINDER_PROFILES, describe_event_reminders, normalize_calendar_id,
+                          normalize_reminder_profile, runtime_dir, saved_calendar_target, saved_event_reminders,
+                          saved_reminder_profile)
 from .snapshot_backend import _require_local_opt_in
 from .snapshot_store import _read_snapshot
 from .local_fs import atomic_replace, emit, failure
@@ -81,10 +83,53 @@ def _rfc3339(dt):
     return dt.astimezone(MYT).isoformat(timespec="seconds")
 
 
-def _reminder_offsets(title, module):
+# Advance reminder days per profile. "active" is the original mapping; for assessment notices
+# it keeps the parser's own days (None). Other profiles only keep days from their set, so a
+# profile never adds a reminder a notice did not already have.
+REMINDER_PROFILE_DAYS = {
+    "active": {"regular": (7, 3, 1), "project": (14, 7, 3, 1), "assessment": None},
+    "balanced": {"regular": (3, 1), "project": (7, 3, 1), "assessment": (7, 3, 1)},
+    "quiet": {"regular": (1,), "project": (3, 1), "assessment": (3, 1)},
+}
+assert tuple(REMINDER_PROFILE_DAYS) == REMINDER_PROFILES
+
+
+def resolve_reminder_profile(value=None):
+    """An explicit profile must be valid; otherwise use the saved one ("active" by default)."""
+    if value is None:
+        return saved_reminder_profile()
+    profile = normalize_reminder_profile(value)
+    if profile is None:
+        raise MoodleError("invalid_arguments", f"Unknown reminder profile. Choose one of: {', '.join(REMINDER_PROFILES)}.")
+    return profile
+
+
+def resolve_calendar_id(value=None):
+    """An explicit calendar ID must be valid; otherwise use the saved target ("primary" by default)."""
+    if value is None:
+        return saved_calendar_target()
+    calendar_id = normalize_calendar_id(value)
+    if calendar_id is None:
+        raise MoodleError("invalid_arguments", "Invalid Google Calendar ID. Copy it from Google Calendar > Settings > "
+                                               "Integrate calendar > Calendar ID, or use primary.")
+    return calendar_id
+
+
+def _reminder_offsets(title, module, profile="active"):
+    days = REMINDER_PROFILE_DAYS.get(profile) or REMINDER_PROFILE_DAYS["active"]
     if _PROJECT_RE.search(title or ""):
-        return [14, 7, 3, 1]
-    return [7, 3, 1]
+        return list(days["project"])
+    return list(days["regular"])
+
+
+def _notice_reminder_days(notice, profile="active"):
+    days = list(notice.get("reminder_days") or [])
+    if notice.get("category") in {"blended_week", "class_change"}:
+        return days
+    allowed = (REMINDER_PROFILE_DAYS.get(profile) or REMINDER_PROFILE_DAYS["active"])["assessment"]
+    if allowed is None:
+        return days
+    return [d for d in days if d in allowed]
 
 
 def collect_deadlines(pin, *, now=None):
@@ -248,9 +293,15 @@ def _translator(lang=None):
     return lambda key, **kw: table[key].format(**kw)
 
 
-def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24, lang=None):
-    """Build deterministic due + announcement-notice + advance-planning Google Calendar events (Asia/Kuala_Lumpur)."""
+def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24, lang=None, reminder_profile=None,
+                        event_reminders=None):
+    """Build deterministic due + announcement-notice + advance-planning Google Calendar events (Asia/Kuala_Lumpur).
+
+    reminder_profile: active (default), balanced or quiet; None uses the saved preference.
+    event_reminders: Google Calendar notifications put on every planned event ("default" or a minute list);
+    None leaves them out, so events and their fingerprints stay exactly as before this setting existed."""
     t = _translator(lang)
+    profile = resolve_reminder_profile(reminder_profile)
     now = int(time.time()) if now is None else now
     cutoff = now - include_past_hours * 3600
     planned = []
@@ -297,7 +348,7 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24,
         # Advance planning reminders (skip if already submitted for grading)
         if submitted:
             continue
-        for days in _reminder_offsets(item["title"], item.get("module")):
+        for days in _reminder_offsets(item["title"], item.get("module"), profile):
             rem_day = (due_dt - timedelta(days=days)).date()
             rem_start = datetime(rem_day.year, rem_day.month, rem_day.day, 9, 0, tzinfo=MYT)
             rem_end = rem_start + timedelta(minutes=30)
@@ -406,7 +457,7 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24,
                                    "end": (first + timedelta(days=5 if timing == "week" else 1)).isoformat()}
         planned.append(ev_entry)
 
-        for days in notice.get("reminder_days") or []:
+        for days in _notice_reminder_days(notice, profile):
             rem_day = (start_dt - timedelta(days=days)).date()
             rem_start = datetime(rem_day.year, rem_day.month, rem_day.day, 9, 0, tzinfo=MYT)
             rem_end = rem_start + timedelta(minutes=30)
@@ -452,9 +503,16 @@ def build_calendar_plan(items, *, notices=None, now=None, include_past_hours=24,
             planned.append(reminder)
 
     for ev in planned:
+        # The chosen notifications go on the real events (due, announcement notices). The advance-planning
+        # entries (remind-Nd, notice-remind-Nd) already are reminders; alerts on them would cascade.
+        if event_reminders is not None and not ev["kind"].startswith(("remind-", "notice-remind-")):
+            ev["reminders"] = event_reminders if isinstance(event_reminders, str) else list(event_reminders)
         fp_fields = {k: ev[k] for k in ("summary", "start", "end", "color", "description")}
         if ev.get("location"):
             fp_fields["location"] = ev["location"]
+        if "reminders" in ev:
+            # Only when set: changing the notifications updates the events once; unset keeps old fingerprints.
+            fp_fields["reminders"] = ev["reminders"]
         ev["fingerprint"] = hashlib.sha256(
             json.dumps(fp_fields, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
@@ -531,8 +589,12 @@ def _saved_term_end_date(state, today):
     return saved if saved >= today else None
 
 
-def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_end_date=None, duration_minutes=120, term_code=None, lang=None):
-    """Build weekly recurring Google Calendar events from a cached CLIC class schedule."""
+def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_end_date=None, duration_minutes=120, term_code=None, lang=None,
+                         event_reminders=None):
+    """Build weekly recurring Google Calendar events from a cached CLIC class schedule.
+
+    event_reminders apply to newly created series only. They are not part of the fingerprint: existing
+    series are never updated automatically, and a changed fingerprint would stop the run for review."""
     t = _translator(lang)
     schedule = (clic_data or {}).get("class_schedule") or {}
     records = schedule.get("records") or []
@@ -604,8 +666,32 @@ def build_timetable_plan(clic_data, *, courses_map=None, start_date=None, term_e
             json.dumps({**{k: ev[k] for k in ("summary", "rrule", "location", "color", "description")},
                         "start_time": hhmm, "duration_minutes": duration_minutes}, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
+        if event_reminders is not None:
+            ev["reminders"] = event_reminders if isinstance(event_reminders, str) else list(event_reminders)
         planned.append(ev)
     return planned
+
+
+def _reminders_requested(plan):
+    return any("reminders" in ev for ev in plan)
+
+
+_REMINDERS_PROVIDER_HINT = ("Custom event notifications need the built-in Google Calendar connection. Run .\\mmu.cmd calendar-auth "
+                            "(or set MMU_CALENDAR_PROVIDER=native), or go back to the calendar default with "
+                            ".\\mmu.cmd configure -EventReminders default.")
+
+
+def _reminders_provider_blocked(plan, existing):
+    """True when the plan asks for event notifications but the selected provider cannot set them."""
+    provider = getattr(existing, "provider", None)
+    return _reminders_requested(plan) and not getattr(provider, "supports_reminders", False)
+
+
+def _raise_if_reminders_unsupported(plan, existing):
+    if _reminders_provider_blocked(plan, existing):
+        raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked",
+                                    "reason": "event_reminders_unsupported_provider", "writes_performed": 0,
+                                    "hint": _REMINDERS_PROVIDER_HINT})
 
 
 _TIMETABLE_REVIEW_HINT = (
@@ -615,13 +701,15 @@ _TIMETABLE_REVIEW_HINT = (
 )
 
 
-def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, duration_minutes=120, term_end_date=None,
+def sync_timetable_to_google_calendar(*, calendar_id=None, dry_run=False, duration_minutes=120, term_end_date=None,
                                       now=None, accept_current=False):
     """Idempotently sync enrolled weekly CLIC classes to Google Calendar as recurring events.
 
+    calendar_id: None uses the saved target (calendar.calendar_id, "primary" by default).
     accept_current: write nothing to Google Calendar; record the series that already exist there as the
     current state, so a run blocked by timetable_update_requires_review can continue."""
     _require_local_opt_in()
+    calendar_id = resolve_calendar_id(calendar_id)
     now = int(time.time()) if now is None else now
     pin = load_pin()
     try:
@@ -635,7 +723,7 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
         if c_code:
             courses_map[c_code] = course_title(c.get("name", ""))
     start_dt = datetime.fromtimestamp(now, tz=MYT).date()
-    state = _load_state()
+    state = _read_state(calendar_id)
     guessed_term_end = None
     if term_end_date is None and configured_term_end_date() is None:
         # No week 1 or teaching end configured: reuse the first guess so UNTIL does not move every day.
@@ -644,12 +732,15 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
             term_end_date = guessed_term_end = default_term_end_date(start_dt)
     if term_end_date is None:
         term_end_date = configured_term_end_date()
+    event_reminders = saved_event_reminders()
+    plan_options = {"event_reminders": event_reminders} if event_reminders is not None else {}
     plan = build_timetable_plan(
         clic,
         courses_map=courses_map,
         start_date=start_dt,
         term_end_date=term_end_date,
         duration_minutes=duration_minutes,
+        **plan_options,
     )
     if dry_run:
         return {
@@ -657,6 +748,8 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
             "calendar_id": calendar_id,
             "planned_classes": len(plan),
             "term_end_date": term_end_date.isoformat() if term_end_date else None,
+            "event_reminders": event_reminders,
+            "event_notifications": describe_event_reminders(event_reminders) + " (new class series only)",
             "events": [{k: ev[k] for k in ("sync_key", "summary", "start", "end", "rrule", "location", "color")} for ev in plan],
         }
 
@@ -682,7 +775,7 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
                                      "synced_at": int(time.time()), "accepted": True}
             accepted.append({"sync_key": ev["sync_key"], "event_id": remote["id"], "summary": ev["summary"]})
         remember_term_end()
-        _save_state(state)
+        _write_state(state, calendar_id)
         return {
             "status": "ok",
             "calendar_id": calendar_id,
@@ -695,6 +788,7 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
         }
 
     _gate_or_raise(snapshot, pin)
+    _scheduled_calendar_write_gate(calendar_id)
     needs_review = []
     for ev in plan:
         remote = existing.get(ev["sync_key"])
@@ -707,8 +801,10 @@ def sync_timetable_to_google_calendar(*, calendar_id="primary", dry_run=False, d
         raise CalendarWriteBlocked({"status": "blocked", "error": "timetable_update_requires_review",
                                     "reason": "timetable_update_requires_review", "writes_performed": 0,
                                     "review_required": needs_review, "hint": _TIMETABLE_REVIEW_HINT})
+    if any(ev["sync_key"] not in existing for ev in plan):
+        _raise_if_reminders_unsupported(plan, existing)
     created, updated, skipped = [], [], []
-    with _guarded_writes(state, (created, updated, skipped)):
+    with _guarded_writes(state, (created, updated, skipped), calendar_id):
         remember_term_end()
         for ev in plan:
             key = ev["sync_key"]
@@ -910,6 +1006,21 @@ def _gate_or_raise(snapshot, pin):
                                     "writes_performed": 0, "hint": _GATE_HINTS[reason]})
 
 
+def _scheduled_calendar_write_gate(calendar_id):
+    """Background writes require existing consent and must target the saved calendar."""
+    if os.getenv("MMU_SCHEDULED_RUN") != "1":
+        return
+    from .ego_runtime import is_module_enabled
+    if not is_module_enabled("calendar_auto_write"):
+        raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked",
+                                    "reason": "calendar_auto_write_not_authorized", "writes_performed": 0,
+                                    "hint": "Run .\\mmu.cmd calendar-sync interactively to review the changes and authorize background writes."})
+    if calendar_id != saved_calendar_target():
+        raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked",
+                                    "reason": "calendar_target_not_authorized", "writes_performed": 0,
+                                    "hint": "Background sync writes only to the saved calendar. Run .\\mmu.cmd calendar-sync interactively."})
+
+
 class _ExistingEvents(dict):
     truncated = False
 
@@ -1007,29 +1118,47 @@ def _incomplete_payload(error, stage, counters):
     return payload
 
 
+def _read_state(calendar_id):
+    """Load state for one calendar; primary keeps the original call shape."""
+    return _load_state() if _is_primary(calendar_id) else _load_state(calendar_id)
+
+
+def _write_state(state, calendar_id):
+    return _save_state(state) if _is_primary(calendar_id) else _save_state(state, calendar_id)
+
+
 @contextmanager
-def _guarded_writes(state, counters):
+def _guarded_writes(state, counters, calendar_id=DEFAULT_CALENDAR_ID):
     """Save local state after the writes; report clearly when remote writes and local state disagree."""
     try:
         yield
     except (MoodleError, OSError) as error:
         try:
-            _save_state(state)  # keep the event IDs written before the failure
+            _write_state(state, calendar_id)  # keep the event IDs written before the failure
         except OSError:
             pass
         raise CalendarWriteIncomplete(_incomplete_payload(error, "calendar-write", counters)) from None
     try:
-        _save_state(state)
+        _write_state(state, calendar_id)
     except OSError as error:
         raise CalendarWriteIncomplete(_incomplete_payload(error, "state-save", counters)) from None
 
 
-def _state_path():
-    return runtime_dir() / "calendar-sync-state.json"
+def _is_primary(calendar_id):
+    return calendar_id in (None, DEFAULT_CALENDAR_ID)
 
 
-def _load_state():
-    path = _state_path()
+def _state_path(calendar_id=DEFAULT_CALENDAR_ID):
+    """Local sync state per target calendar. "primary" keeps the original file name; any other
+    calendar gets its own file named by a hash of its ID, so it never reuses primary event IDs."""
+    if _is_primary(calendar_id):
+        return runtime_dir() / "calendar-sync-state.json"
+    digest = hashlib.sha256(str(calendar_id).encode("utf-8")).hexdigest()[:24]
+    return runtime_dir() / f"calendar-sync-state-{digest}.json"
+
+
+def _load_state(calendar_id=DEFAULT_CALENDAR_ID):
+    path = _state_path() if _is_primary(calendar_id) else _state_path(calendar_id)
     if not path.is_file():
         return {}
     try:
@@ -1039,8 +1168,8 @@ def _load_state():
         return {}
 
 
-def _save_state(state):
-    path = _state_path()
+def _save_state(state, calendar_id=DEFAULT_CALENDAR_ID):
+    path = _state_path() if _is_primary(calendar_id) else _state_path(calendar_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1060,8 +1189,11 @@ def _announcement_dates(pin, deep, now):
     return extract_announcement_notices(deep.get("discussions", []), **({"clic_data": clic} if clic else {}))
 
 
-def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
+def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None):
+    """calendar_id: None uses the saved target (calendar.calendar_id, "primary" by default)."""
     _require_local_opt_in()
+    calendar_id = resolve_calendar_id(calendar_id)
+    reminder_profile = resolve_reminder_profile()
     pin = load_pin()
     items, deep, snapshot = collect_deadlines(pin, now=now)
     parsed_notices = _announcement_dates(pin, deep, now)
@@ -1073,13 +1205,22 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
     syllabus_notices, syllabus_undated = load_syllabus_notices(pin, week1_monday=parsed_notices["week1_monday"], snapshot=snapshot)
     notices = merge_notices(parsed_notices["notices"], syllabus_notices, outlook_notices=outlook_notices)
     undated = parsed_notices.get("undated", []) + syllabus_undated
-    plan = build_calendar_plan(items, notices=notices, now=now)
+    plan_options = {"notices": notices, "now": now}
+    if reminder_profile != "active":
+        plan_options["reminder_profile"] = reminder_profile
+    event_reminders = saved_event_reminders()
+    if event_reminders is not None:
+        plan_options["event_reminders"] = event_reminders
+    plan = build_calendar_plan(items, **plan_options)
     ambiguous = (any(notice.get("review_required") for notice in notices) or
                  any(item.get("reason") == "ambiguous_reschedule" for item in undated))
     if dry_run:
         result = {
             "status": "dry_run",
             "calendar_id": calendar_id,
+            "reminder_profile": reminder_profile,
+            "event_reminders": event_reminders,
+            "event_notifications": describe_event_reminders(event_reminders),
             "week1_monday": parsed_notices["week1_monday"],
             "week1_estimated": parsed_notices.get("week1_estimated", False),
             "deadlines_found": len(items),
@@ -1102,7 +1243,7 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
                                      "hint": "Review the original announcements and calendar before syncing."}
         try:
             # Read-only search: a preview never creates or updates events.
-            state = _load_state()
+            state = _read_state(calendar_id)
             existing, truncated = _existing_for_plan(calendar_id, plan, state)
             preview["remote_search_truncated"] = truncated
             actions = classify_plan(plan, existing, state)
@@ -1110,6 +1251,9 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
             preview["remote_comparison"] = {"status": "unavailable", "error": exc.code}
             preview["preview_hash"] = _preview_hash(calendar_id, plan)
             return preview
+        if _reminders_provider_blocked(plan, existing) and preview["write_gate"].get("status") == "open":
+            preview["write_gate"] = {"status": "blocked", "reason": "event_reminders_unsupported_provider",
+                                     "hint": _REMINDERS_PROVIDER_HINT}
         by_key = {ev["sync_key"]: action for action, ev in actions}
         for event in preview["events"]:
             event["action"] = by_key[event["sync_key"]]
@@ -1118,25 +1262,17 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
         preview["preview_hash"] = _preview_hash(calendar_id, plan, by_key)
         return preview
 
-    if os.getenv("MMU_SCHEDULED_RUN") == "1":
-        from .ego_runtime import is_module_enabled
-        if not is_module_enabled("calendar_auto_write"):
-            raise CalendarWriteBlocked({
-                "status": "blocked",
-                "error": "calendar_write_blocked",
-                "reason": "calendar_auto_write_not_authorized",
-                "writes_performed": 0,
-                "hint": "Background calendar writes are not authorized yet. Run .\\mmu.cmd calendar-sync once and allow automatic updates.",
-            })
+    _scheduled_calendar_write_gate(calendar_id)
 
     if ambiguous:
         raise CalendarWriteBlocked({"status": "blocked", "error": "calendar_write_blocked", "reason": "ambiguous_correction",
                                     "writes_performed": 0, "hint": "Review the original announcements and calendar before syncing."})
     _gate_or_raise(snapshot, pin)
-    state = _load_state()
+    state = _read_state(calendar_id)
     existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
+    _raise_if_reminders_unsupported(plan, existing)
     created, updated, skipped = [], [], []
-    with _guarded_writes(state, (created, updated, skipped)):
+    with _guarded_writes(state, (created, updated, skipped), calendar_id):
         for ev in plan:
             key = ev["sync_key"]
             remote = existing.get(key)
@@ -1188,10 +1324,10 @@ def sync_to_google_calendar(*, calendar_id="primary", dry_run=False, now=None):
     }
 
 
-def weekly_digest(*, days=14, now=None):
+def weekly_digest(*, days=14, now=None, pin=None):
     _require_local_opt_in()
     now = int(time.time()) if now is None else now
-    pin = load_pin()
+    pin = load_pin() if pin is None else pin
     items, deep, snapshot = collect_deadlines(pin, now=now)
     since = now - days * 86400
     recent_discussions = []
@@ -1287,10 +1423,11 @@ def _preview_hash(calendar_id, plan, actions_by_key=None):
 _NOT_CONNECTED_CODES = {"gcalendar_auth_required", "gcalendar_unavailable", "gcalendar_token_error"}
 
 
-def _interactive_calendar_sync(calendar_id):
+def _interactive_calendar_sync(calendar_id=None):
     import sys
     from .ego_runtime import load_user_preferences, save_user_preferences
 
+    calendar_id = resolve_calendar_id(calendar_id)
     preview = sync_to_google_calendar(calendar_id=calendar_id, dry_run=True)
     comp = preview.get("remote_comparison") or {}
     if comp.get("status") != "ok" and comp.get("error") in _NOT_CONNECTED_CODES:
@@ -1310,11 +1447,15 @@ def _interactive_calendar_sync(calendar_id):
 
     prefs = load_user_preferences()
     cal_prefs = dict(prefs.get("calendar") or {})
+    # Consent is recorded only for the saved target, never for a one-off -CalendarId override.
+    is_saved_target = calendar_id == (normalize_calendar_id(cal_prefs.get("calendar_id")) or DEFAULT_CALENDAR_ID)
     create_n = comp.get("would_create", 0)
     update_n = comp.get("would_update", 0)
     skip_n = comp.get("would_skip", 0)
     if create_n or update_n:
-        print(f"\nGoogle Calendar changes: {create_n} new, {update_n} changed, {skip_n} unchanged\n", file=sys.stderr)
+        print(f"\nGoogle Calendar changes ({calendar_id}): {create_n} new, {update_n} changed, {skip_n} unchanged\n", file=sys.stderr)
+        if preview.get("event_reminders") is not None:
+            print(f"  Notifications on each event: {preview.get('event_notifications')}\n", file=sys.stderr)
         for event in preview.get("events", []):
             if event.get("action") in {"create", "update"}:
                 verb = "New" if event["action"] == "create" else "Changed"
@@ -1331,7 +1472,7 @@ def _interactive_calendar_sync(calendar_id):
     else:
         res = {"status": "up_to_date", "writes_performed": 0, "skipped_count": skip_n}
 
-    if res.get("status") in {"ok", "up_to_date"} and not cal_prefs.get("auto_write_authorized", False):
+    if res.get("status") in {"ok", "up_to_date"} and is_saved_target and not cal_prefs.get("auto_write_authorized", False):
         cal_prefs["manual_write_confirmed"] = True
         preset = os.getenv("MMU_CALENDAR_AUTO_ANSWER", "").strip().lower()
         if preset in {"y", "yes", "n", "no"}:
@@ -1400,7 +1541,8 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("sync", "digest", "timetable"))
-    parser.add_argument("--calendar-id", default="primary")
+    parser.add_argument("--calendar-id", default=None,
+                        help="Google Calendar ID for this run; default is the saved target (configure -CalendarId), else primary")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--days", type=int, default=14)
     parser.add_argument("--duration-minutes", type=int, default=120)

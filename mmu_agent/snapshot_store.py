@@ -177,7 +177,7 @@ def _set_paused(account_id, paused):
 
 
 def _read_snapshot(account_id):
-    path = _private_directory() / "snapshot.bin"
+    path = _private_directory(create=False) / "snapshot.bin"
     os.lstat(path)
     _check_acl(path, _user_sid())
     with path.open("rb") as stream:

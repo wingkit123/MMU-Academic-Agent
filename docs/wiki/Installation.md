@@ -7,7 +7,7 @@ cd D:\path\to\MMU-Academic-Agent
 .\bootstrap.cmd
 ```
 
-You can also double-click `bootstrap.cmd`. The v0.3.10 Windows x64 release includes Python, Node, Playwright and the Calendar desktop client. Run `.\bootstrap.cmd -CheckOnly` to verify the bundle offline. Source downloads require Python 3.11+, Node 20+ with npm, and Git. The source bootstrap asks before using winget for missing tools.
+You can also double-click `bootstrap.cmd`. The v0.4.0 Windows x64 release includes Python, Node, Playwright and the Calendar desktop client. Run `.\bootstrap.cmd -CheckOnly` to verify the bundle offline. Source downloads require Python 3.11+, Node 20+ with npm, and Git. The source bootstrap asks before using winget for missing tools.
 
 ## Upgrading
 
@@ -32,6 +32,8 @@ From **v0.3.3 or newer**, update from **either PowerShell or CMD**:
   ```
 
 It downloads the latest release from GitHub, verifies its SHA-256 checksum, installs it to `%LOCALAPPDATA%\MMU-Academic-Agent\app\<version>`, and points `app\current` at it while keeping your data and settings. Use `.\mmu.cmd update -Check` to check without installing.
+
+For a source checkout updated with Git, install Node.js 20+ and run `.\bootstrap.cmd -ForceReinstall` once to refresh the existing Playwright browser driver. The default bootstrap skips `npm install` when a driver folder is already present.
 
 From **v0.3.2 or older**, download the latest ZIP once by hand and extract it to a new folder. Run setup from the new folder to refresh scheduled paths, and update your MCP client to use `portable\python.exe` (source checkouts use `.venv\Scripts\python.exe`).
 

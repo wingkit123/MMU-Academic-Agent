@@ -9,6 +9,7 @@ Personal data (account binding, snapshots, Calendar token, preferences) already 
 """
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
@@ -30,6 +31,11 @@ CHECK_EVERY_SECONDS = 24 * 3600
 _TAG = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 _ALLOWED_HOSTS = ("github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 _INSTALL_ROOT = Path(__file__).resolve().parents[1]
+# Release notes are untrusted text from GitHub: keep a few short plain-text lines only.
+NOTES_MAX_ITEMS = 3
+NOTES_MAX_CHARS = 120
+_NOTES_MAX_INPUT = 20_000
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
 
 
 def _data_root():
@@ -95,6 +101,73 @@ def _save_cache(data):
     atomic_replace(tmp, path)
 
 
+def _clean_note(text):
+    """One plain-text line: no markup, links, URLs or control characters; bounded length."""
+    text = html.unescape(str(text))
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]*>", " ", text)
+    text = re.sub(r"\bhttps?://\S+", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\*\*|__|`|~~", "", text)
+    text = " ".join(_CONTROL.sub(" ", text).split())
+    if len(text) > NOTES_MAX_CHARS:
+        text = text[:NOTES_MAX_CHARS - 1].rstrip() + "\u2026"
+    return text
+
+
+def summarize_release_notes(body):
+    """Short summary of a GitHub release body: the first few bullet or text lines, never headings or code."""
+    if not isinstance(body, str):
+        return []
+    text = re.sub(r"<!--.*?-->", " ", body[:_NOTES_MAX_INPUT], flags=re.DOTALL)
+    lines = text.splitlines()
+    heading = re.compile(r"^\s*(#{1,6})\s+(.+?)\s*#*\s*$")
+    changes = re.compile(r"^(?:changes|what(?:'|’)?s (?:new|changed)|features|fixes|improvements|更新内容|变更|新增|修复)$",
+                         re.IGNORECASE)
+    for index, line in enumerate(lines):
+        match = heading.match(line)
+        if match and changes.fullmatch(_clean_note(match[2])):
+            end = index + 1
+            while end < len(lines):
+                following = heading.match(lines[end])
+                if following and len(following[1]) <= len(match[1]):
+                    break
+                end += 1
+            lines = lines[index + 1:end]
+            break
+    notes, in_code = [], False
+    for raw in lines:
+        line = raw.strip()
+        if line.startswith(("```", "~~~")):
+            in_code = not in_code
+            continue
+        if in_code or not line or line.startswith(("#", "|", "<details", "</details")):
+            continue
+        line = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", line).lstrip("> ").strip()
+        line = _clean_note(line)
+        if len(line) < 3 or not re.search(r"\w", line) or line.endswith(":"):
+            continue
+        if line not in notes:
+            notes.append(line)
+        if len(notes) >= NOTES_MAX_ITEMS:
+            break
+    return notes
+
+
+def _cached_notes(cache):
+    """Notes for the cached latest tag only. Old caches without notes, or tampered values, give []."""
+    notes = cache.get("notes")
+    if cache.get("notes_for") != cache.get("latest") or not isinstance(notes, list):
+        return []
+    cleaned = []
+    for note in notes[:NOTES_MAX_ITEMS]:
+        if isinstance(note, str):
+            line = _clean_note(note)
+            if line:
+                cleaned.append(line)
+    return cleaned
+
+
 def _fetch_latest(timeout):
     try:
         with _open(LATEST_URL, timeout) as resp:
@@ -107,7 +180,8 @@ def _fetch_latest(timeout):
     if not parse_version(tag) or release.get("draft") or release.get("prerelease"):
         raise MoodleError("update_check_failed", "GitHub did not return a usable release.")
     assets = {a.get("name"): a.get("browser_download_url") for a in release.get("assets") or [] if isinstance(a, dict)}
-    return {"latest": tag, "release_url": release.get("html_url"), "assets": assets}
+    return {"latest": tag, "release_url": release.get("html_url"), "assets": assets,
+            "notes": summarize_release_notes(release.get("body")), "notes_for": tag}
 
 
 def check(*, force=False, offline=False, timeout=8, now=None):
@@ -122,17 +196,33 @@ def check(*, force=False, offline=False, timeout=8, now=None):
     latest = cache.get("latest")
     newer = bool(parse_version(latest) and parse_version(current) and parse_version(latest) > parse_version(current))
     return {"status": "ok", "current": current, "latest": latest, "update_available": newer,
-            "release_url": cache.get("release_url"), "next_step": r".\mmu.cmd update" if newer else None}
+            "release_url": cache.get("release_url"), "release_notes": _cached_notes(cache),
+            "next_step": r".\mmu.cmd update" if newer else None}
 
 
-def check_for_notification():
-    """Background check. `notify` is true once per new version, so the toast does not repeat."""
+def prepare_notification():
+    """Return a pending update notice without marking it delivered."""
     res = check()
     cache = _load_cache()
     res["notify"] = bool(res["update_available"] and cache.get("notified") != res["latest"])
+    return res
+
+
+def acknowledge_notification(version):
+    """Mark only the cached release as notified after Windows accepts the toast."""
+    cache = _load_cache()
+    if not parse_version(version) or cache.get("latest") != version:
+        raise MoodleError("update_notice_invalid", "The update notice no longer matches the cached release.")
+    cache["notified"] = version
+    _save_cache(cache)
+    return {"status": "acknowledged", "version": version}
+
+
+def check_for_notification():
+    """Check and immediately acknowledge, for callers that deliver notices themselves."""
+    res = prepare_notification()
     if res["notify"]:
-        cache["notified"] = res["latest"]
-        _save_cache(cache)
+        acknowledge_notification(res["latest"])
     return res
 
 
@@ -229,19 +319,23 @@ def install(*, interactive=False, timeout=60):
     link = _point_current(target)
     return {"status": "updated", "previous": status["current"], "current": tag.lstrip("v"),
             "install_path": str(link), "previous_path": str(_INSTALL_ROOT),
-            "mcp_python": str(link / "portable" / "python.exe")}
+            "mcp_python": str(link / "portable" / "python.exe"),
+            "release_notes": status.get("release_notes") or []}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "notify-check", "install"))
+    parser.add_argument("action", choices=("check", "notify-check", "notify-ack", "install"))
     parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--version")
     args = parser.parse_args(argv)
     try:
         if args.action == "check":
             res = check(force=True)
         elif args.action == "notify-check":
-            res = check_for_notification()
+            res = prepare_notification()
+        elif args.action == "notify-ack":
+            res = acknowledge_notification(args.version)
         else:
             res = install(interactive=not args.yes and sys.stdin.isatty())
         emit(res)

@@ -49,6 +49,10 @@ def created(row):
 
 
 class CLI:
+    # The gcalendar CLI arguments used here have no per-event notification option, so a sync that
+    # asks for custom notifications is stopped before writing rather than writing events without them.
+    supports_reminders = False
+
     def __init__(self, run):
         self.run = run
 
@@ -108,10 +112,19 @@ def _body(event):
         data["location"] = event["location"]
     if event.get("rrule"):
         data["recurrence"] = [event["rrule"]]
+    reminders = event.get("reminders")
+    # No "reminders" key: the field is left out and Google keeps its default handling (old behavior).
+    if reminders == "default":
+        data["reminders"] = {"useDefault": True}
+    elif isinstance(reminders, list) and reminders:
+        data["reminders"] = {"useDefault": False,
+                             "overrides": [{"method": "popup", "minutes": int(m)} for m in reminders[:5]]}
     return data
 
 
 class Native:
+    supports_reminders = True
+
     def _request(self, method, calendar_id, event_id=None, **kwargs):
         url = "https://www.googleapis.com/calendar/v3/calendars/" + quote(calendar_id, safe="") + "/events"
         if event_id:

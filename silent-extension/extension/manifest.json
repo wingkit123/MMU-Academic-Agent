@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "MMU Academic Mini Dashboard",
+  "short_name": "MMU Mini",
+  "version": "0.1.0",
+  "description": "Read-only side panel with today's CLiC classes, eBwise deadlines, announcements and attendance. Data stays in this Chrome profile.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage"],
+  "host_permissions": [
+    "https://ebwise.mmu.edu.my/*",
+    "https://clic.mmu.edu.my/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Open MMU mini dashboard"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://clic.mmu.edu.my/*"],
+      "js": ["clic-parser.js", "clic-content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

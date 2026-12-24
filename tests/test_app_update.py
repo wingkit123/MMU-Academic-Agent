@@ -54,6 +54,32 @@ def test_notification_only_once_per_version(appdata, monkeypatch):
     assert app_update.check_for_notification()["notify"] is False
 
 
+def test_release_notes_are_bounded_plain_text():
+    body = "## Changes\n- **Faster** [sync](https://example.org)\n- <b>Fix</b> &amp; improve\n```\nsecret code\n```\n- " + "x" * 300
+    notes = app_update.summarize_release_notes(body)
+    assert notes[:2] == ["Faster sync", "Fix & improve"]
+    assert len(notes) == 3 and len(notes[2]) <= app_update.NOTES_MAX_CHARS
+    assert app_update.summarize_release_notes(None) == []
+
+
+def test_release_summary_uses_changes_section_before_install_instructions():
+    body = "## Release v1\nDownload and install the Windows ZIP.\n### Changes\n- New dashboard\n- Fix notices\n### Upgrading\nRun update."
+    assert app_update.summarize_release_notes(body) == ["New dashboard", "Fix notices"]
+
+
+def test_notice_retries_until_acknowledged(appdata, monkeypatch):
+    monkeypatch.setattr(app_update, "_fetch_latest", lambda timeout: {
+        **_release(), "notes": ["<b>New</b> feature"], "notes_for": "v0.3.3",
+    })
+    first = app_update.prepare_notification()
+    assert first["notify"] and first["release_notes"] == ["New feature"]
+    assert app_update.prepare_notification()["notify"]  # delivery failed or was not attempted
+    with pytest.raises(MoodleError):
+        app_update.acknowledge_notification("v0.3.2")
+    app_update.acknowledge_notification("v0.3.3")
+    assert not app_update.prepare_notification()["notify"]
+
+
 def test_same_version_is_up_to_date(appdata, monkeypatch):
     monkeypatch.setattr(app_update, "_fetch_latest", lambda timeout: _release("v0.3.2"))
     assert app_update.install()["status"] == "up_to_date"

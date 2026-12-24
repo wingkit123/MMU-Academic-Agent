@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.3.10 · <span class="i18n-en" lang="en">15 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 15 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.4.0 · <span class="i18n-en" lang="en">16 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 16 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.10/MMU-Academic-Agent-v0.3.10-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.0/MMU-Academic-Agent-v0.4.0-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,38 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.3.10" class="cl-entry is-latest">
+        <article id="v0.4.0" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.4.0" class="cl-version">v0.4.0</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-25">2026-12-25</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"></p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Local dashboard</strong>: Run <code>.\mmu.cmd dashboard</code> to view cached class dates, deadlines, announcements and attendance in a private, read-only page.</span><span class="i18n-zh" lang="zh-Hans"><strong>本地学习面板</strong>：运行 <code>.\mmu.cmd dashboard</code> 可在私有只读页面查看缓存的课程日期、截止日期、公告和出勤。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Academic change notices</strong>: The optional fast check shows short titles for changed announcements and deadlines. A failed Windows notification is retried on the next check.</span><span class="i18n-zh" lang="zh-Hans"><strong>学术更新提醒</strong>：可选的快速检查会显示公告和截止日期的简短标题。Windows 通知发送失败后，下次检查会重试。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Release summaries</strong>: Update notices and the updater show a short summary from the GitHub release&#x27;s Changes section.</span><span class="i18n-zh" lang="zh-Hans"><strong>版本更新摘要</strong>：更新通知和更新程序会显示 GitHub Release 的 Changes 部分中的简短摘要。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Separate calendar</strong>: <code>.\mmu.cmd configure -CalendarId &quot;&lt;id&gt;&quot;</code> saves a Google calendar (for example one you created named &quot;MMU Academic&quot;) for deadline, notice and timetable sync. It is a local setting: nothing is written to Google, and write confirmation and automatic updates are turned off until you confirm the first write to the new calendar. Events in the previous calendar are not moved or deleted. Each calendar keeps its own local sync state. <code>primary</code> stays the default.</span><span class="i18n-zh" lang="zh-Hans"><strong>单独的日历</strong>：<code>.\mmu.cmd configure -CalendarId &quot;&lt;日历 ID&gt;&quot;</code> 可保存一个 Google 日历（例如你自己创建的 &quot;MMU Academic&quot;），截止日期、公告和课表同步都会写入该日历。这只是本机设置，不会写入 Google；在你确认对新日历的第一次写入前，写入确认和自动更新都会关闭。原日历中的事件不会被移动或删除。每个日历有各自的本地同步状态。默认仍为 <code>primary</code>。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Reminder profiles</strong>: Choose <code>active</code>, <code>balanced</code> or <code>quiet</code> with <code>-ReminderProfile</code>, for example, <code>.\mmu.cmd configure -ReminderProfile balanced</code>. <code>active</code> (default) matches earlier versions. Choosing fewer reminders does not delete reminder events already in Google Calendar.</span><span class="i18n-zh" lang="zh-Hans"><strong>提醒强度</strong>：将 <code>-ReminderProfile</code> 设为 <code>active</code>、<code>balanced</code> 或 <code>quiet</code>。例如，<code>.\mmu.cmd configure -ReminderProfile balanced</code>。<code>active</code>（默认）与之前版本相同。调低强度不会删除 Google Calendar 中已有的提醒事件。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Custom Calendar alerts</strong>: Set up to five notification times per event, from four weeks before to the event start.</span><span class="i18n-zh" lang="zh-Hans"><strong>日历通知</strong>：每个事件最多可设五个提醒时间，范围为截止前四周至事件开始时。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Mini Dashboard extension</strong>: Load the unpacked Chrome side-panel extension in the dedicated profile to view locally captured eBwise and CLiC information.</span><span class="i18n-zh" lang="zh-Hans"><strong>Mini Dashboard 扩展</strong>：可在专用 Chrome profile 中手动加载侧边栏扩展，查看本机捕获的 eBwise 和 CLiC 信息。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>eBwise sign-in recovery</strong>: After eBwise confirms an expired session, scheduled sync can try the page&#x27;s Microsoft 365 sign-in once, verify the pinned account and retry the failed check. Password, account-choice and MFA prompts remain for you.</span><span class="i18n-zh" lang="zh-Hans"><strong>eBwise 登录恢复</strong>：eBwise 确认登录过期后，计划同步最多尝试一次页面上的 Microsoft 365 登录，核对已绑定账号，再重试失败的检查。密码、账号选择和 MFA 提示仍由你处理。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Node.js 20+ for source installs</strong>: Existing source checkouts can refresh the browser driver with <code>.\bootstrap.cmd -ForceReinstall</code> after upgrading Node.js.</span><span class="i18n-zh" lang="zh-Hans"><strong>源码安装要求 Node.js 20+</strong>：升级 Node.js 后，可运行 <code>.\bootstrap.cmd -ForceReinstall</code> 更新已有的浏览器驱动。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.3.10" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.3.10" class="cl-version">v0.3.10</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
             </div>
             <time class="cl-date" datetime="2026-12-23">2026-12-23</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.10" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

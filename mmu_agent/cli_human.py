@@ -21,6 +21,7 @@ _LABELS = {
     "outlook-sync": "Outlook sync",
     "teams-sync": "Teams sync",
     "fast-check": "Fast check",
+    "dashboard": "Dashboard",
     "calendar-sync": "Google Calendar",
     "calendar-auth": "Google Calendar",
     "export-ics": "Calendar export",
@@ -37,7 +38,7 @@ _HIDDEN_KEYS = {
     "status", "browser_backend", "teams_origin", "outlook_origin", "clic_origin", "origin", "calendar_id",
     "preview_hash", "sync_key", "event_id", "run_id", "fingerprint", "write_gate", "remote_comparison",
     "remote_search_truncated", "events", "items", "transport", "step", "error", "message", "hint",
-    "next_step", "writes_performed", "week1_estimated",
+    "next_step", "writes_performed", "week1_estimated", "event_reminders",
 }
 _FAIL_STATUSES = {"unavailable", "blocked", "error", "failed", "login_required"}
 
@@ -147,6 +148,11 @@ def _calendar_sync(payload):
         lines = [f"Google Calendar preview: {comp.get('would_create', 0)} new, {comp.get('would_update', 0)} changed, "
                  f"{comp.get('would_skip', 0)} unchanged. Nothing was written."]
         lines += _event_lines(changes)
+        if payload.get("event_notifications"):
+            lines.append(f"  Notifications on each event: {payload['event_notifications']}")
+        gate = payload.get("write_gate") or {}
+        if gate.get("reason") == "event_reminders_unsupported_provider":
+            lines.append(f"  Writing is blocked: {gate.get('hint')}")
         if payload.get("review_required"):
             lines.append("  Some items need your review before they can be written.")
         return lines
@@ -214,6 +220,21 @@ def _schedule(payload):
     return lines
 
 
+def _release_note_lines(payload, heading):
+    notes = payload.get("release_notes")
+    if isinstance(notes, str):
+        notes = [notes]
+    if not isinstance(notes, list):
+        return []
+    shown = []
+    for note in notes[:3]:
+        if isinstance(note, str):
+            text = " ".join(note.split())[:120]
+            if text:
+                shown.append(f"    - {text}")
+    return [heading, *shown] if shown else []
+
+
 def _update(payload):
     status = payload.get("status")
     if status == "up_to_date":
@@ -223,10 +244,12 @@ def _update(payload):
     if status == "ok" and "update_available" in payload:
         if payload.get("update_available"):
             return [f"New version {payload.get('latest')} is ready (you have {payload.get('current')}).",
+                    *_release_note_lines(payload, "  What's new:"),
                     r"  Install it: .\mmu.cmd update"]
         return [f"You have the newest version ({payload.get('current')})."]
     if status == "updated":
         lines = [f"Updated {payload.get('previous')} -> {payload.get('current')}.",
+                 *_release_note_lines(payload, "  What's new:"),
                  f"  New folder: {payload.get('install_path')}",
                  f"  Use from now on: {payload.get('install_path')}\\mmu.cmd"]
         if payload.get("schedule_moved"):
@@ -239,8 +262,34 @@ def _update(payload):
     return None
 
 
+def _fast_check(payload):
+    if payload.get("status") != "changed":
+        return None
+    discussions = payload.get("new_discussions") if isinstance(payload.get("new_discussions"), int) else 0
+    deadlines = payload.get("deadline_changes") if isinstance(payload.get("deadline_changes"), int) else 0
+    lines = [f"Fast check: {discussions + deadlines} eBwise change(s) found "
+             f"({discussions} announcement, {deadlines} deadline)."]
+    changes = payload.get("changes") if isinstance(payload.get("changes"), list) else []
+    shown = 0
+    for item in changes[:5]:
+        if not isinstance(item, dict) or not isinstance(item.get("title"), str) or not item["title"].strip():
+            continue
+        verb = "New" if item.get("change") == "new" else "Changed"
+        kind = {"deadline": "deadline", "forum_description": "forum description"}.get(item.get("kind"), "announcement")
+        course = item.get("course") if isinstance(item.get("course"), str) and item["course"].strip() else ""
+        prefix = f"[{course[:24]}] " if course else ""
+        lines.append(f"  {verb} {kind}: {prefix}{' '.join(item['title'].split())[:80]}")
+        shown += 1
+    more = discussions + deadlines - shown
+    if shown and more > 0:
+        lines.append(f"  ... and {more} more")
+    lines.append(r"  Next: .\mmu.cmd refresh, then .\mmu.cmd deep-sync, then .\mmu.cmd dashboard")
+    return lines
+
+
 _RENDERERS = {
     "update": _update,
+    "fast-check": _fast_check,
     "calendar-sync": _calendar_sync,
     "calendar-auth": _calendar_auth,
     "teams-sync": _teams,

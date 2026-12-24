@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MMU mini dashboard</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1 id="title">MMU mini dashboard</h1>
+      <p id="tagline" class="muted"></p>
+    </div>
+    <button id="lang" type="button" class="ghost"></button>
+  </header>
+
+  <div class="actions">
+    <button id="refresh" type="button" class="primary">Refresh</button>
+    <button id="openEbwise" type="button">Open eBwise</button>
+    <button id="openClic" type="button">Open CLiC</button>
+  </div>
+
+  <div id="banner" role="status" aria-live="polite"></div>
+
+  <main>
+    <section id="sources" class="card" aria-labelledby="sources-h"><p class="muted">Loading…</p></section>
+    <section id="today" class="card"><p class="muted">Loading…</p></section>
+    <section id="deadlines" class="card"><p class="muted">Loading…</p></section>
+    <section id="announcements" class="card"><p class="muted">Loading…</p></section>
+    <section id="attendance" class="card"><p class="muted">Loading…</p></section>
+  </main>
+
+  <footer id="footer"></footer>
+
+  <script src="i18n.js"></script>
+  <script src="ebwise.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

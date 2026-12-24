@@ -85,10 +85,16 @@ param(
   [ValidateSet('zh','en')]
   [string]$Language,
   [switch]$Check,
-  [switch]$Yes
+  [switch]$Yes,
+  [ValidateLength(1,254)]
+  [string]$CalendarId,
+  [ValidateSet('active','balanced','quiet')]
+  [string]$ReminderProfile,
+  [ValidateLength(1,100)]
+  [string]$EventReminders
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule', 'update')
+$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','dashboard','sync-loop','pause','resume','verify-account', 'help', 'schedule', 'update')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -100,6 +106,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd fast-check               Lightweight HTTP-only check for new announcements/deadlines',
+    '  .\mmu.cmd dashboard                Private read-only page: today''s classes, deadlines, notices, attendance',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
     '  .\mmu.cmd teams-sync               Pull read-only Teams Web channel posts, assignments & meetings',
     '  .\mmu.cmd plan-timetable -FromPlanner Read My Planner and compare classes (Alpha)',
@@ -109,6 +116,9 @@ function Show-MmuHelp([switch]$ListAll) {
     '                                     (asks before writing when something is new or changed)',
     '  .\mmu.cmd calendar-auth -Status    Show the Google Calendar connection (-Logout to disconnect)',
     '  .\mmu.cmd calendar-sync -Timetable Write weekly CLIC classes to Google Calendar',
+    '  .\mmu.cmd configure -CalendarId <id> Sync to another Google calendar (local setting, writes nothing)',
+    '  .\mmu.cmd configure -ReminderProfile balanced  Fewer advance reminders: active, balanced or quiet',
+    '  .\mmu.cmd configure -EventReminders "7d,1d,30m,0"  Google Calendar alerts on each event (up to 5; 0 = at start; default)',
     '  .\mmu.cmd export-ics               Save an .ics file for Google/Apple/Outlook calendar',
     '  .\mmu.cmd schedule -RunNow         Install 09:00/21:00 sync and run now (can write to Google)',
     '  .\mmu.cmd update                   Install the newest version from GitHub (-Check only looks)',
@@ -147,6 +157,9 @@ if (($RunNow -or $Uninstall) -and $Action -ne 'schedule') { throw 'Use -RunNow a
 if ($RunNow -and $Uninstall) { throw 'Choose -RunNow or -Uninstall.' }
 if (($Timetable -or $AcceptTimetable) -and $Action -ne 'calendar-sync') { throw 'Use -Timetable and -AcceptTimetable only with calendar-sync.' }
 if ($AcceptTimetable -and $Preview) { throw '-AcceptTimetable writes nothing to Google Calendar; run it without -Preview.' }
+if ($PSBoundParameters.ContainsKey('CalendarId') -and $Action -notin 'configure','calendar-sync') { throw 'Use -CalendarId only with configure or calendar-sync.' }
+if ($PSBoundParameters.ContainsKey('ReminderProfile') -and $Action -ne 'configure') { throw 'Use -ReminderProfile only with configure.' }
+if ($PSBoundParameters.ContainsKey('EventReminders') -and $Action -ne 'configure') { throw 'Use -EventReminders only with configure.' }
 # A person at a terminal gets plain text. Scripts that read the result set MMU_OUTPUT=json or redirect stdout.
 $humanOutput = -not $Json -and $env:MMU_OUTPUT -ne 'json'
 if ($humanOutput) { try { $humanOutput = -not [Console]::IsOutputRedirected } catch { $humanOutput = $false } }
@@ -269,6 +282,9 @@ if ($Action -eq 'configure') {
   foreach ($m in @($Enable)) { if ($m) { $configArgs += '--enable', $m } }
   foreach ($m in @($Disable)) { if ($m) { $configArgs += '--disable', $m } }
   if ($DeleteCache) { $configArgs += '--delete-cache' }
+  if ($PSBoundParameters.ContainsKey('CalendarId')) { $configArgs += @('--calendar-id', $CalendarId) }
+  if ($PSBoundParameters.ContainsKey('ReminderProfile')) { $configArgs += @('--reminder-profile', $ReminderProfile) }
+  if ($PSBoundParameters.ContainsKey('EventReminders')) { $configArgs += @('--event-reminders', $EventReminders) }
   & $python @configArgs
   exit $LASTEXITCODE
 }
@@ -436,6 +452,7 @@ switch ($Action) {
     $command = @('-m', 'mmu_agent.calendar_sync', $calendarAction)
     if ($Preview) { $command += '--dry-run' }
     if ($AcceptTimetable) { $command += '--accept-current' }
+    if ($PSBoundParameters.ContainsKey('CalendarId')) { $command += @('--calendar-id', $CalendarId) }
   }
   'syllabus-import' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'import', '--pdf', (Resolve-Path -LiteralPath $PdfPath).Path, '--course', $CourseCode.ToUpperInvariant()); if ($Preview) { $command += '--dry-run' } }
   'syllabus-list' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'list') }
@@ -444,6 +461,7 @@ switch ($Action) {
   'set-language' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-language', '--language', $Language) }
   'export-ics' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.ics_export', '--scope', $Scope); if ($OutputPath) { $command += '--output', $OutputPath }; if ($Preview) { $command += '--dry-run' } }
   'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest'); if ($Json) { $command += '--json' } }
+  'dashboard' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.dashboard') }
   'sync-loop' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'loop', '--interval-minutes', $IntervalMinutes, '--append-status-log'); if ($TrackContent) { $command += '--track-content' }; if ($TrackOpenContent) { $command += '--track-open-content' } }
   'refresh-tracked' { $backend = 'ego'; $command = @('-m', 'mmu_agent.tracked_content') }
   'refresh-open-content' { $backend = 'ego'; $command = @('-m', 'mmu_agent.refresh_open_content') }

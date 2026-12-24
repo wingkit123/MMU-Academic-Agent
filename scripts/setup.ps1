@@ -414,6 +414,23 @@ if (-not $hasGcalConfig) {
   }
 }
 $calAutoWrite = $calRequested -and $calManual
+$calPayload = [ordered]@{
+  enabled               = $wantsCalendar -or $calConnected
+  connected             = $calConnected
+  manual_write_confirmed = $calManual
+  auto_write_authorized = $calAutoWrite
+}
+# Keep saved calendar choices that setup does not ask about (target, reminder profile, event notifications).
+# Without them a re-run fell back to the primary calendar while keeping the write confirmation.
+if ($existingJson -and $existingJson.calendar) {
+  foreach ($calKey in 'calendar_id','reminder_profile','event_reminders') {
+    $calProp = $existingJson.calendar.PSObject.Properties[$calKey]
+    if ($calProp -and $null -ne $calProp.Value) {
+      # Copy arrays into a plain array: Windows PowerShell 5.1 can serialize a wrapped one as {"value":..., "Count":...}.
+      $calPayload[$calKey] = if ($calProp.Value -is [array]) { [object[]]@($calProp.Value | ForEach-Object { $_ }) } else { $calProp.Value }
+    }
+  }
+}
 $prefsPayload = [ordered]@{
   version = 2
   clic = [ordered]@{
@@ -426,15 +443,15 @@ $prefsPayload = [ordered]@{
   schedule      = $useSchedule
   fast_check    = $useFastCheck
   calendar_sync = $calAutoWrite
-  calendar      = [ordered]@{
-    enabled               = $wantsCalendar -or $calConnected
-    connected             = $calConnected
-    manual_write_confirmed = $calManual
-    auto_write_authorized = $calAutoWrite
-  }
+  calendar      = $calPayload
 } | ConvertTo-Json -Depth 5
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($prefsPath, $prefsPayload, $utf8NoBom)
+if ($wantsCalendar -or $calConnected) {
+  # Saved locally only; nothing is written to Google Calendar here. Enter keeps the current choice.
+  & $python -I -m mmu_agent.configure --choose-event-reminders
+  $results['event-notifications'] = if ($LASTEXITCODE -eq 0) { 'ok' } else { "failed (exit $LASTEXITCODE)" }
+}
 
 Write-Step '3/7' 'Opening the dedicated Chrome/Edge window'
 Write-Host 'IMPORTANT: Keep this dedicated Chrome/Edge window open (minimized in the background is fine)' -ForegroundColor Yellow

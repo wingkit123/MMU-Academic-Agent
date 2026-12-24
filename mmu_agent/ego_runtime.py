@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 import os
+import re
 from pathlib import Path
 import time
 import msvcrt
@@ -173,6 +174,104 @@ def shared_space_binding():
 
 USER_PREFERENCES_VERSION = 2
 
+DEFAULT_CALENDAR_ID = "primary"
+MAX_CALENDAR_ID_LENGTH = 254
+REMINDER_PROFILES = ("active", "balanced", "quiet")
+DEFAULT_REMINDER_PROFILE = "active"
+# Google calendar IDs look like "primary", "name@gmail.com" or "abc123@group.calendar.google.com".
+_CALENDAR_ID_RE = re.compile(r"[A-Za-z0-9._%+\-@#]+")
+
+
+def normalize_calendar_id(value):
+    """Return a safe Google Calendar ID, or None when the value is not usable."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or len(text) > MAX_CALENDAR_ID_LENGTH or not _CALENDAR_ID_RE.fullmatch(text):
+        return None
+    return DEFAULT_CALENDAR_ID if text.lower() == DEFAULT_CALENDAR_ID else text
+
+
+def normalize_reminder_profile(value):
+    """Return one of REMINDER_PROFILES, or None when the value is not a known profile."""
+    if not isinstance(value, str) or len(value) > 32:
+        return None
+    text = value.strip().lower()
+    return text if text in REMINDER_PROFILES else None
+
+
+# Google Calendar notifications on each MMU event (Calendar API reminders.overrides).
+# None (unset): send no reminders field, so Google applies the calendar's own default notifications,
+# exactly as before this setting existed. "default": say so explicitly (reminders.useDefault=true).
+# A list: 1-5 different minute offsets before the event start, 0 = when the event starts.
+EVENT_REMINDERS_DEFAULT = "default"
+MAX_EVENT_REMINDERS = 5
+MAX_EVENT_REMINDER_MINUTES = 40320  # 4 weeks, the Google Calendar API limit
+EVENT_REMINDER_PRESETS = (("7 days before", 7 * 1440), ("3 days before", 3 * 1440), ("1 day before", 1440),
+                          ("30 minutes before", 30), ("When the event starts", 0))
+_REMINDER_UNIT_MINUTES = {"d": 1440, "h": 60, "m": 1}
+_REMINDER_TOKEN_RE = re.compile(r"(\d{1,5})\s*([dhm]?)")
+
+
+def normalize_event_reminders(value):
+    """Return "default", a sorted list of 1-5 distinct minute offsets (largest first), or None when unusable."""
+    if isinstance(value, str):
+        return EVENT_REMINDERS_DEFAULT if value.strip().lower() == EVENT_REMINDERS_DEFAULT else None
+    if not isinstance(value, (list, tuple)):
+        return None
+    minutes = set()
+    for item in value:
+        if type(item) is not int or not 0 <= item <= MAX_EVENT_REMINDER_MINUTES:
+            return None
+        minutes.add(item)
+    if not 1 <= len(minutes) <= MAX_EVENT_REMINDERS:
+        return None
+    return sorted(minutes, reverse=True)
+
+
+def parse_event_reminders(text):
+    """Parse "7d,3d,1d,30m,0" style text (d = days, h = hours, m or no unit = minutes) or "default".
+
+    Raises MoodleError("invalid_arguments") with a readable reason; never returns None."""
+    raw = str(text or "").strip()
+    if raw.lower() == EVENT_REMINDERS_DEFAULT:
+        return EVENT_REMINDERS_DEFAULT
+    tokens = [t for t in re.split(r"[,;\s]+", raw.lower()) if t]
+    if not tokens:
+        raise MoodleError("invalid_arguments", "Give 1 to 5 reminder times, for example 7d,1d,30m,0, or default.")
+    minutes = []
+    for token in tokens:
+        match = _REMINDER_TOKEN_RE.fullmatch(token)
+        if not match:
+            raise MoodleError("invalid_arguments", f"'{token}' is not a reminder time. Use a number with d, h or m, for example 2d, 4h or 15m.")
+        value = int(match.group(1)) * _REMINDER_UNIT_MINUTES[match.group(2) or "m"]
+        if value > MAX_EVENT_REMINDER_MINUTES:
+            raise MoodleError("invalid_arguments", f"'{token}' is more than 4 weeks (40320 minutes), the Google Calendar limit.")
+        minutes.append(value)
+    result = normalize_event_reminders(minutes)
+    if result is None:
+        raise MoodleError("invalid_arguments", f"Google Calendar allows at most {MAX_EVENT_REMINDERS} different reminders per event.")
+    return result
+
+
+def format_event_reminder(minutes):
+    if minutes == 0:
+        return "at start"
+    for unit, size in (("d", 1440), ("h", 60)):
+        if minutes % size == 0:
+            return f"{minutes // size}{unit} before"
+    return f"{minutes}m before"
+
+
+def describe_event_reminders(value):
+    """Short English description for menus and previews."""
+    if value is None:
+        return "calendar default (not set)"
+    if value == EVENT_REMINDERS_DEFAULT:
+        return "calendar default"
+    return ", ".join(format_event_reminder(m) for m in value)
+
+
 DEFAULT_USER_PREFERENCES = {
     "version": USER_PREFERENCES_VERSION,
     "clic": {
@@ -191,8 +290,13 @@ DEFAULT_USER_PREFERENCES = {
         "manual_write_confirmed": False,
         "auto_write_authorized": False,
         "legacy_paused": False,
+        "calendar_id": DEFAULT_CALENDAR_ID,
+        "reminder_profile": DEFAULT_REMINDER_PROFILE,
+        "event_reminders": None,
     },
 }
+
+_CALENDAR_FLAG_KEYS = ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused")
 
 
 def load_user_preferences():
@@ -230,10 +334,28 @@ def load_user_preferences():
     version = raw.get("version")
     is_v2 = isinstance(version, int) and version >= 2
     cal_raw = raw.get("calendar")
+    invalid_target = False
+    if isinstance(cal_raw, dict):
+        # The calendar target and reminder profile are plain local choices; keep them across upgrades.
+        if "calendar_id" in cal_raw:
+            target = normalize_calendar_id(cal_raw["calendar_id"])
+            if target is None:
+                invalid_target = True
+            else:
+                prefs["calendar"]["calendar_id"] = target
+        profile = normalize_reminder_profile(cal_raw.get("reminder_profile"))
+        if profile is not None:
+            prefs["calendar"]["reminder_profile"] = profile
+        # Missing or damaged: stay unset, which keeps the calendar's own default notifications.
+        prefs["calendar"]["event_reminders"] = normalize_event_reminders(cal_raw.get("event_reminders"))
     if is_v2 and isinstance(cal_raw, dict):
-        for key in ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused"):
+        for key in _CALENDAR_FLAG_KEYS:
             if key in cal_raw:
                 prefs["calendar"][key] = cal_raw[key] is True
+        if invalid_target:
+            # A damaged target falls back to primary; never carry write consent over to that fallback.
+            prefs["calendar"]["manual_write_confirmed"] = False
+            prefs["calendar"]["auto_write_authorized"] = False
         if not prefs["calendar"]["manual_write_confirmed"] or not prefs["calendar"]["enabled"]:
             prefs["calendar"]["auto_write_authorized"] = False
         prefs["calendar_sync"] = bool(prefs["calendar"]["auto_write_authorized"])
@@ -250,8 +372,13 @@ def load_user_preferences():
 
 
 def save_user_preferences(prefs):
-    """Atomically save normalized v2 user-preferences.json."""
+    """Atomically save normalized v2 user-preferences.json.
+
+    Changing calendar.calendar_id revokes manual-write confirmation and automatic-write
+    authorization, so background sync never starts writing to a different calendar."""
     current = load_user_preferences()
+    cal_in = prefs.get("calendar") or {}
+    current_cal = current["calendar"]
     merged = {
         "version": USER_PREFERENCES_VERSION,
         "clic": {
@@ -263,10 +390,23 @@ def save_user_preferences(prefs):
         "schedule": bool(prefs.get("schedule", current["schedule"])),
         "fast_check": bool(prefs.get("fast_check", current["fast_check"])),
         "calendar": {
-            key: bool((prefs.get("calendar") or {}).get(key, current["calendar"][key]))
-            for key in ("enabled", "connected", "manual_write_confirmed", "auto_write_authorized", "legacy_paused")
+            key: bool(cal_in.get(key, current_cal[key]))
+            for key in _CALENDAR_FLAG_KEYS
         },
     }
+    target = normalize_calendar_id(cal_in.get("calendar_id", current_cal["calendar_id"])) or current_cal["calendar_id"]
+    profile = normalize_reminder_profile(cal_in.get("reminder_profile", current_cal["reminder_profile"])) or current_cal["reminder_profile"]
+    merged["calendar"]["calendar_id"] = target
+    merged["calendar"]["reminder_profile"] = profile
+    reminders = current_cal.get("event_reminders")
+    if "event_reminders" in cal_in:
+        # An explicit None clears the setting; an invalid value keeps the saved one.
+        requested = cal_in["event_reminders"]
+        reminders = None if requested is None else (normalize_event_reminders(requested) or reminders)
+    merged["calendar"]["event_reminders"] = reminders
+    if target != current_cal["calendar_id"]:
+        merged["calendar"]["manual_write_confirmed"] = False
+        merged["calendar"]["auto_write_authorized"] = False
     merged["calendar_sync"] = bool(merged["calendar"]["auto_write_authorized"])
     atomic_write_json(runtime_dir(create=True) / "user-preferences.json", merged, indent=2)
     return merged
@@ -293,3 +433,30 @@ def is_module_enabled(module_key, prefs=None):
         cal = p.get("calendar") or {}
         return all(cal.get(k) is True for k in ("enabled", "manual_write_confirmed", "auto_write_authorized"))
     return False
+
+
+def saved_calendar_target(prefs=None):
+    """Saved Google Calendar ID ("primary" until the user configures another calendar)."""
+    try:
+        p = load_user_preferences() if prefs is None else prefs
+    except MoodleError:
+        return DEFAULT_CALENDAR_ID
+    return normalize_calendar_id((p.get("calendar") or {}).get("calendar_id")) or DEFAULT_CALENDAR_ID
+
+
+def saved_reminder_profile(prefs=None):
+    """Saved reminder profile ("active" by default)."""
+    try:
+        p = load_user_preferences() if prefs is None else prefs
+    except MoodleError:
+        return DEFAULT_REMINDER_PROFILE
+    return normalize_reminder_profile((p.get("calendar") or {}).get("reminder_profile")) or DEFAULT_REMINDER_PROFILE
+
+
+def saved_event_reminders(prefs=None):
+    """Saved per-event Google Calendar notifications: None (unset), "default" or a minute list."""
+    try:
+        p = load_user_preferences() if prefs is None else prefs
+    except MoodleError:
+        return None
+    return normalize_event_reminders((p.get("calendar") or {}).get("event_reminders"))

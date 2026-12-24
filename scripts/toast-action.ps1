@@ -19,6 +19,20 @@ if ($action -eq 'open-log') {
   exit 0
 }
 
+function Test-EbwiseSsoPendingTabUrl([string]$Url) {
+  # Same rule as launch-browser.ps1 Test-EbwiseSsoPendingUrl: a Microsoft sign-in page returning to eBwise OIDC.
+  try {
+    $u = [Uri]$Url
+    if ($u.Scheme -ne 'https' -or $u.UserInfo -or -not $u.IsDefaultPort -or
+        $u.Host.ToLowerInvariant() -notin @('login.microsoftonline.com', 'login.microsoft.com')) { return $false }
+    $found = @([regex]::Matches($u.Query, '(?:^|[?&])redirect_uri=([^&]*)'))
+    if ($found.Count -ne 1) { return $false }
+    $redirect = [Uri]::UnescapeDataString($found[0].Groups[1].Value.Replace('+', ' '))
+    return $redirect.StartsWith('https://ebwise.mmu.edu.my/auth/oidc/', [StringComparison]::Ordinal)
+  } catch {}
+  return $false
+}
+
 $targets = @{
   'open-ebwise' = 'https://ebwise.mmu.edu.my/login/index.php'
   'open-clic' = 'https://clic.mmu.edu.my'
@@ -48,6 +62,13 @@ if ($targets.ContainsKey($action)) {
       $_.type -eq 'page' -and $_.id -match '^[A-Za-z0-9_-]+$' -and
         $_.url.StartsWith("$origin/", [StringComparison]::OrdinalIgnoreCase)
     } | Select-Object -First 1
+    if (-not $tab -and $action -eq 'open-ebwise') {
+      # The automatic Microsoft 365 sign-in may have left the eBwise tab on a Microsoft page that returns to
+      # eBwise; bring that tab forward instead of opening a second sign-in tab.
+      $tab = $pages | Where-Object {
+        $_.type -eq 'page' -and $_.id -match '^[A-Za-z0-9_-]+$' -and (Test-EbwiseSsoPendingTabUrl ([string]$_.url))
+      } | Select-Object -First 1
+    }
     if ($tab) {
       Invoke-RestMethod -Uri "$endpoint/json/activate/$($tab.id)" -TimeoutSec 3 -MaximumRedirection 0 | Out-Null
     } else {

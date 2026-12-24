@@ -16,11 +16,11 @@
 
 ---
 
-## [Download v0.3.10 for Windows x64](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.3.10/MMU-Academic-Agent-v0.3.10-windows.zip)
+## [Download v0.4.0 for Windows x64](https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.0/MMU-Academic-Agent-v0.4.0-windows.zip)
 
 **Extract the ZIP and double-click `bootstrap.cmd`.** Keep Chrome or Edge installed. The ZIP includes Python, Node.js, the browser driver and a Google Calendar desktop client. You can use it without Git, an AI subscription or a personal Google Cloud project.
 
-[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.3.10) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
+[Changelog](CHANGELOG.md) · [Release notes and checksums](https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.0) · [Installation guide](docs/wiki/Installation.md) · [Sync performance and recovery](docs/SYNC_PERFORMANCE.md)
 
 | Setting | What happens |
 | --- | --- |
@@ -99,12 +99,23 @@ Run `.\.venv\Scripts\python.exe -m pytest -q` for the offline test suite. See [i
 ## Choose your path
 
 - **AI assistant** — Open the workspace in Antigravity (auto-loads `.agents/plugins/mmu-academic-agent/`), configure **OpenAI Codex** via `%USERPROFILE%\.codex\config.toml` ([config.example.toml](config.example.toml)) or **Claude Code** via `.mcp.json` ([.mcp.json.example](.mcp.json.example)), or [connect any local MCP client](docs/wiki/AI-Agents-MCP.md). Ask “Which assignments are due this week, and how fresh is the data?”
-- **Calendar** — “Strictly read-only, local-first” limits what the AI assistant may do: it must not authorize or trigger Calendar writes on your behalf. You can opt in and write directly yourself: [connect Google Calendar](docs/CALENDAR.md), then run `.\mmu.cmd calendar-sync`. It connects Google the first time, shows what is new or changed, and asks before writing. Use `.\mmu.cmd calendar-sync -Timetable` to write weekly CLIC classes, or `.\mmu.cmd export-ics` to create an importable file without connecting an AI client. The legacy `gcalendar` CLI remains optional.
+- **Calendar** — “Strictly read-only, local-first” limits what the AI assistant may do: it must not authorize or trigger Calendar writes on your behalf. You can opt in and write directly yourself: [connect Google Calendar](docs/CALENDAR.md), then run `.\mmu.cmd calendar-sync`. It connects Google the first time, shows what is new or changed, and asks before writing. Use `.\mmu.cmd calendar-sync -Timetable` to write weekly CLIC classes, or `.\mmu.cmd export-ics` to create an importable file without connecting an AI client. To keep MMU events out of your main calendar, create a calendar such as "MMU Academic" in Google Calendar and save its ID with `.\mmu.cmd configure -CalendarId "<calendar id>"`. Choose fewer advance reminders with `.\mmu.cmd configure -ReminderProfile balanced` (or `quiet`; `active` is the default). Both are local settings and write nothing to Google ([details](docs/CALENDAR.md#choose-the-calendar-and-reminders)). The legacy `gcalendar` CLI remains optional.
 - **Timetable Planner · Alpha** — In the dedicated Chrome or Edge window, open one CLiC tab and select your term in My Planner. Try `.\mmu.cmd plan-timetable -FromPlanner -DayOff FRI -HtmlOut "$env:TEMP\week.html"`. See [course search and offline alternatives](docs/wiki/Timetable-Planner.md). No automatic enrollment.
 
 ## Daily workflow
 
 For manual updates, sign in to the dedicated browser and run `.\mmu.cmd refresh` followed by `.\mmu.cmd deep-sync`. Use `.\mmu.cmd weekly-digest` to review the week. Run `.\mmu.cmd clic-sync` on demand while your PeopleSoft session is active.
+
+Optional: for a compact read-only view in Chrome's side panel, load the [MMU Academic Mini Dashboard extension](silent-extension/README.md) once into the dedicated Chrome window. It shares that window's sign-in but keeps its own data.
+
+Run `.\mmu.cmd dashboard` for a private page with today's CLiC classes, a month calendar of deadlines (pick a day to see what is due), recent course announcements and attendance. Each source shows when it was last updated. Dates read from announcement text are marked as unverified. The page works on a phone-sized window and with the keyboard (arrow keys move between days).
+
+- **Private:** it reads only the encrypted local data of your pinned account and opens in your default browser at a new `http://127.0.0.1:<random port>/d/<random token>` address each time. Other devices cannot reach it, and other sites cannot read it.
+- **Read-only:** it does not sync, export or save anything, and it never contacts MMU. Reload the page after a sync.
+- **Closing:** it stops after 15 minutes without use, or when you press Ctrl+C in PowerShell. It runs only when you start it yourself in a PowerShell window.
+
+When the optional fast check finds new or changed announcements or deadlines, the background sync refreshes eBwise and then shows one Windows notification with up to three short titles. If titles are not available, it shows the count. Enable the 15-minute check with `.\mmu.cmd schedule -FastCheck` from PowerShell. Update notifications include a short summary when the GitHub release has notes.
+
 
 For automatic updates, `.\mmu.cmd schedule -RunNow` installs the 09:00 and 21:00 local-time task and runs it immediately. **It can write to a connected Google Calendar.** Keep the dedicated browser signed in and minimized. Notifications can reopen it for login. Remove the task and its protocol with `.\mmu.cmd schedule -Uninstall`.
 

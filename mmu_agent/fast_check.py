@@ -5,15 +5,19 @@ Uses a verified dedicated Chrome/Edge session over HTTPS (`http_direct`) to chec
   1. Active courses' announcement forums (latest discussion ID & modified timestamp).
   2. Upcoming Moodle action events / deadlines (ID & timestart).
 
-Only account-bound DPAPI-encrypted IDs, timestamps and a fingerprint are persisted.
+Only account-bound DPAPI-encrypted IDs, timestamps and a fingerprint are persisted. A changed result
+also lists a few short, sanitized titles taken from the pages already fetched for the check; titles
+are returned to the caller only and never stored or logged.
 """
 import argparse
 import hashlib
+import html as html_mod
 import httpx
 from urllib.parse import parse_qs, urljoin, urlsplit
 from lxml import html, etree
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -31,6 +35,40 @@ from .local_fs import emit, failure
 
 DEFAULT_ORIGIN = "https://ebwise.mmu.edu.my"
 _STATE_FILENAME = "fast-check.bin"
+CHANGE_LIMIT = 5
+TITLE_LIMIT = 80
+COURSE_LIMIT = 24
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]")
+
+
+def _safe_text(value, limit=TITLE_LIMIT):
+    """Plain, single-line, bounded text for notifications. Returns '' for anything unusable."""
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(_CONTROL.sub(" ", html_mod.unescape(value)).split())
+    text = re.sub(r"<[^>]*>", "", text).strip()
+    if len(text) > limit:
+        text = text[:limit - 1].rstrip() + "\u2026"
+    return text
+
+
+def _course_label(name):
+    """Short course label: the code before ' - ' when present (e.g. 'ABC1234 - Title' -> 'ABC1234')."""
+    text = _safe_text(name, 200)
+    head = text.split(" - ", 1)[0].strip()
+    return _safe_text(head if 2 <= len(head) <= 16 else text, COURSE_LIMIT)
+
+
+def _change_item(kind, change, info):
+    item = {"kind": kind, "change": change}
+    info = info if isinstance(info, dict) else {}
+    course = _safe_text(info.get("course"), COURSE_LIMIT)
+    title = _safe_text(info.get("title"))
+    if course:
+        item["course"] = course
+    if title:
+        item["title"] = title
+    return item
 
 
 def _entropy(pin):
@@ -82,7 +120,9 @@ def is_cdp_reachable(cdp_url, timeout=1.5):
         return False
 
 
-def _listing(raw, key):
+def _listing(raw, key, labels=None):
+    """Hash markers for the latest discussions and forum intro. When ``labels`` is a dict it also
+    receives each discussion's visible link text (used only for change notices, never persisted)."""
     try:
         doc = html.fromstring(raw)
     except (ValueError, etree.ParserError) as exc:
@@ -105,6 +145,8 @@ def _listing(raw, key):
         dates = rows[0].xpath(".//time/@datetime | .//@data-timestamp") if rows else []
         label = " ".join(link.text_content().split())
         found[ident] = hashlib.sha256(json.dumps([label, dates]).encode()).hexdigest()
+        if labels is not None:
+            labels[ident] = label
         if len(found) >= 10:
             break
     intro_nodes = main[0].xpath(".//*[@id='intro' or contains(@class,'activity-description')]")
@@ -121,6 +163,7 @@ def _forum_rows(pin, endpoint, timeout):
     if str(session.get("userid")) != str(pin) or not session.get("sesskey"):
         raise MoodleError("account_mismatch", "The dedicated browser account changed.")
     rows = []
+    titles = {}
     with _make_client(session["cookies"], timeout=timeout) as client:
         for forum in forums:
             fid = forum["module_id"]
@@ -140,9 +183,14 @@ def _forum_rows(pin, endpoint, timeout):
                     body.extend(chunk)
                     if len(body) > 2_500_000:
                         raise ValueError("forum_over_limit")
-            for did, marker in _listing(bytes(body).decode("utf-8", "replace"), session["sesskey"]).items():
+            labels = {}
+            listed = _listing(bytes(body).decode("utf-8", "replace"), session["sesskey"], labels)
+            course = _course_label(forum.get("course_name"))
+            for did, marker in listed.items():
                 rows.append([forum["course_id"], fid, did, marker])
-    return deep["active_course_ids"], rows, session["sesskey"]
+                title = forum.get("name") if did == "intro" else labels.get(did)
+                titles[f"{forum['course_id']}:{fid}:{did}"] = {"course": course, "title": title}
+    return deep["active_course_ids"], rows, session["sesskey"], titles
 
 
 def _check_session(pin, endpoint, key):
@@ -189,7 +237,9 @@ def _check(pin, endpoint, timeout, started, dry_run):
     if _read_snapshot(pin)["paused"]:
         return {"status": "skipped", "reason": "snapshot_paused", "changed": False}
 
-    course_ids, forum_rows, key = _forum_rows(pin, endpoint, timeout)
+    forum_result = _forum_rows(pin, endpoint, timeout)
+    course_ids, forum_rows, key = forum_result[:3]
+    discussion_info = forum_result[3] if len(forum_result) > 3 and isinstance(forum_result[3], dict) else {}
     latest_discussions = {f"{cid}:{fid}:{did}": marker for cid, fid, did, marker in forum_rows}
     rate_limit_wait()
     now_ts = int(time.time())
@@ -206,6 +256,7 @@ def _check(pin, endpoint, timeout, started, dry_run):
         raise MoodleError("invalid_response", "Missing deadlines.")
     deadline_rows = []
     latest_deadlines = {}
+    deadline_info = {}
     for ev in events or []:
         if not isinstance(ev, dict):
             continue
@@ -214,6 +265,12 @@ def _check(pin, endpoint, timeout, started, dry_run):
         if eid:
             deadline_rows.append([eid, ts])
             latest_deadlines[str(eid)] = ts
+            course = ev.get("course") if isinstance(ev.get("course"), dict) else {}
+            name = ev.get("activityname") or ev.get("name")
+            if isinstance(name, str):
+                name = re.sub(r"\s+is\s+due$", "", name.strip(), flags=re.IGNORECASE)
+            deadline_info[str(eid)] = {"course": _course_label(course.get("shortname") or course.get("fullname")),
+                                       "title": name}
 
     _check_session(pin, endpoint, key)
     fingerprint = _compute_fingerprint(forum_rows, deadline_rows)
@@ -242,6 +299,17 @@ def _check(pin, endpoint, timeout, started, dry_run):
         new_or_updated_disc = sum(prev["discussions"].get(k) != v for k, v in latest_discussions.items())
         deadline_changes = sum(prev["deadlines"].get(k) != v for k, v in latest_deadlines.items())
         changed = bool(new_or_updated_disc or deadline_changes)
+        changes = []
+        if changed:
+            for k, v in latest_discussions.items():
+                old = prev["discussions"].get(k)
+                if old != v:
+                    kind = "forum_description" if k.endswith(":intro") else "announcement"
+                    changes.append(_change_item(kind, "new" if old is None else "updated", discussion_info.get(k)))
+            for k, v in latest_deadlines.items():
+                old = prev["deadlines"].get(k)
+                if old != v:
+                    changes.append(_change_item("deadline", "new" if old is None else "updated", deadline_info.get(k)))
         if not dry_run:
             if changed:
                 # A failed refresh must leave the previous successful baseline eligible for retry.
@@ -251,7 +319,7 @@ def _check(pin, endpoint, timeout, started, dry_run):
             else:
                 _save_state(pin, next_state)
 
-    return {
+    result = {
         "status": "changed" if changed else "unchanged",
         "changed": changed,
         "receipt": token,
@@ -260,6 +328,11 @@ def _check(pin, endpoint, timeout, started, dry_run):
         "deadline_changes": deadline_changes,
         "elapsed_ms": elapsed_ms,
     }
+    if changed:
+        # Bounded and sanitized; titles come only from the pages fetched for this verified check.
+        result["changes"] = changes[:CHANGE_LIMIT]
+        result["changes_omitted"] = max(0, len(changes) - CHANGE_LIMIT)
+    return result
 
 
 def main(argv=None):

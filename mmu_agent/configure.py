@@ -15,7 +15,10 @@ from .account_identity import load_pin
 from .calendar_sync import calendar_language
 from .clic_store import delete_clic_section
 from .client import MoodleError
-from .ego_runtime import load_user_preferences, save_user_preferences
+from .ego_runtime import (EVENT_REMINDER_PRESETS, EVENT_REMINDERS_DEFAULT, MAX_EVENT_REMINDERS, REMINDER_PROFILES,
+                          describe_event_reminders, load_user_preferences, normalize_calendar_id,
+                          normalize_event_reminders, normalize_reminder_profile, parse_event_reminders,
+                          save_user_preferences)
 from .local_fs import emit, failure
 from .outlook_store import delete_outlook_cache
 from .syllabus_calendar import set_language
@@ -38,6 +41,7 @@ MODULES = [
 
 LANGUAGE_ID = str(len(MODULES) + 1)
 LANGUAGE_LABELS = {"en": "English", "zh": "中文 (Chinese)"}
+EVENT_REMINDERS_ID = str(len(MODULES) + 2)
 
 _KEY_TO_MODULE = {m["key"]: m for m in MODULES}
 _ID_TO_MODULE = {m["id"]: m for m in MODULES}
@@ -170,6 +174,65 @@ def apply_module_change(module_key, enabled, *, delete_cache=False, sync_schedul
     }
 
 
+def apply_calendar_preferences(*, calendar_id=None, reminder_profile=None, event_reminders=None):
+    """Save the Google Calendar target, reminder profile and/or per-event notifications locally.
+
+    event_reminders: text such as "7d,1d,30m,0" or "default", or an already normalized value.
+    Local only: never contacts Google, creates calendars, writes or deletes events, or changes
+    the Windows Scheduled Task. A new target revokes manual-write confirmation and automatic-write
+    authorization, so the first write to it is reviewed again with .\\mmu.cmd calendar-sync."""
+    if calendar_id is None and reminder_profile is None and event_reminders is None:
+        raise MoodleError("invalid_arguments", "Give --calendar-id, --reminder-profile and/or --event-reminders.")
+    prefs = load_user_preferences()
+    cal = dict(prefs.get("calendar") or {})
+    previous_target = cal.get("calendar_id")
+    if calendar_id is not None:
+        target = normalize_calendar_id(calendar_id)
+        if target is None:
+            raise MoodleError("invalid_arguments", "Invalid Google Calendar ID. Copy it from Google Calendar > Settings > "
+                                                   "your calendar > Integrate calendar > Calendar ID, or use primary.")
+        cal["calendar_id"] = target
+    if reminder_profile is not None:
+        profile = normalize_reminder_profile(reminder_profile)
+        if profile is None:
+            raise MoodleError("invalid_arguments", f"Unknown reminder profile. Choose one of: {', '.join(REMINDER_PROFILES)}.")
+        cal["reminder_profile"] = profile
+    if event_reminders is not None:
+        parsed = parse_event_reminders(event_reminders) if isinstance(event_reminders, str) else normalize_event_reminders(event_reminders)
+        if parsed is None:
+            raise MoodleError("invalid_arguments", f"Give 1 to {MAX_EVENT_REMINDERS} reminder times, for example 7d,1d,30m,0.")
+        cal["event_reminders"] = parsed
+    target_changed = cal.get("calendar_id") != previous_target
+    had_consent = bool(cal.get("manual_write_confirmed") or cal.get("auto_write_authorized"))
+    if target_changed:
+        cal["manual_write_confirmed"] = False
+        cal["auto_write_authorized"] = False
+    saved = save_user_preferences({**prefs, "calendar": cal})
+    notes = []
+    if target_changed:
+        notes.append("Calendar target saved locally. Nothing was written to Google Calendar. Run .\\mmu.cmd calendar-sync -Preview, "
+                     "then .\\mmu.cmd calendar-sync to review and confirm the first write to this calendar. "
+                     "Events already in the previous calendar are not moved or deleted.")
+    if reminder_profile is not None:
+        notes.append("The reminder profile applies to reminders planned from now on. Reminder events already in Google Calendar are not deleted.")
+    if event_reminders is not None:
+        notes.append("Nothing was written to Google Calendar. The next .\\mmu.cmd calendar-sync lists the MMU events as changed "
+                     "once so they get these notifications. Weekly class series already in Google Calendar keep theirs.")
+    return {
+        "status": "ok",
+        "calendar_id": saved["calendar"]["calendar_id"],
+        "reminder_profile": saved["calendar"]["reminder_profile"],
+        "event_reminders": saved["calendar"].get("event_reminders"),
+        "event_notifications": describe_event_reminders(saved["calendar"].get("event_reminders")),
+        "target_changed": target_changed,
+        "write_authorization_reset": bool(target_changed and had_consent),
+        "writes_performed": 0,
+        "schedule_sync": {"applied": False, "status": "unchanged"},
+        "notes": notes,
+        "preferences": saved,
+    }
+
+
 def render_menu(prefs):
     lines = ["", "MMU Academic Agent — Manage Modules", ""]
     for mod in MODULES:
@@ -191,8 +254,68 @@ def render_menu(prefs):
         lines.append(f" [{mod['id']:>2}] {mod['label']:<22} {state_str}{suffix}")
     lang = LANGUAGE_LABELS[calendar_language()]
     lines.append(f" [{LANGUAGE_ID:>2}] {'Language':<22} {lang}  Calendar events and notifications")
+    cal = prefs.get("calendar") or {}
+    lines.append(f" [{EVENT_REMINDERS_ID:>2}] {'Event notifications':<22} {describe_event_reminders(cal.get('event_reminders'))}"
+                 "  Google Calendar alerts on each MMU event")
+    lines.append(f"      Calendar target: {cal.get('calendar_id', 'primary')}, reminders: {cal.get('reminder_profile', 'active')}"
+                 "  (change with -CalendarId / -ReminderProfile)")
     lines.append("")
     return "\n".join(lines)
+
+
+def parse_menu_event_reminders(text):
+    """Menu input: preset numbers 1-5, own times such as 2d / 4h / 90m / 0m, or D for the calendar default."""
+    tokens = [t for t in str(text or "").replace(";", ",").replace(" ", ",").lower().split(",") if t]
+    if len(tokens) == 1 and tokens[0] in {"d", EVENT_REMINDERS_DEFAULT}:
+        return EVENT_REMINDERS_DEFAULT
+    values = []
+    for token in tokens:
+        if token.isdigit():
+            if not 1 <= int(token) <= len(EVENT_REMINDER_PRESETS):
+                raise MoodleError("invalid_arguments", f"'{token}' is not on the list. For your own time add d, h or m, "
+                                                       "for example 2d, 4h or 90m (0m = when the event starts).")
+            values.append(f"{EVENT_REMINDER_PRESETS[int(token) - 1][1]}m")
+        elif token in {"d", EVENT_REMINDERS_DEFAULT}:
+            raise MoodleError("invalid_arguments", "Choose D on its own, or pick reminder times.")
+        else:
+            values.append(token)
+    return parse_event_reminders(",".join(values))
+
+
+def prompt_event_reminders(current):
+    """Ask for per-event Google Calendar notifications. Returns the new value, or None to keep the current one."""
+    print("")
+    print("Google Calendar notifications on each MMU event (up to 5)")
+    for index, (label, _) in enumerate(EVENT_REMINDER_PRESETS, start=1):
+        print(f"  [{index}] {label}")
+    print("  Or type your own time before the event: 2d (days), 4h (hours), 90m (minutes), 4 weeks at most.")
+    print("  [D] Use the notifications set in Google Calendar (calendar default)")
+    print(f"  Current: {describe_event_reminders(current)}")
+    while True:
+        try:
+            raw = input(" Choose numbers and/or your own times, e.g. 1,3,4 or 2,90m (Enter = keep current): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("")
+            return None
+        if not raw:
+            return None
+        try:
+            return parse_menu_event_reminders(raw)
+        except MoodleError as exc:
+            print(f"  {exc.message}")
+
+
+def _choose_event_reminders():
+    current = (load_user_preferences().get("calendar") or {}).get("event_reminders")
+    chosen = prompt_event_reminders(current)
+    if chosen is None or chosen == current:
+        print(f"Event notifications unchanged: {describe_event_reminders(current)}.")
+        return None
+    res = apply_calendar_preferences(event_reminders=chosen)
+    print(f"Event notifications: {res['event_notifications']}.")
+    for note in res["notes"]:
+        print(note)
+    return res
 
 
 def _toggle_language():
@@ -217,9 +340,12 @@ def _interactive_loop(*, sync_schedule=True):
         if choice == LANGUAGE_ID:
             _toggle_language()
             continue
+        if choice == EVENT_REMINDERS_ID:
+            _choose_event_reminders()
+            continue
         mod = _ID_TO_MODULE.get(choice)
         if not mod:
-            print(f"Invalid selection. Choose a number between 1 and {LANGUAGE_ID}, or press Enter to finish.")
+            print(f"Invalid selection. Choose a number between 1 and {EVENT_REMINDERS_ID}, or press Enter to finish.")
             continue
         if mod["required"]:
             print("eBwise is required and cannot be turned off.")
@@ -268,13 +394,42 @@ def main(argv=None):
     parser.add_argument("--disable", metavar="MODULE", help="Disable a module non-interactively.")
     parser.add_argument("--delete-cache", action="store_true", help="Delete the disabled module's local cache partition.")
     parser.add_argument("--no-schedule-sync", action="store_true", help="Do not update the Windows Scheduled Task.")
+    parser.add_argument("--calendar-id", metavar="ID", help="Save the Google Calendar ID to sync to (local only; 'primary' is the default).")
+    parser.add_argument("--reminder-profile", metavar="PROFILE", help="Advance reminder profile: active (default), balanced or quiet.")
+    parser.add_argument("--event-reminders", metavar="TIMES",
+                        help="Google Calendar notifications on each event, e.g. 7d,3d,1d,30m,0 (0 = at start, up to 5), or default.")
+    parser.add_argument("--choose-event-reminders", action="store_true",
+                        help="Ask for the event notifications interactively (used by setup).")
     args = parser.parse_args(argv)
 
     if args.enable and args.disable:
         emit(failure(MoodleError("invalid_arguments", "Use either --enable or --disable, not both.")))
         return 1
+    calendar_change = args.calendar_id is not None or args.reminder_profile is not None or args.event_reminders is not None
+    if calendar_change and (args.enable or args.disable or args.delete_cache):
+        emit(failure(MoodleError("invalid_arguments", "Set --calendar-id/--reminder-profile/--event-reminders on their own, without --enable/--disable.")))
+        return 1
 
     try:
+        if args.choose_event_reminders:
+            if not sys.stdin.isatty():
+                raise MoodleError("invalid_arguments", "--choose-event-reminders needs an interactive terminal; use --event-reminders.")
+            _choose_event_reminders()
+            return 0
+        if calendar_change:
+            res = apply_calendar_preferences(calendar_id=args.calendar_id, reminder_profile=args.reminder_profile,
+                                             event_reminders=args.event_reminders)
+            if args.json:
+                emit(res)
+            else:
+                print(f"Calendar target: {res['calendar_id']}")
+                print(f"Reminder profile: {res['reminder_profile']}")
+                print(f"Event notifications: {res['event_notifications']}")
+                if res["write_authorization_reset"]:
+                    print("Calendar write confirmation and automatic updates were turned off for the new target.")
+                for note in res["notes"]:
+                    print(note)
+            return 0
         if args.enable:
             res = apply_module_change(args.enable, True, sync_schedule=not args.no_schedule_sync)
             emit(res) if args.json else print(f"{args.enable}: ON")

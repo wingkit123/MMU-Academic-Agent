@@ -61,6 +61,22 @@ function Get-OriginHost {
   return ''
 }
 
+function Test-EbwiseSsoPendingUrl {
+  # A Microsoft sign-in page that returns to eBwise's Microsoft 365 (OIDC) callback counts as the eBwise tab,
+  # so no second eBwise sign-in tab is opened while the user finishes signing in there.
+  param([string]$Url)
+  try {
+    $u = [Uri]$Url
+    if ($u.Scheme -ne 'https' -or $u.UserInfo -or -not $u.IsDefaultPort -or
+        $u.Host.ToLowerInvariant() -notin @('login.microsoftonline.com', 'login.microsoft.com')) { return $false }
+    $found = @([regex]::Matches($u.Query, '(?:^|[?&])redirect_uri=([^&]*)'))
+    if ($found.Count -ne 1) { return $false }
+    $redirect = [Uri]::UnescapeDataString($found[0].Groups[1].Value.Replace('+', ' '))
+    return $redirect.StartsWith('https://ebwise.mmu.edu.my/auth/oidc/', [StringComparison]::Ordinal)
+  } catch {}
+  return $false
+}
+
 function Test-PackagedTerminal {
   foreach ($name in @('ANTIGRAVITY_APP_DATA_DIR', 'ANTIGRAVITY_SESSION_ID', 'ELECTRON_RUN_AS_NODE', 'VSCODE_PID', 'CURSOR_TRACE_ID')) {
     if ([Environment]::GetEnvironmentVariable($name)) { return $true }
@@ -134,6 +150,9 @@ if ($existing) {
   $targets = Get-CdpTargets -Endpoint $cdpUrl
   $openOrigins = @($targets | ForEach-Object { Get-OriginHost -Url ([string]$_.url) })
   $ebwiseCount = @($openOrigins | Where-Object { $_ -eq 'https://ebwise.mmu.edu.my' }).Count
+  if (@($targets | Where-Object { Test-EbwiseSsoPendingUrl -Url ([string]$_.url) }).Count) {
+    $openOrigins += 'https://ebwise.mmu.edu.my'
+  }
   $openedTabs = @()
   $reusedTabs = @()
 
@@ -250,7 +269,6 @@ $argList = @(
   '--new-window',
   '--no-first-run',
   '--no-default-browser-check',
-  '--disable-extensions',
   '--disable-background-networking',
   '--disable-sync',
   '--mute-audio',

@@ -78,6 +78,31 @@ def test_fast_check_baseline_unchanged_and_detects_new_announcement(monkeypatch)
         fast_check._load_state("43")
 
 
+def test_fast_check_returns_bounded_titles_only_after_verified_change(monkeypatch):
+    monkeypatch.setattr(fast_check, "is_cdp_reachable", lambda url: True)
+    monkeypatch.setattr(fast_check, "load_pin", lambda: "42")
+    monkeypatch.setattr(fast_check, "_read_snapshot", lambda pin: {"paused": False})
+    monkeypatch.setattr(fast_check, "_check_session", lambda *args: None)
+    state = {"marker": "old", "events": [{"id": 1, "timesort": 10, "name": "Quiz is due"}]}
+    monkeypatch.setattr(fast_check, "_forum_rows", lambda *args: (
+        [10], [[10, 20, "30", state["marker"]]], "test", {"10:20:30": {"course": "ABC1234", "title": "<b>Notice</b>"}}))
+    monkeypatch.setattr(fast_check, "call_moodle_ajax", lambda *args, **kwargs: {"events": state["events"]})
+
+    assert fast_check.run_fast_check()["status"] == "baseline"
+    state["marker"] = "new"
+    state["events"] = [{"id": 1, "timesort": 20, "name": "Quiz is due", "course": {"shortname": "ABC1234"}}]
+    result = fast_check.run_fast_check()
+    assert result["changes"] == [
+        {"kind": "announcement", "change": "updated", "course": "ABC1234", "title": "Notice"},
+        {"kind": "deadline", "change": "updated", "course": "ABC1234", "title": "Quiz"},
+    ]
+    retry = fast_check.run_fast_check()
+    assert retry["changed"]  # a failed toast leaves the change pending
+    fast_check.acknowledge("42", retry["receipt"])
+    assert not fast_check.run_fast_check()["changed"]
+    assert "Notice" not in json.dumps(fast_check._load_state("42"))
+
+
 def test_configure_toggles_fast_check():
     assert ego_runtime.is_module_enabled("fast_check") is False
     res_on = configure.apply_module_change("fast_check", True, sync_schedule=False)

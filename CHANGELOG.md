@@ -3,6 +3,19 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.4.0] - 2026-12-25
+
+### Added
+- **Local dashboard**: Run `.\mmu.cmd dashboard` to view cached class dates, deadlines, announcements and attendance in a private, read-only page.
+- **Academic change notices**: The optional fast check shows short titles for changed announcements and deadlines. A failed Windows notification is retried on the next check.
+- **Release summaries**: Update notices and the updater show a short summary from the GitHub release's Changes section.
+- **Separate calendar**: `.\mmu.cmd configure -CalendarId "<id>"` saves a Google calendar (for example one you created named "MMU Academic") for deadline, notice and timetable sync. It is a local setting: nothing is written to Google, and write confirmation and automatic updates are turned off until you confirm the first write to the new calendar. Events in the previous calendar are not moved or deleted. Each calendar keeps its own local sync state. `primary` stays the default.
+- **Reminder profiles**: Choose `active`, `balanced` or `quiet` with `-ReminderProfile`, for example, `.\mmu.cmd configure -ReminderProfile balanced`. `active` (default) matches earlier versions. Choosing fewer reminders does not delete reminder events already in Google Calendar.
+- **Custom Calendar alerts**: Set up to five notification times per event, from four weeks before to the event start.
+- **Mini Dashboard extension**: Load the unpacked Chrome side-panel extension in the dedicated profile to view locally captured eBwise and CLiC information.
+- **eBwise sign-in recovery**: After eBwise confirms an expired session, scheduled sync can try the page's Microsoft 365 sign-in once, verify the pinned account and retry the failed check. Password, account-choice and MFA prompts remain for you.
+- **Node.js 20+ for source installs**: Existing source checkouts can refresh the browser driver with `.\bootstrap.cmd -ForceReinstall` after upgrading Node.js.
+
 ## [v0.3.10] - 2026-12-23
 
 Finds meeting links in relevant unread Outlook course notices without you opening them first, and makes sync logs easier to read.
