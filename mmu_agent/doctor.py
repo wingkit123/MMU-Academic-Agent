@@ -53,6 +53,14 @@ def check_python():
                   None if in_venv else "Run commands through mmu.cmd so the project .venv is used.")
 
 
+def _node_major(version):
+    parts = version.lstrip("vV").split(".", 1)
+    try:
+        return int(parts[0])
+    except ValueError:
+        return None
+
+
 def check_node():
     node = shutil.which("node")
     if not node:
@@ -61,6 +69,10 @@ def check_node():
         version = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         version = "unknown version"
+    major = _node_major(version)
+    if major is not None and major < 20:
+        return _check("node", WARN, f"Node.js {version} is older than required 20+",
+                      r"Upgrade Node.js to 20+ (e.g. winget upgrade OpenJS.NodeJS.LTS), then rerun .\bootstrap.cmd -ForceReinstall.")
     driver = ROOT / "node_modules" / "playwright-core" / "package.json"
     if not driver.is_file():
         return _check("node", FAIL, f"Node.js {version}; playwright-core missing",
