@@ -120,6 +120,19 @@ def test_exact_single_line_multi_clause_week_is_not_the_assessment_week():
     assert (midterm["category"], midterm["event_date"], midterm["timing"]) == ("assessment", "2026-12-22", "date_only")
 
 
+def test_curriculum_coverage_weeks_are_not_the_assessment_week():
+    week = announcement_parser._assessment_week_number
+    assert week("Quiz 1", "Quiz 1 covers Week 1 to Week 5 lectures") is None
+    assert week("Quiz 1", "Quiz 1 covering Weeks 1-5.") is None
+    assert week("Quiz 1", "Quiz 1 includes topics from Week 1 to Week 5.") is None
+    # The held-in week still wins when coverage is also stated.
+    assert week("Quiz 1", "Quiz 1 in Week 6 covers Week 1 to Week 5 lectures") == 6
+    assert week("Quiz 1 in Week 6", "") == 6
+    assert week("Quiz 1: Week 6 - Tutorial Class", "") == 6
+    parsed = _parse([_disc(70016, "Quiz 1", "Quiz 1 covers Week 1 to Week 5 lectures")])
+    assert _assessments(parsed["notices"]) == []
+
+
 def test_98857_parses_relative_midterm_and_blended_week_only():
     notices = _parse([RELATIVE_98857])["notices"]
     by_cat = {(n["category"], n["slug"]): n for n in notices}

@@ -587,6 +587,11 @@ _OTHER_WEEK_ACTIVITY_RE = re.compile(
 # The subset that is never just the venue of an assessment ("Quiz 1 in tutorial class in Week 6" is fine,
 # "Midterm blended learning Week 11" is not): a clause naming both is too ambiguous to date.
 _OWN_WEEK_ACTIVITY_RE = re.compile(r"\b(?:blended|replacement|consultation|break|holidays?)\b", re.IGNORECASE)
+# Curriculum coverage ("covers Week 1 to Week 5 lectures") names taught weeks, not when the assessment is held.
+_WEEK_COVERAGE_RE = re.compile(r"\b(?:cover(?:s|ed|ing|age)?|syllabus|based\s+on)\b.*$", re.IGNORECASE)
+_WEEK_RANGE_RE = re.compile(
+    r"\b(?:from\s+)?weeks?\s*\d{1,2}\s*(?:-|–|—|to|until|till|through|thru)\s*(?:weeks?\s*)?\d{1,2}\b",
+    re.IGNORECASE)
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n")
 _CLAUSE_SPLIT_RE = re.compile(
     r"[,;]|\s+(?:and|or|while|but|whereas|plus|then|also|meanwhile|however|whilst)\s+|\s+[-–—]\s+", re.IGNORECASE)
@@ -615,6 +620,8 @@ def _assessment_week_number(title, body):
             continue
         sentence_other = bool(_OTHER_WEEK_ACTIVITY_RE.search(sentence))
         for clause in _CLAUSE_SPLIT_RE.split(sentence):
+            if clause:
+                clause = _WEEK_RANGE_RE.sub(" ", _WEEK_COVERAGE_RE.sub("", clause))
             if not clause or not _WEEK_BARE_RE.search(clause):
                 continue
             if _ASSESSMENT_RE.search(clause):
