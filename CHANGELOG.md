@@ -3,6 +3,17 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.4.1] - 2026-12-25
+
+More accurate quiz and exam dates from course announcements.
+
+### Fixed
+- **Assessment week association**: Keeps a blended-learning week from being mistaken for a quiz or exam week, while retaining Week numbers when tutorial or online wording describes the venue.
+- **Relative exam dates**: Resolves tomorrow from the original announcement date in Kuala Lumpur time and avoids reading dotted times such as 2.10pm as dates. Uncertain relative dates remain available for review.
+- **Duplicate exam notices**: When a relative-date notice matches an absolute-date announcement for the same exam and time, only one calendar event is planned.
+
+---
+
 ## [v0.4.0] - 2026-12-25
 
 ### Added

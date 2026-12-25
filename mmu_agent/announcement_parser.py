@@ -513,7 +513,9 @@ def infer_week1_monday(discussions, *, config=None, clic_data=None):
 
     votes = Counter()
     for disc in discussions or []:
-        ts = disc.get("created_at") or disc.get("modified_at") or 0
+        created_ts = _valid_announcement_timestamp(disc.get("created_at"))
+        modified_ts = _valid_announcement_timestamp(disc.get("modified_at"))
+        ts = created_ts if created_ts is not None else (modified_ts or 0)
         ref_date = datetime.fromtimestamp(ts, tz=MYT).date() if ts else None
         title = disc.get("title") or ""
         body = clean_announcement_body(disc.get("body_markdown") or "", title=title)
@@ -576,6 +578,95 @@ def _extract_label_from_line(line, fallback_title):
     return fallback_title.strip()[:72]
 
 
+_WEEK_EXPLICIT_RE = re.compile(r"(?:week\s*[:\-]\s*week\s*|in\s+week\s+|during\s+week\s+|on\s+week\s+)(\d{1,2})\b", re.IGNORECASE)
+_WEEK_BARE_RE = re.compile(r"\bweek\s+(\d{1,2})\b", re.IGNORECASE)
+_WEEK_STANDALONE_RE = re.compile(r"\s*(?:week\s*[:\-]\s*(?:week\s+)?\d{1,2}|week\s+\d{1,2})\s*[.:]?\s*", re.IGNORECASE)
+# Activities that get their own Week N in announcements but are not the assessment itself.
+_OTHER_WEEK_ACTIVITY_RE = re.compile(
+    r"\b(?:blended|tutorials?|replacement|lectures?|class(?:es)?|online|consultation|break|holidays?)\b", re.IGNORECASE)
+# The subset that is never just the venue of an assessment ("Quiz 1 in tutorial class in Week 6" is fine,
+# "Midterm blended learning Week 11" is not): a clause naming both is too ambiguous to date.
+_OWN_WEEK_ACTIVITY_RE = re.compile(r"\b(?:blended|replacement|consultation|break|holidays?)\b", re.IGNORECASE)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n")
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[,;]|\s+(?:and|or|while|but|whereas|plus|then|also|meanwhile|however|whilst)\s+|\s+[-–—]\s+", re.IGNORECASE)
+_RELATIVE_TOMORROW_RE = re.compile(r"\btomorrow\b", re.IGNORECASE)
+_RELATIVE_OTHER_RE = re.compile(
+    r"\b(?:today|tonight|yesterday|day\s+after|next\s+\w+|this\s+(?:week|coming|mon|tue|wed|thu|fri|sat|sun)\w*|"
+    r"coming\s+\w+day|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+    re.IGNORECASE,
+)
+
+
+def _assessment_week_number(title, body):
+    """Week number the text ties to the assessment itself, or None.
+
+    Each Week N is judged inside its own clause (split at sentence ends, commas, semicolons, dashes and
+    conjunctions). A clause naming an assessment counts unless it also names blended learning, a replacement
+    class, a break or consultation. A clause without an assessment counts only when neither it nor its
+    sentence mentions another activity, so "Midterm tomorrow; blended learning is in Week 11" gives None.
+    A title naming blended learning, a replacement, a break or consultation also blocks such a clause, while a
+    venue word ("Online Quiz 1", "Quiz 1 - Tutorial Class") does not.
+    Explicit "in/during/on week N" phrasing wins over a bare "Week N"."""
+    explicit, bare = [], []
+    title_has_other_activity = bool(_OWN_WEEK_ACTIVITY_RE.search(title or ""))
+    for sentence in [title or ""] + _SENTENCE_SPLIT_RE.split(body or ""):
+        if not _WEEK_BARE_RE.search(sentence):
+            continue
+        sentence_other = bool(_OTHER_WEEK_ACTIVITY_RE.search(sentence))
+        for clause in _CLAUSE_SPLIT_RE.split(sentence):
+            if not clause or not _WEEK_BARE_RE.search(clause):
+                continue
+            if _ASSESSMENT_RE.search(clause):
+                if _OWN_WEEK_ACTIVITY_RE.search(clause):
+                    continue
+            elif (sentence_other or title_has_other_activity
+                  or not _WEEK_STANDALONE_RE.fullmatch(clause.strip(" -*•\t"))):
+                continue
+            explicit.extend(int(m.group(1)) for m in _WEEK_EXPLICIT_RE.finditer(clause))
+            bare.extend(int(m.group(1)) for m in _WEEK_BARE_RE.finditer(clause))
+    weeks = explicit or bare
+    return weeks[0] if weeks else None
+
+
+def _reliable_created_date(disc):
+    """Asia/Kuala_Lumpur posting date from the original created_at, or None when it is missing or invalid.
+
+    modified_at and the runtime date are never used: an edit does not move what "tomorrow" meant."""
+    created = _valid_announcement_timestamp(disc.get("created_at"))
+    return datetime.fromtimestamp(created, tz=MYT).date() if created is not None else None
+
+
+def _valid_announcement_timestamp(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+        return None
+    try:
+        datetime.fromtimestamp(value, tz=MYT)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return value
+
+
+def _relative_label(line, relative_match):
+    head = line[:relative_match.start()].strip(" -*•\t:,")
+    head = re.sub(r"\s+(?:is|are|will\s+be(?:\s+held)?|on|by|at)$", "", head, flags=re.IGNORECASE)
+    head = re.sub(r"^(?:the|a|an|reminder\s*[:\-]?)\s+", "", head, flags=re.IGNORECASE).strip()
+    return head[:1].upper() + head[1:] if head else head
+
+
+def _assessment_identity(notice):
+    return (notice.get("course_id"),
+            canonical_assessment(notice.get("title")) or canonical_assessment(notice.get("source_title")),
+            notice.get("start_epoch"), notice.get("end_epoch"))
+
+
+def _drop_relative_duplicates(notices):
+    """A relative-dated assessment ("tomorrow") that matches an absolutely dated one exactly is the same
+    exam: keep only the absolute announcement's event so its identity stays unchanged."""
+    absolute = {_assessment_identity(n) for n in notices if n.get("category") == "assessment" and not n.get("relative_date")}
+    return [n for n in notices if not (n.get("relative_date") and _assessment_identity(n)[1] and _assessment_identity(n) in absolute)]
+
+
 def extract_announcement_notices(discussions, *, week1_monday=None, config=None, sections=None, clic_data=None):
     """Extract structured calendar-worthy notices (assessments, blended weeks, class changes) from discussions."""
     cfg = load_calendar_config() if config is None else config
@@ -610,7 +701,9 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
         forum_name = disc.get("forum_name") or "Announcements"
         title = (disc.get("title") or "").strip()
         source_url = disc.get("source_url") or ""
-        ts = disc.get("created_at") or disc.get("modified_at") or 0
+        created_ts = _valid_announcement_timestamp(disc.get("created_at"))
+        modified_ts = _valid_announcement_timestamp(disc.get("modified_at"))
+        ts = created_ts if created_ts is not None else (modified_ts or 0)
         ref_date = datetime.fromtimestamp(ts, tz=MYT).date() if ts else None
         raw_markdown = disc.get("body_markdown") or ""
         if not matches_section(forum_name, course_name, sections_map):
@@ -666,6 +759,8 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
         # 2. Explicit-date assessments (Quiz / Test / Midterm / Exam / Lab exercise / Viva / Presentation)
         explicit_assessment_found = False
         ambiguous_date = False
+        relative_review = False
+        created_day = _reliable_created_date(disc)
         section_heading = ""
         lines = body.splitlines()
         for idx, line in enumerate(lines):
@@ -678,7 +773,14 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 section_heading = s
                 continue
             dates_on_line = extract_dates(s, ref_date=ref_date)
-            if not dates_on_line:
+            relative = _RELATIVE_TOMORROW_RE.search(s)
+            if relative and dates_on_line:
+                # "tomorrow, 2.10pm" must not read the time "2.10" as 2 October.
+                times = [(m.start(), m.end()) for rx in (_TIME_RANGE_RE, _TIME_SINGLE_RE) for m in rx.finditer(s)]
+                dates_on_line = [d for d in dates_on_line if not any(d[0] < end and d[1] > start for start, end in times)]
+            if dates_on_line:
+                relative = None
+            elif not relative:
                 continue
             has_assessment = bool(_ASSESSMENT_RE.search(s)) or (bool(_ASSESSMENT_RE.search(title)) and re.search(r"\b(date|on|time)\b", s, re.IGNORECASE))
             if not has_assessment or _RESULT_LINE_RE.search(s) or _ADMIN_REQUEST_LINE_RE.search(s):
@@ -687,6 +789,13 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 continue
             if section_heading and not _SECTION_TOKEN_RE.search(s) and not matches_section(section_heading, course_name, sections_map):
                 continue
+            if relative:
+                # "tomorrow" is resolved only against the original posting date; anything less certain goes to review.
+                if (created_day is None or len(_RELATIVE_TOMORROW_RE.findall(s)) != 1 or _RELATIVE_OTHER_RE.search(s)
+                        or not _ASSESSMENT_RE.search(s[:relative.start()])):
+                    relative_review = True
+                    continue
+                dates_on_line = [(relative.start(), relative.end(), created_day + timedelta(days=1), True)]
             moved = _RESCHEDULE_TO_RE.search(s)
             if re.search(r"\b(?:postponed|rescheduled|moved|shifted|changed)\b", s, re.I) and len(dates_on_line) > 1:
                 marker = list(re.finditer(r"\b(?:to|until|new\s+date\s*:)\s*", s, re.I))
@@ -718,7 +827,7 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                         time_line = nxt
                     continue
                 break
-            label = _extract_label_from_line(s, title)
+            label = _extract_label_from_line(_relative_label(s, relative) if relative else s, title)
             default_dur = 120 if _MAJOR_ASSESSMENT_RE.search(label) else 60
             span = extract_time_span(s, default_duration_minutes=default_dur)
             if not span and time_line:
@@ -759,17 +868,16 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 "confidence": "high",
                 "timing": "timed" if span else "date_only",
                 "posted_at": ts,
+                **({"relative_date": "tomorrow"} if relative else {}),
             })
             explicit_assessment_found = True
 
         week_assessment_found = False
         # 3. Week-only assessments (e.g., "Quiz 1: Week 6 - Tutorial Class" or body "Week: Week 4")
         if not explicit_assessment_found and _ASSESSMENT_RE.search(title) and wk1 is not None:
-            week_match = re.search(r"(?:week\s*[:\-]\s*week\s*|in\s+week\s+|during\s+week\s+|on\s+week\s+)(\d{1,2})\b", full_text, re.IGNORECASE)
-            if not week_match:
-                week_match = re.search(r"\bweek\s+(\d{1,2})\b", full_text, re.IGNORECASE)
-            if week_match:
-                w = int(week_match.group(1))
+            week_num = _assessment_week_number(title, body)
+            if week_num is not None:
+                w = week_num
                 mon = week_monday(wk1, w, config=config)
                 if mon is not None:
                     fri = mon + timedelta(days=4)
@@ -801,6 +909,9 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
         if ambiguous_date:
             undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
                             "source_url": source_url, "source": "announcement", "reason": "ambiguous_reschedule"})
+        elif relative_review and not explicit_assessment_found and not week_assessment_found:
+            undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
+                            "source_url": source_url, "source": "announcement", "reason": "relative_date_unverified"})
         elif (not explicit_assessment_found and not week_assessment_found and _ASSESSMENT_RE.search(title)
                 and not _RESULT_LINE_RE.search(title)):
             has_week_ref = bool(re.search(r"\bweek\s*\d", full_text, re.IGNORECASE))
@@ -1026,7 +1137,7 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
                 "reason": "high_signal_unparsed",
             })
 
-    notices = resolve_corrections(notices)
+    notices = resolve_corrections(_drop_relative_duplicates(notices))
     if estimated:
         for notice in notices:
             if notice.get("week_num"):

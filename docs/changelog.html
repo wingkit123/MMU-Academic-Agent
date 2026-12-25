@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.4.0 · <span class="i18n-en" lang="en">16 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 16 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.4.1 · <span class="i18n-en" lang="en">17 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 17 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.0/MMU-Academic-Agent-v0.4.0-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.1/MMU-Academic-Agent-v0.4.1-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,32 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.4.0" class="cl-entry is-latest">
+        <article id="v0.4.1" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.4.1" class="cl-version">v0.4.1</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-25">2026-12-25</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">More accurate quiz and exam dates from course announcements.</span><span class="i18n-zh" lang="zh-Hans">修正课程公告中的测验与考试日期解析。</span></p>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Assessment week association</strong>: Keeps a blended-learning week from being mistaken for a quiz or exam week, while retaining Week numbers when tutorial or online wording describes the venue.</span><span class="i18n-zh" lang="zh-Hans"><strong>考试周数关联</strong>：避免把混合式学习周数误当成测验或考试周；公告中的线上测验、Tutorial Class 等地点描述仍能保留正确周数。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Relative exam dates</strong>: Resolves tomorrow from the original announcement date in Kuala Lumpur time and avoids reading dotted times such as 2.10pm as dates. Uncertain relative dates remain available for review.</span><span class="i18n-zh" lang="zh-Hans"><strong>相对考试日期</strong>：按公告最初发布时间和吉隆坡时区解析“明天”，避免把 <code>2.10pm</code> 这类带点时间误识别成日期。无法可靠判断的相对日期会留待核对。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Duplicate exam notices</strong>: When a relative-date notice matches an absolute-date announcement for the same exam and time, only one calendar event is planned.</span><span class="i18n-zh" lang="zh-Hans"><strong>重复考试公告</strong>：相对日期公告与同一考试的明确日期公告在时间一致时只规划一个日历事件。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.4.0" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.4.0" class="cl-version">v0.4.0</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
             </div>
             <time class="cl-date" datetime="2026-12-25">2026-12-25</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.0" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
