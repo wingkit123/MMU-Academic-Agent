@@ -10,6 +10,7 @@ from pathlib import Path
 from . import offered_classes as offered
 from .local_fs import emit, failure
 from .offered_classes import DAYS, clash, day_name, minutes, normalize
+from datetime import UTC
 
 ALPHA = "Timetable Planner · Alpha. Live CLiC compatibility unverified. Check components, linked sections and seats in CLiC."
 WEIGHTS = dict(days=180, gap=1, early=50, late=50, transfer=35, morning=0, afternoon=0,
@@ -258,12 +259,12 @@ def render_html(result):
     if result.get("travel_unverified"):
         out.append("<aside>Some meetings have no building. Verify travel time for these meetings.</aside>")
     if result.get("coverage"):
-        from datetime import datetime, timezone
+        from datetime import datetime
         out.append(f'<details><summary>Course coverage · {result["courses_supplied"]} of {result["courses_requested"]}</summary>')
         for code, record in result["coverage"].items():
             label = f'{code} · {record["status"]}'
             if record.get("captured_at"):
-                stamp = datetime.fromtimestamp(record["captured_at"], timezone.utc).strftime("%d %b %Y %H:%M UTC")
+                stamp = datetime.fromtimestamp(record["captured_at"], UTC).strftime("%d %b %Y %H:%M UTC")
                 label += f' · {record["source"]} · {stamp}'
             out.append("<p>" + escape(label) + "</p>")
         out.append("</details>")

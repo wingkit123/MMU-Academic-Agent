@@ -639,7 +639,12 @@ class FakeWinreg:
         return key.values[name]
 
 
-def protocol_tree(handler=(OLD_HANDLER, 1), command=(cmd(OLD_HANDLER), 1), with_command=True):
+_DEFAULT_COMMAND = object()
+
+
+def protocol_tree(handler=(OLD_HANDLER, 1), command=_DEFAULT_COMMAND, with_command=True):
+    if command is _DEFAULT_COMMAND:
+        command = (cmd(OLD_HANDLER), 1)
     values = {"": ("URL:MMU Academic Agent", 1), "URL Protocol": ("", 1)}
     if handler is not None:
         values["MMUHandler"] = handler

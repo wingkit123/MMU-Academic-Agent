@@ -11,7 +11,7 @@ rows = json.loads((out/'lines.json').read_text(encoding='utf8'))
 fps, rate = 60, 48000
 frame = 40
 scenes = []
-for i, r in enumerate(rows):
+for _i, r in enumerate(rows):
     if not scenes or scenes[-1]['id'] != r['scene']:
         if scenes:
             frame += 45

@@ -135,7 +135,7 @@ def normalize_outlook_messages(raw_messages, *, max_messages=30):
         raw_id = sanitize_text(row.get("message_id"), max_len=128)
         if not raw_id:
             digest = hashlib.sha256(
-                f"{sender_name}|{sender_email}|{subject}|{received_at}".encode("utf-8")
+                f"{sender_name}|{sender_email}|{subject}|{received_at}".encode()
             ).hexdigest()[:24]
             raw_id = f"owa:{digest}"
         if raw_id in seen_ids:

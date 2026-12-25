@@ -104,7 +104,7 @@ def normalize_teams_items(raw_items, *, max_items=30):
         raw_id = sanitize_text(row.get("item_id"), max_len=128)
         if not raw_id:
             digest = hashlib.sha256(
-                f"{kind}|{team_name}|{channel_name}|{author}|{title}|{timestamp}|{due_at}".encode("utf-8")
+                f"{kind}|{team_name}|{channel_name}|{author}|{title}|{timestamp}|{due_at}".encode()
             ).hexdigest()[:24]
             raw_id = f"teams:{digest}"
         if raw_id in seen_ids:

@@ -113,7 +113,8 @@ Google Calendar notifications on each MMU event (the phone or desktop alerts) ar
 
 The longest time allowed is 4 weeks (40320 minutes). Until you choose, events keep the calendar's own default notifications, as before. The notifications go on deadline events, announcement/syllabus/Outlook notice events and newly created weekly class series. They do not go on the 09:00 advance-planning entries (`[MMU 3 days left]` and similar), which are reminders already. After a change, the next `calendar-sync` preview shows the MMU events as changed once, and lists the notifications it will set. Weekly class series already in Google Calendar keep their notifications. Custom notifications need the built-in Google connection; with the `gcalendar` CLI fallback the sync stops with `event_reminders_unsupported_provider` and writes nothing.
 
-#### 中文说明：单独的 "MMU Academic" 日历与提醒强度
+<details>
+<summary>中文说明：单独的 "MMU Academic" 日历与提醒强度</summary>
 
 1. 在电脑上打开 Google Calendar，点 **其他日历** 旁的 **+** > **创建新日历**，命名为 `MMU Academic` 并创建。
 2. 打开 **设置**，在 *我的日历的设置* 中选中 **MMU Academic**，在 **集成日历** 里复制 **日历 ID**（形如 `abc123...@group.calendar.google.com`）。
@@ -122,6 +123,8 @@ The longest time allowed is 4 weeks (40320 minutes). Until you choose, events ke
 保存日历 ID 只修改本机设置，不会连接 Google、不会创建日历、不会写入或删除事件，也不会改动计划任务。更换目标日历后，之前的写入确认和自动更新授权会被关闭，后台同步在你重新确认前不会写入。原来日历里的事件不会被移动或删除。改回主日历：`.\mmu.cmd configure -CalendarId primary`。
 
 提醒强度可选 `active`、`balanced` 或 `quiet`。例如，`.\mmu.cmd configure -ReminderProfile balanced`。`active`（默认）与之前完全相同；`balanced`：普通作业提前 3/1 天，项目和考试/测验 7/3/1 天；`quiet`：普通作业 1 天，项目和考试/测验 3/1 天。已提交的作业不提醒。调低强度只影响之后生成的提醒，已经写入 Google Calendar 的旧提醒不会被删除，需要时请手动删除。
+
+</details>
 
 ### Weekly classes (CLIC timetable)
 

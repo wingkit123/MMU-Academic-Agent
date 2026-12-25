@@ -15,7 +15,7 @@ target-version = "py311"
 line-length = 160
 include = ["mmu_agent/**/*.py", "scripts/**/*.py", "tests/**/*.py"]
 [tool.ruff.lint]
-select = ["F", "B905", "E9"]
+select = ["F", "B", "UP", "E9"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 [tool.setuptools]

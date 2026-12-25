@@ -1,7 +1,7 @@
 """Local, conservative comparison of consecutive successful observations."""
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from .client import ORIGIN
 
@@ -63,7 +63,7 @@ def compare(previous, current):
 def calendar_records(snapshot, status):
     records = []
     for event in snapshot["events"]:
-        instant = datetime.fromtimestamp(event["time"], timezone.utc)
+        instant = datetime.fromtimestamp(event["time"], UTC)
         records.append({
             "source_id": source_id("events", event["id"]),
             "source_url": f"{ORIGIN}/calendar/view.php?view=upcoming",

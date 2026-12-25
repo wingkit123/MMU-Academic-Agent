@@ -1,6 +1,6 @@
 """Read-only local snapshot adapter for local CLI and stdio-only MCP output."""
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from .academic_changes import CATEGORIES, calendar_records, change_continuity, change_records, content_hash
 from .account_identity import load_pin
 from .announcements_store import cache_freshness, load_deep_cache
@@ -101,7 +101,7 @@ class SnapshotBackend:
                 epoch = act.get("due_at_epoch")
                 if not isinstance(epoch, int) or epoch <= 0 or act.get("source_id") in seen_assign_ids:
                     continue
-                instant = datetime.fromtimestamp(epoch, timezone.utc)
+                instant = datetime.fromtimestamp(epoch, UTC)
                 rec_core = {"id": act["id"], "course_id": act["course_id"], "name": act["name"], "time": epoch, "module": act["module"]}
                 extra.append({
                     "source_id": act["source_id"],

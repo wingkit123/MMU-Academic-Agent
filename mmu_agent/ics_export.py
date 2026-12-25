@@ -2,7 +2,7 @@
 import argparse
 import hashlib
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from pathlib import Path
 
 from .account_identity import load_pin
@@ -67,11 +67,11 @@ def deterministic_uid(sync_key):
 
 def _format_utc(value):
     if isinstance(value, int):
-        dt = datetime.fromtimestamp(value, tz=timezone.utc)
+        dt = datetime.fromtimestamp(value, tz=UTC)
     elif isinstance(value, datetime):
-        dt = value.astimezone(timezone.utc)
+        dt = value.astimezone(UTC)
     else:
-        dt = datetime.fromisoformat(str(value)).astimezone(timezone.utc)
+        dt = datetime.fromisoformat(str(value)).astimezone(UTC)
     return dt.strftime("%Y%m%dT%H%M%SZ")
 
 

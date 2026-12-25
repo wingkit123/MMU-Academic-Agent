@@ -10,7 +10,7 @@ import os
 import re
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 import pytest
@@ -126,7 +126,7 @@ class Harness:
         return self.runtime / f"toast-cooldown-{key}.txt"
 
     def set_cooldown(self, key):
-        self.cooldown(key).write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+        self.cooldown(key).write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
 
     def run(self, *flags, clic_tab="absent", toast_fail=False, registered=False, sso_state="sso_failed", sso_listener=False):
         return self.run_raw(*flags, clic_tab=clic_tab, toast_fail=toast_fail, registered=registered,
@@ -199,7 +199,7 @@ def test_expired_clic_tab_with_healthy_ebwise_notifies_open_clic_once(harness):
     # Even well past the 15-minute eBwise/Outlook/Teams cooldown and past 24 hours (e.g. 2 days), CLiC stays suppressed.
     from datetime import timedelta
     harness.cooldown("clic-session_expired").write_text(
-        (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(), encoding="utf-8"
+        (datetime.now(UTC) - timedelta(days=2)).isoformat(), encoding="utf-8"
     )
     assert harness.run("-FastCheck", clic_tab="expired", registered=True) == 0
     assert [n[0] for n in harness.notices()] == ["suppressed"]

@@ -124,6 +124,6 @@ def test_sync_clic_fails_closed_on_expired_session(monkeypatch):
     monkeypatch.setattr(clic_sync, "_run_ego_clic", lambda **kwargs: {"status": "session_expired"})
     try:
         clic_sync.sync_clic(dry_run=True)
-        assert False, "expected MoodleError"
+        raise AssertionError("expected MoodleError")
     except Exception as exc:
         assert getattr(exc, "code", None) == "clic_session_expired"
