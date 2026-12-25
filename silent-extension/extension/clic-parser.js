@@ -10,6 +10,7 @@
   // The visible notice CLiC shows on "Attendance Percentage by Class" when Finance hides attendance.
   const ATTENDANCE_FINANCE_BLOCK_RE =
     /you\s+have\s+been\s+barred\s+by\s+(?:the\s+)?finance\s+department\s+from\s+seeing\s+your\s+attendance\s+due\s+to\s+outstanding\s+fees/i;
+  const NOT_VIEWABLE_RE = /exam\s+timetable\s+is\s+not\s+viewable\s+at\s+this\s+time/i;
   const TERM_RE = /(?:Term\s*(\d{4})\s*)?(Trimester\s+[A-Za-z/]+\s+\d{4})/i;
   const DAY_HEADER_RE = new RegExp(
     "\\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\\s+" +
@@ -92,9 +93,15 @@
     return m[1] ? `${m[1]} - ${label}` : label;
   }
 
+  const FLOAT_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+
+  function normalizeCourseCode(subjectArea, catalogueNumber) {
+    return `${clean(subjectArea)}${clean(catalogueNumber)}`.replace(/\s+/g, "").toUpperCase();
+  }
+
   function parseFloatPct(value) {
-    const text = clean(value).replace(/%+$/, "");
-    if (!text) return null;
+    const text = clean(value).replace(/%+$/, "").trim();
+    if (!text || !FLOAT_RE.test(text)) return null;
     const n = Number(text);
     return Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
   }
@@ -134,7 +141,7 @@
       for (const slot of text.matchAll(SLOT_RE)) records.push(slotRecord(slot, null, null));
     }
     if (!records.length) looseSchedule(text, records);
-    return { term: extractTerm(text), records: records };
+    return { status: records.length ? "available" : "empty", term: extractTerm(text), records: records };
   }
 
   // "10", "30", "pm" -> "10:30PM"; a 24-hour "14:00" -> "2:00PM". Null when out of range.
@@ -245,7 +252,7 @@
     const norm = rawHeaders.map((h) => h.toLowerCase());
     const records = [];
     for (const rawRow of rows || []) {
-      const cells = rawRow.map(clean);
+      const cells = (Array.isArray(rawRow) ? rawRow : []).map(clean);
       if (!cells.some(Boolean)) continue;
       const mapped = {};
       for (let i = 0; i < Math.min(norm.length, cells.length); i++) {
@@ -259,16 +266,26 @@
       const flag = mapped["lecturer's barring list"] || "";
       records.push({
         class_number: classNumber,
-        course_code: (subject + catalogue).replace(/\s+/g, "").toUpperCase(),
+        subject_area: subject,
+        catalogue_number: catalogue,
+        course_code: normalizeCourseCode(subject, catalogue),
         course_component: mapped["course component"] || "",
         course_description: mapped["course description"] || "",
+        lecturers_barring_list: flag || null,
         current_attendance_pct: current,
         barring_process_attendance_pct: parseFloatPct(mapped["barring process attendance %"]),
+        last_updated_by: mapped["last updated by"] || null,
         last_updated_date: mapped["last updated date"] || null,
         at_risk: (current !== null && current < barring) || ["y", "yes", "barred"].includes(flag.toLowerCase()),
       });
     }
-    return { term: extractTerm(clean(bodyText)), barring_threshold_pct: barring, records: records };
+    return {
+      status: records.length ? "available" : "empty",
+      term: extractTerm(clean(bodyText)),
+      barring_threshold_pct: barring,
+      at_risk_count: records.filter((r) => r.at_risk).length,
+      records: records,
+    };
   }
 
   function parseAttendanceFromTables(tables, bodyText) {
@@ -276,8 +293,41 @@
       const h = (tb.headers || []).map((x) => clean(x).toLowerCase());
       return h.includes("current attendance %") || (h.includes("class number") && h.includes("subject area"));
     });
-    if (!table) return { term: null, barring_threshold_pct: 80, records: [] };
+    if (!table) return { status: "empty", term: null, barring_threshold_pct: 80, at_risk_count: 0, records: [] };
     return parseAttendance(table.headers, table.rows, bodyText);
+  }
+
+  function parseExamTimetable(headers, rows, bodyText) {
+    const text = clean(bodyText);
+    if (NOT_VIEWABLE_RE.test(text)) {
+      return {
+        status: "not_viewable",
+        term: extractTerm(text),
+        message: "Exam timetable is not viewable on CLIC at this time.",
+        records: [],
+      };
+    }
+    const rawHeaders = (headers || []).map(clean);
+    const norm = rawHeaders.map((h) => h.toLowerCase());
+    const records = [];
+    for (const rawRow of rows || []) {
+      const cells = (Array.isArray(rawRow) ? rawRow : []).map(clean);
+      if (!cells.some(Boolean)) continue;
+      if (norm.length) {
+        const record = {};
+        for (let i = 0; i < Math.min(norm.length, cells.length); i++) {
+          record[norm[i]] = stripHeaderPrefix(cells[i], rawHeaders[i]);
+        }
+        records.push(record);
+      } else {
+        records.push({ cells: cells });
+      }
+    }
+    return {
+      status: records.length ? "available" : "empty",
+      term: extractTerm(text),
+      records: records,
+    };
   }
 
   root.MMUClicParser = Object.freeze({
@@ -285,8 +335,10 @@
     sessionPage,
     isAttendanceFinanceBlocked,
     extractTerm,
+    normalizeCourseCode,
     parseClassSchedule,
     parseAttendance,
     parseAttendanceFromTables,
+    parseExamTimetable,
   });
 })(globalThis);

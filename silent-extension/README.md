@@ -90,7 +90,6 @@ The code refuses any other function name. It never submits, posts, marks or chan
 - Announcements depend on eBwise allowing the forum functions for browser requests. If eBwise rejects them, the panel says announcements are unavailable and still shows deadlines.
 - eBwise data refreshes only when the panel is open. There is no background polling, notification or scheduled sync.
 - The extension does not check that the eBwise and CLiC accounts belong to the same student. Use it only in your own Chrome profile.
-- No toolbar icon image is included yet, so Chrome shows its default letter icon.
 - Changes in MMU portal layouts can stop the CLiC reader from finding data. The panel then keeps the last saved copy and marks it as out of date.
 
 This independent student project is unaffiliated with Multimedia University.
