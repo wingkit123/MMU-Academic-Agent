@@ -476,10 +476,7 @@ def _infer_week1_from_clic(clic_data, cfg):
     if m_trimester:
         mon_token = m_trimester.group(1).lower()[:3]
         term_year = int(m_trimester.group(2))
-        term_month = {
-            "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
-            "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
-        }.get(mon_token)
+        term_month = _MONTHS.get(mon_token)
         if term_month:
             candidates = []
             for rec in schedule.get("records") or []:
@@ -674,9 +671,40 @@ def _drop_relative_duplicates(notices):
     return [n for n in notices if not (n.get("relative_date") and _assessment_identity(n)[1] and _assessment_identity(n) in absolute)]
 
 
-def extract_announcement_notices(discussions, *, week1_monday=None, config=None, sections=None, clic_data=None):
-    """Extract structured calendar-worthy notices (assessments, blended weeks, class changes) from discussions."""
-    cfg = load_calendar_config() if config is None else config
+_HIGH_SIGNAL_RE = re.compile(
+    r"\b(replacement|online|reschedul|postpon|cancel|exam|mid[-\s]?term|quiz|test|"
+    r"assignment|project|deadline|due\s+(?:date|by|on)|submission|viva|presentation)\b",
+    re.IGNORECASE,
+)
+_SECTION_HEADING_RE = re.compile(r"\s*[-*#]*\s*(?:TC|TT|TL|TM)\d+[A-Z]?\s*[:\-]?\s*", re.IGNORECASE)
+_RESCHEDULE_VERB_RE = re.compile(r"\b(?:postponed|rescheduled|moved|shifted|changed)\b", re.IGNORECASE)
+_RESCHEDULE_MARKER_RE = re.compile(r"\b(?:to|until|new\s+date\s*:)\s*", re.IGNORECASE)
+
+
+def _event_window(ev_date, span):
+    """Build (start_dt, end_dt, timing) for a dated notice; date-only falls back to an 08:00-08:30 marker."""
+    if span:
+        (sh, sm), (eh, em) = span
+        return (
+            datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT),
+            datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT),
+            "timed",
+        )
+    return (
+        datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT),
+        datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT),
+        "date_only",
+    )
+
+
+def _week_window(mon):
+    return (
+        datetime(mon.year, mon.month, mon.day, 8, 30, tzinfo=MYT),
+        datetime(mon.year, mon.month, mon.day, 9, 0, tzinfo=MYT),
+    )
+
+
+def _resolve_week1_anchor(discussions, *, week1_monday, cfg, clic_data):
     wk1 = week1_monday if week1_monday is not None else infer_week1_monday(discussions, config=cfg)
     estimated = False
     if wk1 is None and clic_data:
@@ -685,462 +713,534 @@ def extract_announcement_notices(discussions, *, week1_monday=None, config=None,
         term = str(schedule.get("term") or (clic_data.get("attendance") or {}).get("term") or "")
         code = re.search(r"\b(\d{4})\b", term)
         mapped = code and code.group(1) in (cfg.get("term_week1_map") or {})
-        estimated = bool(wk1 and not mapped and not any(
-            schedule.get(k) or clic_data.get(k) for k in ("week1_monday", "term_start_date")))
+        estimated = bool(
+            wk1
+            and not mapped
+            and not any(schedule.get(k) or clic_data.get(k) for k in ("week1_monday", "term_start_date"))
+        )
+    return wk1, estimated
+
+
+def _build_disc_context(disc, sections_map):
+    disc_id = disc.get("discussion_id")
+    course_id = disc.get("course_id")
+    course_name = disc.get("course_name") or f"Course {course_id}"
+    forum_name = disc.get("forum_name") or "Announcements"
+    title = (disc.get("title") or "").strip()
+    if not matches_section(forum_name, course_name, sections_map):
+        return None
+    if not matches_section(title, course_name, sections_map):
+        return None
+    created_ts = _valid_announcement_timestamp(disc.get("created_at"))
+    modified_ts = _valid_announcement_timestamp(disc.get("modified_at"))
+    ts = created_ts if created_ts is not None else (modified_ts or 0)
+    raw_markdown = disc.get("body_markdown") or ""
+    body = clean_announcement_body(raw_markdown, title=title)
+    return {
+        "disc": disc,
+        "disc_id": disc_id,
+        "course_id": course_id,
+        "course_name": course_name,
+        "forum_name": forum_name,
+        "title": title,
+        "source_url": disc.get("source_url") or "",
+        "ts": ts,
+        "ref_date": datetime.fromtimestamp(ts, tz=MYT).date() if ts else None,
+        "created_day": _reliable_created_date(disc),
+        "raw_markdown": raw_markdown,
+        "body": body,
+        "full_text": f"{title}\n{body}",
+    }
+
+
+def _extract_blended_week_notices(ctx, wk1, config, add_fn):
+    if not (_BLENDED_RE.search(ctx["full_text"]) and wk1 is not None):
+        return
+    weeks_found = []
+    for m in _WEEK_LIST_RE.finditer(ctx["full_text"]):
+        for num in re.findall(r"\d{1,2}", m.group("nums")):
+            w = int(num)
+            if 1 <= w <= 16 and w not in weeks_found:
+                weeks_found.append(w)
+    for w in weeks_found:
+        mon = week_monday(wk1, w, config=config)
+        if mon is None:
+            continue
+        fri = mon + timedelta(days=4)
+        start_dt, end_dt = _week_window(mon)
+        add_fn({
+            "discussion_id": ctx["disc_id"],
+            "course_id": ctx["course_id"],
+            "course_name": ctx["course_name"],
+            "forum_name": ctx["forum_name"],
+            "category": "blended_week",
+            "slug": f"blended-w{w}",
+            "title": f"Blended Learning Week {w} ({mon.strftime('%m/%d')}–{fri.strftime('%m/%d')})",
+            "event_date": mon.isoformat(),
+            "start_epoch": int(start_dt.timestamp()),
+            "end_epoch": int(end_dt.timestamp()),
+            "week_num": w,
+            "reminder_days": [1],
+            "excerpt": ctx["body"][:450],
+            "source_url": ctx["source_url"],
+            "source_title": ctx["title"],
+            "confidence": "high",
+            "timing": "week",
+            "posted_at": ctx["ts"],
+        })
+
+
+def _disambiguate_reschedule_dates(line, dates_on_line):
+    moved = _RESCHEDULE_TO_RE.search(line)
+    if _RESCHEDULE_VERB_RE.search(line) and len(dates_on_line) > 1:
+        markers = list(_RESCHEDULE_MARKER_RE.finditer(line))
+        if not markers:
+            return None, True
+        after = [d for d in dates_on_line if d[0] >= markers[-1].end() - 1]
+        if not after:
+            return None, True
+        return after, False
+    if moved:
+        after = [d for d in dates_on_line if d[0] >= moved.end() - 1]
+        if after:
+            return after, False
+    return dates_on_line, False
+
+
+def _collect_detail_lines(lines, idx, ref_date):
+    detail_lines = [lines[idx].strip()]
+    time_line = None
+    for nxt_raw in lines[idx + 1:]:
+        nxt = nxt_raw.strip()
+        if not nxt:
+            continue
+        if extract_dates(nxt, ref_date=ref_date):
+            break
+        if _DETAIL_FIELD_RE.match(nxt):
+            detail_lines.append(nxt)
+            if time_line is None and _TIME_FIELD_RE.match(nxt):
+                time_line = nxt
+            continue
+        break
+    return detail_lines, time_line
+
+
+def _resolve_assessment_time_span(line, lines, idx, time_line, default_dur):
+    span = extract_time_span(line, default_duration_minutes=default_dur)
+    if not span and time_line:
+        span = extract_time_span(time_line, default_duration_minutes=default_dur)
+    if span is None and re.match(r"^\s*date\s*[:\-]", line, re.IGNORECASE):
+        for look_i in range(idx + 1, len(lines)):
+            nxt = lines[look_i].strip()
+            if not nxt:
+                continue
+            if re.match(r"^\s*time\s*[:\-]", nxt, re.IGNORECASE):
+                span = extract_time_span(nxt, default_duration_minutes=default_dur)
+            break
+    return span
+
+
+def _extract_explicit_assessments(ctx, sections_map, add_fn):
+    explicit_found = False
+    ambiguous_date = False
+    relative_review = False
+    section_heading = ""
+    lines = ctx["body"].splitlines()
+    title = ctx["title"]
+    course_name = ctx["course_name"]
+    ref_date = ctx["ref_date"]
+    created_day = ctx["created_day"]
+
+    for idx, line in enumerate(lines):
+        s = line.strip()
+        if not s or _NOISE_LINE_RE.search(s):
+            continue
+        if _ALL_SECTIONS_RE.search(s):
+            section_heading = ""
+        elif _SECTION_HEADING_RE.fullmatch(s):
+            section_heading = s
+            continue
+        dates_on_line = extract_dates(s, ref_date=ref_date)
+        relative = _RELATIVE_TOMORROW_RE.search(s)
+        if relative and dates_on_line:
+            # "tomorrow, 2.10pm" must not read the time "2.10" as 2 October.
+            times = [(m.start(), m.end()) for rx in (_TIME_RANGE_RE, _TIME_SINGLE_RE) for m in rx.finditer(s)]
+            dates_on_line = [d for d in dates_on_line if not any(d[0] < end and d[1] > start for start, end in times)]
+        if dates_on_line:
+            relative = None
+        elif not relative:
+            continue
+        has_assessment = bool(_ASSESSMENT_RE.search(s)) or (
+            bool(_ASSESSMENT_RE.search(title)) and re.search(r"\b(date|on|time)\b", s, re.IGNORECASE)
+        )
+        if not has_assessment or _RESULT_LINE_RE.search(s) or _ADMIN_REQUEST_LINE_RE.search(s):
+            continue
+        if not matches_section(s, course_name, sections_map):
+            continue
+        if section_heading and not _SECTION_TOKEN_RE.search(s) and not matches_section(section_heading, course_name, sections_map):
+            continue
+        if relative:
+            # "tomorrow" is resolved only against the original posting date; anything less certain goes to review.
+            if (
+                created_day is None
+                or len(_RELATIVE_TOMORROW_RE.findall(s)) != 1
+                or _RELATIVE_OTHER_RE.search(s)
+                or not _ASSESSMENT_RE.search(s[:relative.start()])
+            ):
+                relative_review = True
+                continue
+            dates_on_line = [(relative.start(), relative.end(), created_day + timedelta(days=1), True)]
+        dates_on_line, is_ambiguous = _disambiguate_reschedule_dates(s, dates_on_line)
+        if is_ambiguous:
+            ambiguous_date = True
+            continue
+        _, _, ev_date, _ = dates_on_line[0]
+        detail_lines, time_line = _collect_detail_lines(lines, idx, ref_date)
+        label = _extract_label_from_line(_relative_label(s, relative) if relative else s, title)
+        default_dur = 120 if _MAJOR_ASSESSMENT_RE.search(label) else 60
+        span = _resolve_assessment_time_span(s, lines, idx, time_line, default_dur)
+        start_dt, end_dt, timing = _event_window(ev_date, span)
+        is_major = bool(_MAJOR_ASSESSMENT_RE.search(label)) or bool(re.search(r"\b([3-9]\d|100)\s*%", label))
+        add_fn({
+            "discussion_id": ctx["disc_id"],
+            "course_id": ctx["course_id"],
+            "course_name": course_name,
+            "forum_name": ctx["forum_name"],
+            "category": "assessment",
+            "slug": _slug(label),
+            "title": label,
+            "event_date": ev_date.isoformat(),
+            "start_epoch": int(start_dt.timestamp()),
+            "end_epoch": int(end_dt.timestamp()),
+            "week_num": None,
+            "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
+            "excerpt": " | ".join(detail_lines)[:350],
+            "source_url": ctx["source_url"],
+            "source_title": title,
+            "confidence": "high",
+            "timing": timing,
+            "posted_at": ctx["ts"],
+            **({"relative_date": "tomorrow"} if relative else {}),
+        })
+        explicit_found = True
+
+    return explicit_found, ambiguous_date, relative_review
+
+
+def _extract_week_assessment_notice(ctx, wk1, config, add_fn):
+    title = ctx["title"]
+    if not (_ASSESSMENT_RE.search(title) and wk1 is not None):
+        return False
+    week_num = _assessment_week_number(title, ctx["body"])
+    if week_num is None:
+        return False
+    mon = week_monday(wk1, week_num, config=config)
+    if mon is None:
+        return False
+    fri = mon + timedelta(days=4)
+    start_dt, end_dt = _week_window(mon)
+    is_major = bool(_MAJOR_ASSESSMENT_RE.search(title))
+    add_fn({
+        "discussion_id": ctx["disc_id"],
+        "course_id": ctx["course_id"],
+        "course_name": ctx["course_name"],
+        "forum_name": ctx["forum_name"],
+        "category": "assessment_week",
+        "slug": f"{_slug(title)}-w{week_num}",
+        "title": f"{title} (Week {week_num}, {mon.strftime('%m/%d')}–{fri.strftime('%m/%d')})",
+        "event_date": mon.isoformat(),
+        "start_epoch": int(start_dt.timestamp()),
+        "end_epoch": int(end_dt.timestamp()),
+        "week_num": week_num,
+        "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
+        "excerpt": ctx["body"][:450],
+        "source_url": ctx["source_url"],
+        "source_title": title,
+        "confidence": "medium",
+        "timing": "week",
+        "posted_at": ctx["ts"],
+    })
+    return True
+
+
+def _classify_undated_assessment(ctx, *, explicit_found, week_found, ambiguous_date, relative_review, wk1):
+    base = {
+        "course_id": ctx["course_id"],
+        "course_name": ctx["course_name"],
+        "title": ctx["title"][:120],
+        "source_url": ctx["source_url"],
+        "source": "announcement",
+    }
+    if ambiguous_date:
+        return {**base, "reason": "ambiguous_reschedule"}
+    if relative_review and not explicit_found and not week_found:
+        return {**base, "reason": "relative_date_unverified"}
+    if not explicit_found and not week_found and _ASSESSMENT_RE.search(ctx["title"]) and not _RESULT_LINE_RE.search(ctx["title"]):
+        has_week_ref = bool(re.search(r"\bweek\s*\d", ctx["full_text"], re.IGNORECASE))
+        return {**base, "reason": "week1_unknown" if wk1 is None and has_week_ref else "no_date_or_week"}
+    return None
+
+
+def _extract_title_class_change(ctx, add_fn):
+    title = ctx["title"]
+    body = ctx["body"]
+    date_m = re.search(r"date\s*[:\-]\s*(.+)", body, re.IGNORECASE)
+    time_m = re.search(r"time\s*[:\-]\s*(.+)", body, re.IGNORECASE)
+    target_text = date_m.group(1) if date_m else ctx["full_text"]
+    dates_found = extract_dates(target_text, ref_date=ctx["ref_date"])
+    if not dates_found:
+        return
+    _, _, ev_date, _ = dates_found[0]
+    time_src = time_m.group(1) if time_m else target_text
+    span = extract_time_span(time_src, default_duration_minutes=120)
+    start_dt, end_dt, timing = _event_window(ev_date, span)
+    meeting_url = extract_meeting_url(ctx["raw_markdown"])
+    notice = {
+        "discussion_id": ctx["disc_id"],
+        "course_id": ctx["course_id"],
+        "course_name": ctx["course_name"],
+        "forum_name": ctx["forum_name"],
+        "category": "class_change",
+        "slug": _slug(title),
+        "title": title[:72],
+        "event_date": ev_date.isoformat(),
+        "start_epoch": int(start_dt.timestamp()),
+        "end_epoch": int(end_dt.timestamp()),
+        "week_num": None,
+        "reminder_days": [1],
+        "excerpt": body[:400],
+        "source_url": ctx["source_url"],
+        "source_title": title,
+        "confidence": "medium",
+        "timing": timing,
+        "posted_at": ctx["ts"],
+    }
+    if meeting_url:
+        notice["meeting_url"] = meeting_url
+    add_fn(notice)
+
+
+def _extract_schedule_class_changes(ctx, sections_map, add_fn):
+    raw_markdown = ctx["raw_markdown"]
+    if not re.search(r"\b(online|replacement|teams\.microsoft\.com)\b", raw_markdown, re.IGNORECASE):
+        return False
+    lines = [
+        ln.strip()
+        for ln in raw_markdown.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").splitlines()
+    ]
+    ref_date = ctx["ref_date"]
+    course_name = ctx["course_name"]
+    title = ctx["title"]
+    emitted = False
+    cur_date = None
+    cur_heading = ""
+    pending_label = ""
+    idx = 0
+
+    while idx < len(lines):
+        s_raw = lines[idx]
+        idx += 1
+        if not s_raw or _POST_HEADER_RE.match(s_raw):
+            continue
+        s_clean = _MD_LINK_RE.sub(lambda m: m.group(1), s_raw).strip(" -*•\t")
+        if not s_clean or _NOISE_LINE_RE.search(s_clean):
+            continue
+        line_dates = extract_dates(s_clean, ref_date=ref_date)
+        line_span = extract_time_span(s_clean, default_duration_minutes=120)
+        line_url = extract_meeting_url(s_raw)
+        if not line_dates and not line_span:
+            if _CLASS_CHANGE_RE.search(s_clean) and len(s_clean) <= 80:
+                pending_label = s_clean
+            continue
+        if line_dates and not line_span:
+            cur_date = line_dates[0][2]
+            cur_heading = s_clean
+            if not _CLASS_CHANGE_RE.search(s_clean):
+                pending_label = ""
+            continue
+        ev_date = line_dates[0][2] if line_dates else cur_date
+        if ev_date is None or not line_span:
+            continue
+
+        # Look ahead through short metadata lines (Section:, Teams link) before next date/time block
+        meta_lines = []
+        meta_url = line_url
+        j = idx
+        while j < len(lines) and len(meta_lines) < 4:
+            nxt_raw = lines[j]
+            if not nxt_raw:
+                j += 1
+                continue
+            nxt_clean = _MD_LINK_RE.sub(lambda m: m.group(1), nxt_raw).strip(" -*•\t")
+            if not nxt_clean:
+                j += 1
+                continue
+            if extract_dates(nxt_clean, ref_date=ref_date) or extract_time_span(nxt_clean, default_duration_minutes=120):
+                break
+            if _CLASS_CHANGE_RE.search(nxt_clean) and not extract_meeting_url(nxt_raw) and not re.search(r"\bsection\s*:", nxt_clean, re.IGNORECASE):
+                break
+            meta_lines.append(nxt_clean)
+            if not meta_url:
+                meta_url = extract_meeting_url(nxt_raw)
+            j += 1
+
+        meta_text = " | ".join(meta_lines)
+        is_online_or_rep = bool(
+            meta_url
+            or re.search(r"\b(online|replacement)\b", s_clean, re.IGNORECASE)
+            or re.search(r"\b(online|replacement)\b", cur_heading, re.IGNORECASE)
+            or pending_label
+        )
+        if not is_online_or_rep:
+            continue
+        sec_check_text = f"{s_clean} {meta_text}" if pending_label else s_clean
+        if not matches_section(sec_check_text, course_name, sections_map):
+            pending_label = ""
+            continue
+        if not pending_label and not matches_section(cur_heading, course_name, sections_map):
+            continue
+
+        start_dt, end_dt, _ = _event_window(ev_date, line_span)
+        sec_tokens = [m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(sec_check_text)]
+        sec_prefix = " ".join(dict.fromkeys(sec_tokens))
+        if pending_label:
+            heading_tail = pending_label
+        else:
+            heading_tail = cur_heading.split("—", 1)[-1].split("-", 1)[-1].strip() if cur_heading else title
+        item_title = (f"{sec_prefix} {heading_tail}".strip() if sec_prefix else heading_tail)[:72] or title[:72]
+        excerpt = f"{s_clean} | {meta_text}".strip(" |")[:350] if meta_text else s_clean[:350]
+        notice = {
+            "discussion_id": ctx["disc_id"],
+            "course_id": ctx["course_id"],
+            "course_name": course_name,
+            "forum_name": ctx["forum_name"],
+            "category": "class_change",
+            "slug": _slug(f"{sec_prefix}-{heading_tail}") if sec_prefix else _slug(item_title),
+            "title": item_title,
+            "event_date": ev_date.isoformat(),
+            "start_epoch": int(start_dt.timestamp()),
+            "end_epoch": int(end_dt.timestamp()),
+            "week_num": None,
+            "reminder_days": [1],
+            "excerpt": excerpt,
+            "source_url": ctx["source_url"],
+            "source_title": title,
+            "confidence": "high" if meta_url else "medium",
+            "timing": "timed",
+            "posted_at": ctx["ts"],
+        }
+        if meta_url:
+            notice["meeting_url"] = meta_url
+        add_fn(notice)
+        emitted = True
+        pending_label = ""
+        idx = j
+
+    return emitted
+
+
+def _extract_fallback_class_change(ctx, sections_map, add_fn):
+    title = ctx["title"]
+    body = ctx["body"]
+    if not (_CLASS_CHANGE_RE.search(body) and not _NOISE_LINE_RE.search(body) and matches_section(title, ctx["course_name"], sections_map)):
+        return
+    body_dates = extract_dates(body, ref_date=ctx["ref_date"])
+    unique_dates = list(dict.fromkeys(d[2] for d in body_dates))
+    if len(unique_dates) != 1:
+        return
+    ev_date = unique_dates[0]
+    span = extract_time_span(body, default_duration_minutes=120)
+    start_dt, end_dt, timing = _event_window(ev_date, span)
+    meeting_url = extract_meeting_url(ctx["raw_markdown"])
+    notice = {
+        "discussion_id": ctx["disc_id"],
+        "course_id": ctx["course_id"],
+        "course_name": ctx["course_name"],
+        "forum_name": ctx["forum_name"],
+        "category": "class_change",
+        "slug": _slug(f"{title}-online") if re.search(r"\bonline\b", body, re.IGNORECASE) else _slug(title),
+        "title": title[:72],
+        "event_date": ev_date.isoformat(),
+        "start_epoch": int(start_dt.timestamp()),
+        "end_epoch": int(end_dt.timestamp()),
+        "week_num": None,
+        "reminder_days": [1],
+        "excerpt": body[:400],
+        "source_url": ctx["source_url"],
+        "source_title": title,
+        "confidence": "medium",
+        "timing": timing,
+        "posted_at": ctx["ts"],
+    }
+    if meeting_url:
+        notice["meeting_url"] = meeting_url
+    add_fn(notice)
+
+
+def _is_unparsed_high_signal(ctx):
+    return bool(
+        not _RESULT_LINE_RE.search(ctx["title"])
+        and not _NOISE_LINE_RE.search(ctx["full_text"])
+        and _HIGH_SIGNAL_RE.search(ctx["full_text"])
+        and extract_dates(ctx["full_text"], ref_date=ctx["ref_date"])
+    )
+
+
+def extract_announcement_notices(discussions, *, week1_monday=None, config=None, sections=None, clic_data=None):
+    """Extract structured calendar-worthy notices (assessments, blended weeks, class changes) from discussions."""
+    cfg = load_calendar_config() if config is None else config
+    wk1, estimated = _resolve_week1_anchor(discussions, week1_monday=week1_monday, cfg=cfg, clic_data=clic_data)
     sections_map = load_section_profile() if sections is None else (sections or {})
     notices = []
     undated = []
     unparsed_high_signal = []
     seen = set()
 
-    _HIGH_SIGNAL_RE = re.compile(
-        r"\b(replacement|online|reschedul|postpon|cancel|exam|mid[-\s]?term|quiz|test|"
-        r"assignment|project|deadline|due\s+(?:date|by|on)|submission|viva|presentation)\b",
-        re.IGNORECASE,
-    )
+    def _add(notice):
+        dedup_key = (notice["discussion_id"], notice["category"], notice["event_date"], notice["slug"])
+        if dedup_key in seen:
+            return
+        seen.add(dedup_key)
+        notices.append(notice)
 
     for disc in discussions or []:
         before_count = len(notices)
         before_undated = len(undated)
-        disc_id = disc.get("discussion_id")
-        course_id = disc.get("course_id")
-        course_name = disc.get("course_name") or f"Course {course_id}"
-        forum_name = disc.get("forum_name") or "Announcements"
-        title = (disc.get("title") or "").strip()
-        source_url = disc.get("source_url") or ""
-        created_ts = _valid_announcement_timestamp(disc.get("created_at"))
-        modified_ts = _valid_announcement_timestamp(disc.get("modified_at"))
-        ts = created_ts if created_ts is not None else (modified_ts or 0)
-        ref_date = datetime.fromtimestamp(ts, tz=MYT).date() if ts else None
-        raw_markdown = disc.get("body_markdown") or ""
-        if not matches_section(forum_name, course_name, sections_map):
+        ctx = _build_disc_context(disc, sections_map)
+        if ctx is None:
             continue
-        if not matches_section(title, course_name, sections_map):
-            continue
-        body = clean_announcement_body(raw_markdown, title=title)
-        full_text = f"{title}\n{body}"
 
-        def _add(notice):
-            dedup_key = (notice["discussion_id"], notice["category"], notice["event_date"], notice["slug"])
-            if dedup_key in seen:
-                return
-            seen.add(dedup_key)
-            notices.append(notice)
+        _extract_blended_week_notices(ctx, wk1, config, _add)
+        explicit_found, ambiguous_date, relative_review = _extract_explicit_assessments(ctx, sections_map, _add)
+        week_found = False if explicit_found else _extract_week_assessment_notice(ctx, wk1, config, _add)
 
-        # 1. Blended learning weeks (e.g., "blended learning weeks ... are week 5, week 7 and week 11")
-        if _BLENDED_RE.search(full_text) and wk1 is not None:
-            weeks_found = []
-            for m in _WEEK_LIST_RE.finditer(full_text):
-                for num in re.findall(r"\d{1,2}", m.group("nums")):
-                    w = int(num)
-                    if 1 <= w <= 16 and w not in weeks_found:
-                        weeks_found.append(w)
-            for w in weeks_found:
-                mon = week_monday(wk1, w, config=config)
-                if mon is None:
-                    continue
-                fri = mon + timedelta(days=4)
-                start_dt = datetime(mon.year, mon.month, mon.day, 8, 30, tzinfo=MYT)
-                end_dt = datetime(mon.year, mon.month, mon.day, 9, 0, tzinfo=MYT)
-                _add({
-                    "discussion_id": disc_id,
-                    "course_id": course_id,
-                    "course_name": course_name,
-                    "forum_name": forum_name,
-                    "category": "blended_week",
-                    "slug": f"blended-w{w}",
-                    "title": f"Blended Learning Week {w} ({mon.strftime('%m/%d')}–{fri.strftime('%m/%d')})",
-                    "event_date": mon.isoformat(),
-                    "start_epoch": int(start_dt.timestamp()),
-                    "end_epoch": int(end_dt.timestamp()),
-                    "week_num": w,
-                    "reminder_days": [1],
-                    "excerpt": body[:450],
-                    "source_url": source_url,
-                    "source_title": title,
-                    "confidence": "high",
-                    "timing": "week",
-                    "posted_at": ts,
-                })
+        undated_entry = _classify_undated_assessment(
+            ctx,
+            explicit_found=explicit_found,
+            week_found=week_found,
+            ambiguous_date=ambiguous_date,
+            relative_review=relative_review,
+            wk1=wk1,
+        )
+        if undated_entry is not None:
+            undated.append(undated_entry)
 
-        # 2. Explicit-date assessments (Quiz / Test / Midterm / Exam / Lab exercise / Viva / Presentation)
-        explicit_assessment_found = False
-        ambiguous_date = False
-        relative_review = False
-        created_day = _reliable_created_date(disc)
-        section_heading = ""
-        lines = body.splitlines()
-        for idx, line in enumerate(lines):
-            s = line.strip()
-            if not s or _NOISE_LINE_RE.search(s):
-                continue
-            if _ALL_SECTIONS_RE.search(s):
-                section_heading = ""
-            elif re.fullmatch(r"\s*[-*#]*\s*(?:TC|TT|TL|TM)\d+[A-Z]?\s*[:\-]?\s*", s, re.I):
-                section_heading = s
-                continue
-            dates_on_line = extract_dates(s, ref_date=ref_date)
-            relative = _RELATIVE_TOMORROW_RE.search(s)
-            if relative and dates_on_line:
-                # "tomorrow, 2.10pm" must not read the time "2.10" as 2 October.
-                times = [(m.start(), m.end()) for rx in (_TIME_RANGE_RE, _TIME_SINGLE_RE) for m in rx.finditer(s)]
-                dates_on_line = [d for d in dates_on_line if not any(d[0] < end and d[1] > start for start, end in times)]
-            if dates_on_line:
-                relative = None
-            elif not relative:
-                continue
-            has_assessment = bool(_ASSESSMENT_RE.search(s)) or (bool(_ASSESSMENT_RE.search(title)) and re.search(r"\b(date|on|time)\b", s, re.IGNORECASE))
-            if not has_assessment or _RESULT_LINE_RE.search(s) or _ADMIN_REQUEST_LINE_RE.search(s):
-                continue
-            if not matches_section(s, course_name, sections_map):
-                continue
-            if section_heading and not _SECTION_TOKEN_RE.search(s) and not matches_section(section_heading, course_name, sections_map):
-                continue
-            if relative:
-                # "tomorrow" is resolved only against the original posting date; anything less certain goes to review.
-                if (created_day is None or len(_RELATIVE_TOMORROW_RE.findall(s)) != 1 or _RELATIVE_OTHER_RE.search(s)
-                        or not _ASSESSMENT_RE.search(s[:relative.start()])):
-                    relative_review = True
-                    continue
-                dates_on_line = [(relative.start(), relative.end(), created_day + timedelta(days=1), True)]
-            moved = _RESCHEDULE_TO_RE.search(s)
-            if re.search(r"\b(?:postponed|rescheduled|moved|shifted|changed)\b", s, re.I) and len(dates_on_line) > 1:
-                marker = list(re.finditer(r"\b(?:to|until|new\s+date\s*:)\s*", s, re.I))
-                if not marker:
-                    ambiguous_date = True
-                    continue
-                after = [d for d in dates_on_line if d[0] >= marker[-1].end() - 1]
-                if not after:
-                    ambiguous_date = True
-                    continue
-                dates_on_line = after
-                moved = None
-            if moved:
-                after = [d for d in dates_on_line if d[0] >= moved.end() - 1]
-                if after:
-                    dates_on_line = after
-            _, _, ev_date, _ = dates_on_line[0]
-            detail_lines = [s]
-            time_line = None
-            for nxt_raw in lines[idx + 1:]:
-                nxt = nxt_raw.strip()
-                if not nxt:
-                    continue
-                if extract_dates(nxt, ref_date=ref_date):
-                    break
-                if _DETAIL_FIELD_RE.match(nxt):
-                    detail_lines.append(nxt)
-                    if time_line is None and _TIME_FIELD_RE.match(nxt):
-                        time_line = nxt
-                    continue
-                break
-            label = _extract_label_from_line(_relative_label(s, relative) if relative else s, title)
-            default_dur = 120 if _MAJOR_ASSESSMENT_RE.search(label) else 60
-            span = extract_time_span(s, default_duration_minutes=default_dur)
-            if not span and time_line:
-                span = extract_time_span(time_line, default_duration_minutes=default_dur)
-            if span is None and re.match(r"^\s*date\s*[:\-]", s, re.IGNORECASE):
-                for look_i in range(idx + 1, len(lines)):
-                    nxt = lines[look_i].strip()
-                    if not nxt:
-                        continue
-                    if re.match(r"^\s*time\s*[:\-]", nxt, re.IGNORECASE):
-                        span = extract_time_span(nxt, default_duration_minutes=default_dur)
-                    break
-            if span:
-                (sh, sm), (eh, em) = span
-                start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
-                end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
+        if not explicit_found:
+            if _CLASS_CHANGE_RE.search(ctx["title"]):
+                _extract_title_class_change(ctx, _add)
             else:
-                # Date known, time not announced: an 08:00 marker in Google Calendar, all-day in .ics.
-                start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT)
-                end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
-            is_major = bool(_MAJOR_ASSESSMENT_RE.search(label)) or bool(re.search(r"\b([3-9]\d|100)\s*%", label))
-            _add({
-                "discussion_id": disc_id,
-                "course_id": course_id,
-                "course_name": course_name,
-                "forum_name": forum_name,
-                "category": "assessment",
-                "slug": _slug(label),
-                "title": label,
-                "event_date": ev_date.isoformat(),
-                "start_epoch": int(start_dt.timestamp()),
-                "end_epoch": int(end_dt.timestamp()),
-                "week_num": None,
-                "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
-                "excerpt": " | ".join(detail_lines)[:350],
-                "source_url": source_url,
-                "source_title": title,
-                "confidence": "high",
-                "timing": "timed" if span else "date_only",
-                "posted_at": ts,
-                **({"relative_date": "tomorrow"} if relative else {}),
-            })
-            explicit_assessment_found = True
-
-        week_assessment_found = False
-        # 3. Week-only assessments (e.g., "Quiz 1: Week 6 - Tutorial Class" or body "Week: Week 4")
-        if not explicit_assessment_found and _ASSESSMENT_RE.search(title) and wk1 is not None:
-            week_num = _assessment_week_number(title, body)
-            if week_num is not None:
-                w = week_num
-                mon = week_monday(wk1, w, config=config)
-                if mon is not None:
-                    fri = mon + timedelta(days=4)
-                    start_dt = datetime(mon.year, mon.month, mon.day, 8, 30, tzinfo=MYT)
-                    end_dt = datetime(mon.year, mon.month, mon.day, 9, 0, tzinfo=MYT)
-                    is_major = bool(_MAJOR_ASSESSMENT_RE.search(title))
-                    _add({
-                        "discussion_id": disc_id,
-                        "course_id": course_id,
-                        "course_name": course_name,
-                        "forum_name": forum_name,
-                        "category": "assessment_week",
-                        "slug": f"{_slug(title)}-w{w}",
-                        "title": f"{title} (Week {w}, {mon.strftime('%m/%d')}–{fri.strftime('%m/%d')})",
-                        "event_date": mon.isoformat(),
-                        "start_epoch": int(start_dt.timestamp()),
-                        "end_epoch": int(end_dt.timestamp()),
-                        "week_num": w,
-                        "reminder_days": [14, 7, 3, 1] if is_major else [7, 3, 1],
-                        "excerpt": body[:450],
-                        "source_url": source_url,
-                        "source_title": title,
-                        "confidence": "medium",
-                        "timing": "week",
-                        "posted_at": ts,
-                    })
-                    week_assessment_found = True
-
-        if ambiguous_date:
-            undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
-                            "source_url": source_url, "source": "announcement", "reason": "ambiguous_reschedule"})
-        elif relative_review and not explicit_assessment_found and not week_assessment_found:
-            undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
-                            "source_url": source_url, "source": "announcement", "reason": "relative_date_unverified"})
-        elif (not explicit_assessment_found and not week_assessment_found and _ASSESSMENT_RE.search(title)
-                and not _RESULT_LINE_RE.search(title)):
-            has_week_ref = bool(re.search(r"\bweek\s*\d", full_text, re.IGNORECASE))
-            undated.append({"course_id": course_id, "course_name": course_name, "title": title[:120],
-                            "source_url": source_url, "source": "announcement",
-                            "reason": "week1_unknown" if wk1 is None and has_week_ref else "no_date_or_week"})
-
-        # 4. Replacement / Online / Rescheduled class with explicit date
-        if not explicit_assessment_found and _CLASS_CHANGE_RE.search(title):
-            date_m = re.search(r"date\s*[:\-]\s*(.+)", body, re.IGNORECASE)
-            time_m = re.search(r"time\s*[:\-]\s*(.+)", body, re.IGNORECASE)
-            target_text = date_m.group(1) if date_m else f"{title}\n{body}"
-            dates_found = extract_dates(target_text, ref_date=ref_date)
-            if dates_found:
-                _, _, ev_date, _ = dates_found[0]
-                time_src = time_m.group(1) if time_m else target_text
-                span = extract_time_span(time_src, default_duration_minutes=120)
-                if span:
-                    (sh, sm), (eh, em) = span
-                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
-                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
-                else:
-                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT)
-                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
-                meeting_url = extract_meeting_url(raw_markdown)
-                notice = {
-                    "discussion_id": disc_id,
-                    "course_id": course_id,
-                    "course_name": course_name,
-                    "forum_name": forum_name,
-                    "category": "class_change",
-                    "slug": _slug(title),
-                    "title": title[:72],
-                    "event_date": ev_date.isoformat(),
-                    "start_epoch": int(start_dt.timestamp()),
-                    "end_epoch": int(end_dt.timestamp()),
-                    "week_num": None,
-                    "reminder_days": [1],
-                    "excerpt": body[:400],
-                    "source_url": source_url,
-                    "source_title": title,
-                    "confidence": "medium",
-                    "timing": "timed" if span else "date_only",
-                    "posted_at": ts,
-                }
-                if meeting_url:
-                    notice["meeting_url"] = meeting_url
-                _add(notice)
-
-        # 5. Multi-section weekly schedule / online-or-replacement bullet items (e.g., "Week 5 Teaching Calendar")
-        branch5_emitted = False
-        if not explicit_assessment_found and not _CLASS_CHANGE_RE.search(title):
-            body_has_online = bool(re.search(r"\b(online|replacement|teams\.microsoft\.com)\b", raw_markdown, re.IGNORECASE))
-            if body_has_online:
-                lines = [
-                    ln.strip()
-                    for ln in raw_markdown.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").splitlines()
-                ]
-                cur_date = None
-                cur_heading = ""
-                pending_label = ""
-                idx = 0
-                while idx < len(lines):
-                    s_raw = lines[idx]
-                    idx += 1
-                    if not s_raw or _POST_HEADER_RE.match(s_raw):
-                        continue
-                    s_clean = _MD_LINK_RE.sub(lambda m: m.group(1), s_raw).strip(" -*•\t")
-                    if not s_clean or _NOISE_LINE_RE.search(s_clean):
-                        continue
-                    line_dates = extract_dates(s_clean, ref_date=ref_date)
-                    line_span = extract_time_span(s_clean, default_duration_minutes=120)
-                    line_url = extract_meeting_url(s_raw)
-                    if not line_dates and not line_span:
-                        if _CLASS_CHANGE_RE.search(s_clean) and len(s_clean) <= 80:
-                            pending_label = s_clean
-                        continue
-                    if line_dates and not line_span:
-                        cur_date = line_dates[0][2]
-                        cur_heading = s_clean
-                        if not _CLASS_CHANGE_RE.search(s_clean):
-                            pending_label = ""
-                        continue
-                    ev_date = line_dates[0][2] if line_dates else cur_date
-                    if ev_date is None or not line_span:
-                        continue
-                    # Look ahead through short metadata lines (Section:, Teams link) before next date/time block
-                    meta_lines = []
-                    meta_url = line_url
-                    j = idx
-                    while j < len(lines) and len(meta_lines) < 4:
-                        nxt_raw = lines[j]
-                        if not nxt_raw:
-                            j += 1
-                            continue
-                        nxt_clean = _MD_LINK_RE.sub(lambda m: m.group(1), nxt_raw).strip(" -*•\t")
-                        if not nxt_clean:
-                            j += 1
-                            continue
-                        if extract_dates(nxt_clean, ref_date=ref_date) or extract_time_span(nxt_clean, default_duration_minutes=120):
-                            break
-                        if _CLASS_CHANGE_RE.search(nxt_clean) and not extract_meeting_url(nxt_raw) and not re.search(r"\bsection\s*:", nxt_clean, re.IGNORECASE):
-                            break
-                        meta_lines.append(nxt_clean)
-                        if not meta_url:
-                            meta_url = extract_meeting_url(nxt_raw)
-                        j += 1
-                    meta_text = " | ".join(meta_lines)
-                    is_online_or_rep = bool(
-                        meta_url
-                        or re.search(r"\b(online|replacement)\b", s_clean, re.IGNORECASE)
-                        or re.search(r"\b(online|replacement)\b", cur_heading, re.IGNORECASE)
-                        or pending_label
-                    )
-                    if not is_online_or_rep:
-                        continue
-                    sec_check_text = f"{s_clean} {meta_text}" if pending_label else s_clean
-                    if not matches_section(sec_check_text, course_name, sections_map):
-                        pending_label = ""
-                        continue
-                    if not pending_label and not matches_section(cur_heading, course_name, sections_map):
-                        continue
-                    (sh, sm), (eh, em) = line_span
-                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
-                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
-                    sec_tokens = [m.group(0).upper() for m in _SECTION_TOKEN_RE.finditer(sec_check_text)]
-                    sec_prefix = " ".join(dict.fromkeys(sec_tokens))
-                    if pending_label:
-                        heading_tail = pending_label
-                    else:
-                        heading_tail = cur_heading.split("—", 1)[-1].split("-", 1)[-1].strip() if cur_heading else title
-                    item_title = f"{sec_prefix} {heading_tail}".strip() if sec_prefix else heading_tail
-                    item_title = item_title[:72] or title[:72]
-                    excerpt = f"{s_clean} | {meta_text}".strip(" |")[:350] if meta_text else s_clean[:350]
-                    notice = {
-                        "discussion_id": disc_id,
-                        "course_id": course_id,
-                        "course_name": course_name,
-                        "forum_name": forum_name,
-                        "category": "class_change",
-                        "slug": _slug(f"{sec_prefix}-{heading_tail}") if sec_prefix else _slug(item_title),
-                        "title": item_title,
-                        "event_date": ev_date.isoformat(),
-                        "start_epoch": int(start_dt.timestamp()),
-                        "end_epoch": int(end_dt.timestamp()),
-                        "week_num": None,
-                        "reminder_days": [1],
-                        "excerpt": excerpt,
-                        "source_url": source_url,
-                        "source_title": title,
-                        "confidence": "high" if meta_url else "medium",
-                        "timing": "timed",
-                        "posted_at": ts,
-                    }
-                    if meta_url:
-                        notice["meeting_url"] = meta_url
-                    _add(notice)
-                    branch5_emitted = True
-                    pending_label = ""
-                    idx = j
-
-        # 6. Fallback for short single-date class-change notices where keywords only appear in the body (e.g., "Week 7 - TT1L")
-        if (
-            not explicit_assessment_found
-            and not _CLASS_CHANGE_RE.search(title)
-            and not branch5_emitted
-            and _CLASS_CHANGE_RE.search(body)
-            and not _NOISE_LINE_RE.search(body)
-            and matches_section(title, course_name, sections_map)
-        ):
-            body_dates = extract_dates(body, ref_date=ref_date)
-            unique_dates = list(dict.fromkeys(d[2] for d in body_dates))
-            if len(unique_dates) == 1:
-                ev_date = unique_dates[0]
-                span = extract_time_span(body, default_duration_minutes=120)
-                if span:
-                    (sh, sm), (eh, em) = span
-                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, sh, sm, tzinfo=MYT)
-                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, eh, em, tzinfo=MYT)
-                else:
-                    start_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 0, tzinfo=MYT)
-                    end_dt = datetime(ev_date.year, ev_date.month, ev_date.day, 8, 30, tzinfo=MYT)
-                meeting_url = extract_meeting_url(raw_markdown)
-                notice = {
-                    "discussion_id": disc_id,
-                    "course_id": course_id,
-                    "course_name": course_name,
-                    "forum_name": forum_name,
-                    "category": "class_change",
-                    "slug": _slug(f"{title}-online") if re.search(r"\bonline\b", body, re.IGNORECASE) else _slug(title),
-                    "title": title[:72],
-                    "event_date": ev_date.isoformat(),
-                    "start_epoch": int(start_dt.timestamp()),
-                    "end_epoch": int(end_dt.timestamp()),
-                    "week_num": None,
-                    "reminder_days": [1],
-                    "excerpt": body[:400],
-                    "source_url": source_url,
-                    "source_title": title,
-                    "confidence": "medium",
-                    "timing": "timed" if span else "date_only",
-                    "posted_at": ts,
-                }
-                if meeting_url:
-                    notice["meeting_url"] = meeting_url
-                _add(notice)
+                branch5_emitted = _extract_schedule_class_changes(ctx, sections_map, _add)
+                if not branch5_emitted:
+                    _extract_fallback_class_change(ctx, sections_map, _add)
 
         # Surface high-signal dated notices that produced zero calendar items instead of dropping them silently.
-        if (
-            len(notices) == before_count
-            and len(undated) == before_undated
-            and not _RESULT_LINE_RE.search(title)
-            and not _NOISE_LINE_RE.search(full_text)
-            and _HIGH_SIGNAL_RE.search(full_text)
-            and extract_dates(full_text, ref_date=ref_date)
-        ):
+        if len(notices) == before_count and len(undated) == before_undated and _is_unparsed_high_signal(ctx):
             unparsed_high_signal.append({
-                "discussion_id": disc_id,
-                "course_id": course_id,
-                "course_name": course_name,
-                "title": title[:120],
-                "source_url": source_url,
+                "discussion_id": ctx["disc_id"],
+                "course_id": ctx["course_id"],
+                "course_name": ctx["course_name"],
+                "title": ctx["title"][:120],
+                "source_url": ctx["source_url"],
                 "reason": "high_signal_unparsed",
             })
 
