@@ -37,7 +37,7 @@ def load_token():
     raise auth_error()
 
 
-def exchange(client, secret, **grant):
+def exchange(client, secret, *, expected_refresh_token=None, **grant):
     data = {"client_id": client, **grant}
     if secret:
         data["client_secret"] = secret
@@ -58,6 +58,16 @@ def exchange(client, secret, **grant):
                  "expires": time.time() + int(obj["expires_in"])}
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise MoodleError("gcalendar_token_error", "Google token exchange failed. Check the connection and client.") from None
+    if expected_refresh_token is not None:
+        # Guard against a concurrent logout or re-auth finishing while the HTTP refresh was in flight.
+        if not private_path(TOKEN).exists():
+            raise auth_error()
+        try:
+            current = load_token()
+        except MoodleError:
+            raise auth_error() from None
+        if current.get("refresh_token") != expected_refresh_token:
+            raise auth_error()
     try:
         save_private(TOKEN, token, ENTROPY)
     except OSError:
@@ -73,6 +83,7 @@ def access_token(force=False):
         if not token.get("refresh_token"):
             raise auth_error()
         token = exchange(token["client_id"], token.get("client_secret"),
+                         expected_refresh_token=token["refresh_token"],
                          grant_type="refresh_token", refresh_token=token["refresh_token"])
     return token["access_token"]
 

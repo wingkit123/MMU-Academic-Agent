@@ -414,7 +414,7 @@ def sync_timetable_to_google_calendar(
     }
 
 
-def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None):
+def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expected_preview_hash=None):
     """calendar_id: None uses the saved target (calendar.calendar_id, "primary" by default)."""
     _require_local_opt_in()
     calendar_id = resolve_calendar_id(calendar_id)
@@ -512,6 +512,17 @@ def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None):
     state = _read_state(calendar_id)
     existing, search_truncated = _existing_for_plan(calendar_id, plan, state)
     _raise_if_reminders_unsupported(plan, existing)
+    if expected_preview_hash:
+        actions = classify_plan(plan, existing, state)
+        by_key = {ev["sync_key"]: action for action, ev in actions}
+        if _preview_hash(calendar_id, plan, by_key) != expected_preview_hash:
+            raise CalendarWriteBlocked({
+                "status": "blocked",
+                "error": "calendar_write_blocked",
+                "reason": "preview_changed",
+                "writes_performed": 0,
+                "hint": "The calendar plan changed after preview. Re-run .\\mmu.cmd calendar-sync to review the latest changes.",
+            })
     created, updated, skipped = [], [], []
     with _guarded_writes(state, (created, updated, skipped), calendar_id):
         for ev in plan:
@@ -704,7 +715,11 @@ def _interactive_calendar_sync(calendar_id=None):
             return {"status": "cancelled", "writes_performed": 0}
         if ans not in {"y", "yes"}:
             return {"status": "cancelled", "writes_performed": 0}
-        res = sync_to_google_calendar(calendar_id=calendar_id, dry_run=False)
+        res = sync_to_google_calendar(
+            calendar_id=calendar_id,
+            dry_run=False,
+            expected_preview_hash=preview.get("preview_hash"),
+        )
     else:
         res = {"status": "up_to_date", "writes_performed": 0, "skipped_count": skip_n}
 

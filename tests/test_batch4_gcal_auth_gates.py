@@ -113,7 +113,7 @@ def test_interactive_calendar_sync_preview_confirm_and_separate_auto_write_promp
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     calls = []
 
-    def fake_sync(*, calendar_id="primary", dry_run=False, now=None):
+    def fake_sync(*, calendar_id="primary", dry_run=False, now=None, expected_preview_hash=None):
         calls.append(dry_run)
         if dry_run:
             return {

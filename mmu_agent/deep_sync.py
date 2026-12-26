@@ -205,6 +205,7 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
             prior = load_deep_cache(pin)
             prior_discussions = {d["discussion_id"]: d for d in prior.get("discussions", []) if isinstance(d, dict) and "discussion_id" in d}
         except (FileNotFoundError, ValueError):
+            prior = None
             prior_discussions = {}
 
         selected = backend if backend is not None else EgoBackend()
@@ -437,12 +438,20 @@ def deep_sync(*, course_ids=None, max_discussions_per_forum=10, force_refresh_po
                     "observed_at": now,
                 })
 
+        active_course_ids = [c["id"] for c in active_courses]
+        if course_ids and prior is not None:
+            scanned_ids = set(active_course_ids)
+            active_course_ids = [cid for cid in prior.get("active_course_ids", []) if cid not in scanned_ids] + active_course_ids
+            forums_out = [f for f in prior.get("forums", []) if isinstance(f, dict) and f.get("course_id") not in scanned_ids] + forums_out
+            discussions_out = [d for d in prior.get("discussions", []) if isinstance(d, dict) and d.get("course_id") not in scanned_ids] + discussions_out
+            activities_out = [a for a in prior.get("activities", []) if isinstance(a, dict) and a.get("course_id") not in scanned_ids] + activities_out
+
         discussions_out.sort(key=lambda d: (d.get("modified_at") or d.get("created_at") or 0, d["discussion_id"]), reverse=True)
         payload = {
             "version": 1,
             "account_id": pin,
             "synced_at": now,
-            "active_course_ids": [c["id"] for c in active_courses],
+            "active_course_ids": active_course_ids,
             "forums": forums_out,
             "discussions": discussions_out,
             "activities": activities_out,
