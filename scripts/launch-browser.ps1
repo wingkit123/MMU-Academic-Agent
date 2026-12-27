@@ -5,13 +5,17 @@ param(
   [int]$Port = 9224,
   [string]$ProfileDir = (Join-Path $env:LOCALAPPDATA 'MMU-Academic-Agent\browser-profile'),
   [switch]$IncludeClic,
-  [switch]$IncludeOutlook,
-  [switch]$IncludeTeams,
+  [switch]$IncludeOutlook = $true,
+  [switch]$NoOutlook,
+  [switch]$IncludeTeams = $true,
+  [switch]$NoTeams,
   [switch]$Status
 )
 
 $ErrorActionPreference = 'Stop'
 $cdpUrl = "http://127.0.0.1:$Port"
+$openOutlook = [bool]$IncludeOutlook -and -not [bool]$NoOutlook
+$openTeams = [bool]$IncludeTeams -and -not [bool]$NoTeams
 
 function Test-CdpReady {
   param([string]$Endpoint)
@@ -140,10 +144,10 @@ if ($existing) {
   if ($IncludeClic) {
     $desired += @{ name = 'clic'; url = 'https://clic.mmu.edu.my'; origins = @('https://clic.mmu.edu.my') }
   }
-  if ($IncludeOutlook) {
+  if ($openOutlook) {
     $desired += @{ name = 'outlook'; url = 'https://outlook.office.com/mail/'; origins = @('https://outlook.office.com', 'https://outlook.cloud.microsoft') }
   }
-  if ($IncludeTeams) {
+  if ($openTeams) {
     $desired += @{ name = 'teams'; url = 'https://teams.cloud.microsoft/'; origins = @('https://teams.cloud.microsoft', 'https://teams.microsoft.com') }
   }
 
@@ -278,10 +282,10 @@ $argList = @(
 if ($IncludeClic) {
   $argList += 'https://clic.mmu.edu.my'
 }
-if ($IncludeOutlook) {
+if ($openOutlook) {
   $argList += 'https://outlook.office.com/mail/'
 }
-if ($IncludeTeams) {
+if ($openTeams) {
   $argList += 'https://teams.cloud.microsoft/'
 }
 

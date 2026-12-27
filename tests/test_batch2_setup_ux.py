@@ -85,6 +85,50 @@ def test_launch_browser_opens_missing_tabs_when_already_running(shell):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
+@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+def test_launch_browser_defaults_to_ebwise_outlook_and_teams(shell):
+    exe = shutil.which(shell)
+    if not exe:
+        pytest.skip(f"{shell} not installed")
+    server, state = _start_mock_cdp(["https://ebwise.mmu.edu.my/my/"])
+    try:
+        result = subprocess.run(
+            [
+                exe, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(ROOT / "scripts" / "launch-browser.ps1"),
+                "-Port", str(server.server_port),
+            ],
+            capture_output=True, text=True, timeout=20,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        payload = json.loads(result.stdout.strip().splitlines()[-1])
+        assert payload["status"] == "already_running"
+        assert payload["reused_tabs"] == ["ebwise"]
+        assert set(payload["opened_tabs"]) == {"outlook", "teams"}
+        assert set(state.opened) == {
+            "https://outlook.office.com/mail/",
+            "https://teams.cloud.microsoft/",
+        }
+
+        # Re-running when all three are already open reuses all of them without opening duplicates.
+        second = subprocess.run(
+            [
+                exe, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(ROOT / "scripts" / "launch-browser.ps1"),
+                "-Port", str(server.server_port),
+            ],
+            capture_output=True, text=True, timeout=20,
+        )
+        assert second.returncode == 0, second.stdout + second.stderr
+        payload2 = json.loads(second.stdout.strip().splitlines()[-1])
+        assert set(payload2["reused_tabs"]) == {"ebwise", "outlook", "teams"}
+        assert payload2["opened_tabs"] == []
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell test")
 def test_launch_browser_ebwise_only_does_not_open_other_tabs_and_warns_duplicate_ebwise():
     exe = shutil.which("pwsh") or shutil.which("powershell.exe")
     server, state = _start_mock_cdp([
@@ -96,7 +140,7 @@ def test_launch_browser_ebwise_only_does_not_open_other_tabs_and_warns_duplicate
             [
                 exe, "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", str(ROOT / "scripts" / "launch-browser.ps1"),
-                "-Port", str(server.server_port),
+                "-Port", str(server.server_port), "-NoOutlook", "-NoTeams",
             ],
             capture_output=True, text=True, timeout=20,
         )

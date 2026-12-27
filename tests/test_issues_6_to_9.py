@@ -261,7 +261,11 @@ def test_packaged_terminal_guidance(shell, tmp_path):
     script = (REPO / "scripts/launch-browser.ps1").read_text(encoding="utf-8-sig")
     script = script[:script.index("$existing = Test-CdpReady")] + """
 function Test-CdpReady { @{ Browser='Chrome/Test' } }
-function Get-CdpTargets { @(@{type='page';url='https://ebwise.mmu.edu.my/'}) }
+function Get-CdpTargets { @(
+  @{type='page';url='https://ebwise.mmu.edu.my/'},
+  @{type='page';url='https://outlook.office.com/mail/'},
+  @{type='page';url='https://teams.cloud.microsoft/'}
+) }
 function Get-Process { throw 'Must not activate unrelated windows' }
 """ + script[script.index("$existing = Test-CdpReady"):]
     stub = tmp_path / "launcher.ps1"

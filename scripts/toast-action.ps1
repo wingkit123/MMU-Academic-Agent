@@ -41,9 +41,7 @@ $targets = @{
 }
 $endpoint = 'http://127.0.0.1:9224'
 $launcher = Join-Path $PSScriptRoot 'launch-browser.ps1'
-$include = $action -eq 'open-outlook'
-$includeTeams = $action -eq 'open-teams'
-& $launcher -IncludeOutlook:$include -IncludeTeams:$includeTeams | Out-Null
+& $launcher | Out-Null
 if ($LASTEXITCODE) { exit 1 }
 
 # A different browser can occupy the port. Only operate on our own profile and listener.
@@ -75,7 +73,7 @@ if ($targets.ContainsKey($action)) {
       Invoke-RestMethod -Method Put -Uri "$endpoint/json/new?$([Uri]::EscapeDataString($target))" -TimeoutSec 3 -MaximumRedirection 0 | Out-Null
     }
   } catch {
-    & $launcher -IncludeOutlook:$include -IncludeTeams:$includeTeams | Out-Null
+    & $launcher | Out-Null
   }
 }
 $window = (Get-Process -Id $browser.ProcessId).MainWindowHandle

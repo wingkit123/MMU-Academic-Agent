@@ -102,7 +102,7 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd setup                    First-time setup: browser, eBwise sign-in, account check',
     '  .\mmu.cmd configure                Enable/disable modules & manage cached data without re-running setup',
     '  .\mmu.cmd doctor                   Check everything and show the next step',
-    '  .\mmu.cmd start-browser            Open the dedicated Chrome/Edge window',
+    '  .\mmu.cmd start-browser            Open the dedicated Chrome/Edge window (eBwise, Outlook & Teams)',
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd fast-check               Lightweight HTTP-only check for new announcements/deadlines',
@@ -220,8 +220,12 @@ if ($Action -in 'start-browser','browser-status') {
   $launchArgs = @('-Port', $CdpPort)
   if ($Action -eq 'browser-status') { $launchArgs += '-Status' }
   if ($IncludeClic -and $Action -eq 'start-browser') { $launchArgs += '-IncludeClic' }
-  if ($IncludeOutlook -and $Action -eq 'start-browser') { $launchArgs += '-IncludeOutlook' }
-  if ($IncludeTeams -and $Action -eq 'start-browser') { $launchArgs += '-IncludeTeams' }
+  if ($Action -eq 'start-browser' -and $PSBoundParameters.ContainsKey('IncludeOutlook')) {
+    $launchArgs += $(if ($IncludeOutlook) { '-IncludeOutlook' } else { '-NoOutlook' })
+  }
+  if ($Action -eq 'start-browser' -and $PSBoundParameters.ContainsKey('IncludeTeams')) {
+    $launchArgs += $(if ($IncludeTeams) { '-IncludeTeams' } else { '-NoTeams' })
+  }
   $psCmd = Get-Command pwsh -ErrorAction SilentlyContinue
   $psExe = if ($psCmd) { $psCmd.Source } else { 'powershell.exe' }
   $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File $launcher @launchArgs
