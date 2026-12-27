@@ -99,7 +99,7 @@ def test_not_connected_connects_then_continues(monkeypatch, tmp_path):
     previews = iter([_preview(error="gcalendar_auth_required"), _preview(create=1, skip=0)])
     calls, connected = [], []
 
-    def fake_sync(*, calendar_id="primary", dry_run=False, now=None):
+    def fake_sync(*, calendar_id="primary", dry_run=False, now=None, expected_preview_hash=None):
         calls.append(dry_run)
         return next(previews) if dry_run else {"status": "ok", "created_count": 1, "updated_count": 0, "skipped_count": 0}
 
@@ -119,7 +119,7 @@ def test_setup_answer_skips_second_auto_write_question(monkeypatch, tmp_path):
     monkeypatch.setenv("MMU_CALENDAR_AUTO_ANSWER", "y")
     prompts = []
 
-    def fake_sync(*, calendar_id="primary", dry_run=False, now=None):
+    def fake_sync(*, calendar_id="primary", dry_run=False, now=None, expected_preview_hash=None):
         return _preview(update=1, skip=0) if dry_run else {"status": "ok", "created_count": 0, "updated_count": 1, "skipped_count": 0}
 
     monkeypatch.setattr(calendar_sync, "sync_to_google_calendar", fake_sync)

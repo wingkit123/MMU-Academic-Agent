@@ -3,6 +3,21 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.4.2] - 2026-12-27
+
+Dedicated browser startup now keeps eBwise, Outlook, and Microsoft Teams open by default, with tighter sync and OAuth safety guards.
+
+### Improved
+- **Dedicated browser startup tabs**: Launching the dedicated Chrome/Edge window via PowerShell (`.\mmu.cmd start-browser` or notification actions) now opens and reuses **eBwise**, **Outlook**, and **Microsoft Teams** by default. Use `-IncludeOutlook:$false` / `-IncludeTeams:$false` (or `-NoOutlook` / `-NoTeams` on `launch-browser.ps1`) to opt out.
+- **Mini Dashboard extension icons**: Added toolbar icons for the Chrome side-panel extension.
+
+### Fixed
+- **Calendar write preview guard**: Enforced `preview_hash` verification before writing to Google Calendar.
+- **Targeted deep-sync preservation**: Running `deep-sync` for a single course no longer clears cached announcements from other courses.
+- **Google Calendar logout safety**: Prevented an in-flight OAuth token refresh from restoring credentials after logout.
+
+---
+
 ## [v0.4.1] - 2026-12-25
 
 More accurate quiz and exam dates from course announcements.

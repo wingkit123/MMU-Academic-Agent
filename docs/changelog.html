@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.4.1 · <span class="i18n-en" lang="en">17 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 17 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.4.2 · <span class="i18n-en" lang="en">18 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 18 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.1/MMU-Academic-Agent-v0.4.1-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.2/MMU-Academic-Agent-v0.4.2-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,39 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.4.1" class="cl-entry is-latest">
+        <article id="v0.4.2" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.4.2" class="cl-version">v0.4.2</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-27">2026-12-27</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Dedicated browser startup now keeps eBwise, Outlook, and Microsoft Teams open by default, with tighter sync and OAuth safety guards.</span><span class="i18n-zh" lang="zh-Hans">PowerShell 启动专用浏览器时默认常驻 eBwise、Outlook 与 Microsoft Teams，并加强同步与登出保护。</span></p>
+            <div class="cl-group cl-sec-improved">
+              <h3 class="cl-group-title" data-i18n="clSecImproved">Improved</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Dedicated browser startup tabs</strong>: Launching the dedicated Chrome/Edge window via PowerShell (<code>.\mmu.cmd start-browser</code> or notification actions) now opens and reuses <strong>eBwise</strong>, <strong>Outlook</strong>, and <strong>Microsoft Teams</strong> by default. Use <code>-IncludeOutlook:$false</code> / <code>-IncludeTeams:$false</code> (or <code>-NoOutlook</code> / <code>-NoTeams</code> on <code>launch-browser.ps1</code>) to opt out.</span><span class="i18n-zh" lang="zh-Hans"><strong>专用浏览器常驻标签页</strong>：通过 PowerShell（<code>.\mmu.cmd start-browser</code> 或通知操作）启动专用 Chrome/Edge 时，现在默认打开并复用 <strong>eBwise</strong>、<strong>Outlook</strong> 与 <strong>Microsoft Teams</strong> 三个标签页。如需关闭可选标签，可传入 <code>-IncludeOutlook:$false</code> / <code>-IncludeTeams:$false</code>（或对 <code>launch-browser.ps1</code> 传入 <code>-NoOutlook</code> / <code>-NoTeams</code>）。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Mini Dashboard extension icons</strong>: Added toolbar icons for the Chrome side-panel extension.</span><span class="i18n-zh" lang="zh-Hans"><strong>Mini Dashboard 扩展图标</strong>：为 Chrome 侧边栏扩展补充工具栏图标。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Calendar write preview guard</strong>: Enforced <code>preview_hash</code> verification before writing to Google Calendar.</span><span class="i18n-zh" lang="zh-Hans"><strong>日历写入预览校验</strong>：写入 Google Calendar 前强制校验 <code>preview_hash</code>，防止预览与写入之间计划偏移。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Targeted deep-sync preservation</strong>: Running <code>deep-sync</code> for a single course no longer clears cached announcements from other courses.</span><span class="i18n-zh" lang="zh-Hans"><strong>单课程 deep-sync 缓存保留</strong>：指定单门课程运行 <code>deep-sync</code> 时不再清空其他课程已缓存的公告。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Google Calendar logout safety</strong>: Prevented an in-flight OAuth token refresh from restoring credentials after logout.</span><span class="i18n-zh" lang="zh-Hans"><strong>Google 日历登出保护</strong>：防止正在进行的 OAuth token 刷新在用户登出后重新写回凭证。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.4.1" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.4.1" class="cl-version">v0.4.1</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
             </div>
             <time class="cl-date" datetime="2026-12-25">2026-12-25</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.1" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

@@ -3,6 +3,21 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.4.2] - 2026-12-27
+
+PowerShell 启动专用浏览器时默认常驻 eBwise、Outlook 与 Microsoft Teams，并加强同步与登出保护。
+
+### Improved
+- **专用浏览器常驻标签页**：通过 PowerShell（`.\mmu.cmd start-browser` 或通知操作）启动专用 Chrome/Edge 时，现在默认打开并复用 **eBwise**、**Outlook** 与 **Microsoft Teams** 三个标签页。如需关闭可选标签，可传入 `-IncludeOutlook:$false` / `-IncludeTeams:$false`（或对 `launch-browser.ps1` 传入 `-NoOutlook` / `-NoTeams`）。
+- **Mini Dashboard 扩展图标**：为 Chrome 侧边栏扩展补充工具栏图标。
+
+### Fixed
+- **日历写入预览校验**：写入 Google Calendar 前强制校验 `preview_hash`，防止预览与写入之间计划偏移。
+- **单课程 deep-sync 缓存保留**：指定单门课程运行 `deep-sync` 时不再清空其他课程已缓存的公告。
+- **Google 日历登出保护**：防止正在进行的 OAuth token 刷新在用户登出后重新写回凭证。
+
+---
+
 ## [v0.4.1] - 2026-12-25
 
 修正课程公告中的测验与考试日期解析。
