@@ -71,7 +71,7 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
     if (target.origin !== origin) return {error:"origin_mismatch"};
     let res;
     try {
-      res = await fetch(target.href, {credentials:"same-origin", cache:"no-store", redirect:"manual", signal:AbortSignal.timeout(12000)});
+      res = await fetch(target.href, {credentials:"same-origin", cache:"no-store", redirect:"manual", signal:AbortSignal.timeout(15000)});
       if (!stable()) return {error:"session_changed"};
       if (res.type === "opaqueredirect" || res.status === 401 || res.status === 403) return {error:"login_required", http_status:res.status || undefined};
       if (res.status === 429) return {error:"rate_limited", http_status:429};
@@ -99,8 +99,12 @@ export async function runDeepFetch({origin, localSession, op, forumModuleId = nu
       const template = document.createElement("template");
       template.innerHTML = html;
       return {doc: template.content, bodyTag};
-    } catch (_) {
-      return {error:"request_failed", http_status:res?.status};
+    } catch (err) {
+      return {
+        error:"request_failed",
+        http_status:res?.status,
+        transport:{stage:"deep_fetch_html", op, reason:typeof err?.name === "string" ? err.name : "error", http_status:res?.status},
+      };
     }
   }
 
@@ -359,21 +363,24 @@ export async function fetchDeepGroup(page, request, origin, localSession, paceRe
   if (!Array.isArray(jobs) || !jobs.length || jobs.length > 3 || (request.batch && backend !== "cdp"))
     return {error:"invalid_response"};
 
-  // Keep one identity guard for the entire group. Drain started reads before releasing the page.
-  const pending = [];
-  let failure, items;
-  try {
-    for (const job of jobs) {
-      if (pending.length) await paceRequest();
-      if (failure) break;
-      pending.push(page.evaluate(runDeepFetch, {...job, origin, localSession}).then(result => {
-        if (result?.error || !result?.data) failure ??= {error:result?.error || "invalid_response"};
-        return result?.data;
-      }).catch(() => { failure ??= {error:"request_failed"}; }));
+  // Keep one identity guard for the entire group, but execute jobs sequentially:
+  // Moodle holds a per-session PHP lock on MoodleSession, so concurrent HTML fetches
+  // in the same browser session contend and trigger fetch timeouts on eBwise.
+  const items = [];
+  for (const job of jobs) {
+    if (items.length) await paceRequest();
+    let result;
+    try {
+      result = await page.evaluate(runDeepFetch, {...job, origin, localSession});
+    } catch (err) {
+      return {error:"request_failed", transport:{stage:"deep_fetch_eval", op:job.op, reason:typeof err?.name === "string" ? err.name : "error"}};
     }
-  } finally {
-    items = await Promise.all(pending);
+    if (result?.error || !result?.data) {
+      const failure = {error:result?.error || "invalid_response"};
+      if (result?.transport) failure.transport = result.transport;
+      return failure;
+    }
+    items.push(result.data);
   }
-  if (failure) return failure;
   return {data:request.batch ? {items} : items[0]};
 }

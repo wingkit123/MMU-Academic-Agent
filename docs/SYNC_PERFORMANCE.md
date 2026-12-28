@@ -5,7 +5,7 @@ The Windows app uses Python for MCP, parsing, cache storage and calendar plannin
 ## How a run works
 
 1. Refresh the pinned eBwise snapshot. A failed refresh stops dependent work.
-2. Read one course catalog at a time. Within a course, group forum listings, assignments and quizzes, then request only the discussion bodies that need a refresh. A CDP group holds one browser lock and one identity check before and after successful reads. Up to three reads share the eBwise tab. Starts are staggered by the bridge's 250 ms pacing rule. Ego runs serially.
+2. Read one course catalog at a time. Within a course, group forum listings, assignments and quizzes, then request only the discussion bodies that need a refresh. A CDP group holds one browser lock and one identity check before and after successful reads. Up to three reads share the eBwise tab sequentially (paced by the bridge's 250 ms rule) to avoid Moodle PHP session lock contention. Ego runs serially.
 3. Setup runs the selected CLiC, Outlook and Teams readers together after the course stage. Scheduled runs group Outlook and Teams when both are enabled. The processes use the same dedicated CDP endpoint and separate connections, each bound to its own portal origin. A writer waits up to two seconds for the shared snapshot lock, then fails with `snapshot_busy`. The acquisition lock remains fail-fast.
 4. Calendar work waits for the group to finish. A failed deep sync blocks automatic calendar work in that run. Optional portal failures keep their individual results. Check those results before relying on a cached source.
 

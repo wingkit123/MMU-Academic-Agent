@@ -17,7 +17,7 @@ const page = {async evaluate(fn, args) {
 const run = (target, jobs = batch, mode = "cdp") =>
   fetchDeepGroup(target, {batch:jobs}, origin, "guard", () => wait(1), mode);
 assert.deepEqual(await run(page), {data:{items:[1,2,3]}});
-assert.equal(peak, 3);
+assert.equal(peak, 1);
 assert.equal((await run(page, [...batch,...batch])).error, "invalid_response");
 assert.equal((await run(page, batch, "ego")).error, "invalid_response");
 const failed = await run({async evaluate() {
@@ -30,6 +30,10 @@ const failed = await run({async evaluate() {
 assert.deepEqual(failed, {error:"rate_limited"});
 assert.equal(calls, 2);
 assert.equal(active, 0);
+const evalErr = await run({async evaluate() { throw new TypeError("boom"); }});
+assert.equal(evalErr.error, "request_failed");
+assert.equal(evalErr.transport?.stage, "deep_fetch_eval");
+assert.equal(evalErr.transport?.op, "quiz_detail");
 globalThis.location = new URL(origin);
 globalThis.M = {cfg:{sesskey:"synthetic"}};
 globalThis.document = {};

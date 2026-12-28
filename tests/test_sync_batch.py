@@ -102,6 +102,32 @@ def test_failure_keeps_cache(sync, error):
     assert exc.value.code == error and not cache and portal.groups == [3]
 
 
+def test_transient_request_failed_retries_once(monkeypatch):
+    monkeypatch.setattr(ds.time, "sleep", lambda _: None)
+    attempts = []
+
+    def flaky_call(*args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise ds.MoodleError("request_failed", "transient")
+        return {"quiz_id": 7}
+
+    out = ds._fetch_details(SimpleNamespace(call=flaky_call), [("quiz_detail", 7)], 1, 10)
+    assert out == {("quiz_detail", 7): {"quiz_id": 7}}
+    assert len(attempts) == 2
+
+    attempts.clear()
+
+    def always_fail(*args, **kwargs):
+        attempts.append(1)
+        raise ds.MoodleError("request_failed", "persistent")
+
+    with pytest.raises(ds.MoodleError) as exc:
+        ds._fetch_details(SimpleNamespace(call=always_fail), [("quiz_detail", 7)], 1, 10)
+    assert exc.value.code == "request_failed"
+    assert len(attempts) == 2
+
+
 @pytest.mark.parametrize("reply", [{"items": []}, {"items": [{"quiz_id": 2}, {"quiz_id": 1}]}])
 def test_reject_missing_or_swapped_items(reply):
     with pytest.raises(ds.MoodleError):

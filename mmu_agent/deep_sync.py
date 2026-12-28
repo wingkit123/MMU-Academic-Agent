@@ -166,7 +166,15 @@ def _fetch_details(backend, jobs, size, limit):
                 params["maxDiscussions"] = limit
             requests.append(params)
         request = requests[0] if len(group) == 1 else {"batch": requests}
-        reply = backend.call("core_webservice_get_site_info", refresh=True, _deep_fetch=request)
+        for attempt in range(2):
+            try:
+                reply = backend.call("core_webservice_get_site_info", refresh=True, _deep_fetch=request)
+                break
+            except MoodleError as exc:
+                if exc.code == "request_failed" and attempt == 0:
+                    time.sleep(1.0)
+                    continue
+                raise
         if not isinstance(reply, dict):
             raise MoodleError("invalid_response", "Missing deep-sync response.")
         rows = [reply] if len(group) == 1 else reply.get("items")
