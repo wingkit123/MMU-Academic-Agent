@@ -11,7 +11,7 @@
   ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a?style=flat-square)
   ![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)
 
-  **[Student Overview & Guided Setup (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · **[Watch 2:46 Story Film](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · **[Quick Start](#quick-start-on-windows)** · **[Changelog](CHANGELOG.md)** · **[Student Wiki](docs/wiki/Home.md)** · **[Security](SECURITY.md)**
+  **[Student Overview & Guided Setup (EN / 中文)](https://wingkit123.github.io/MMU-Academic-Agent/)** · **[Watch 2:46 Story Film](https://wingkit123.github.io/MMU-Academic-Agent/#film)** · **[Quick Start](#quick-start-on-windows)** · **[Changelog](CHANGELOG.md)** · **[Student Wiki](docs/wiki/Home.md)** · **[Feedback](https://forms.gle/JXTtbiwBb6zJVbfc9)** · **[Security](SECURITY.md)**
 </div>
 
 ---
@@ -106,13 +106,9 @@ Run `.\.venv\Scripts\python.exe -m pytest -q` for the offline test suite. See [i
 
 For manual updates, sign in to the dedicated browser and run `.\mmu.cmd refresh` followed by `.\mmu.cmd deep-sync`. Use `.\mmu.cmd weekly-digest` to review the week. Run `.\mmu.cmd clic-sync` on demand while your PeopleSoft session is active.
 
-Optional: for a compact read-only view in Chrome's side panel, load the [MMU Academic Mini Dashboard extension](silent-extension/README.md) once into the dedicated Chrome window. It shares that window's sign-in but keeps its own data.
+Optional: for a compact read-only view in Chrome's side panel, load the [MMU Academic Mini Dashboard extension](silent-extension/README.md) once into the dedicated Chrome window. It shares that window's sign-in and keeps its own local browser storage.
 
-Run `.\mmu.cmd dashboard` for a private page with today's CLiC classes, a month calendar of deadlines (pick a day to see what is due), recent course announcements and attendance. Each source shows when it was last updated. Dates read from announcement text are marked as unverified. The page works on a phone-sized window and with the keyboard (arrow keys move between days).
-
-- **Private:** it reads only the encrypted local data of your pinned account and opens in your default browser at a new `http://127.0.0.1:<random port>/d/<random token>` address each time. Other devices cannot reach it, and other sites cannot read it.
-- **Read-only:** it does not sync, export or save anything, and it never contacts MMU. Reload the page after a sync.
-- **Closing:** it stops after 15 minutes without use, or when you press Ctrl+C in PowerShell. It runs only when you start it yourself in a PowerShell window.
+Prefer not to type PowerShell commands? Double-click `Check-Status.cmd` to check your setup or `Update-Agent.cmd` to install the latest release.
 
 When the optional fast check finds new or changed announcements or deadlines, the background sync refreshes eBwise and then shows one Windows notification with up to three short titles. If titles are not available, it shows the count. Enable the 15-minute check with `.\mmu.cmd schedule -FastCheck` from PowerShell. Update notifications include a short summary when the GitHub release has notes.
 
@@ -122,6 +118,15 @@ For automatic updates, `.\mmu.cmd schedule -RunNow` installs the 09:00 and 21:00
 ## Documentation / Wiki
 
 [Student Wiki](docs/wiki/Home.md) · [Daily workflow](docs/wiki/Daily-Workflow.md) · [Calendar and ICS](docs/wiki/Google-Calendar-and-ICS.md) · [Troubleshooting](docs/wiki/Troubleshooting.md) · [Command reference](docs/CALENDAR.md)
+
+## Feedback and bug reports
+
+Found a setup issue, a misparsed announcement date, or have a feature idea (such as macOS support)?
+
+- **Student Feedback Form (no GitHub account needed):** [Submit quick feedback (Google Form)](https://forms.gle/JXTtbiwBb6zJVbfc9)
+- **GitHub Issues (developers / detailed bug reports):** [Open a structured issue](https://github.com/wingkit123/MMU-Academic-Agent/issues/new/choose)
+
+Please share only sanitized error codes and synthetic examples. Never post passwords, student numbers, Moodle IDs, or raw exports.
 
 ## Safety and privacy
 

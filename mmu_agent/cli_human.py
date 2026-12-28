@@ -21,7 +21,6 @@ _LABELS = {
     "outlook-sync": "Outlook sync",
     "teams-sync": "Teams sync",
     "fast-check": "Fast check",
-    "dashboard": "Dashboard",
     "calendar-sync": "Google Calendar",
     "calendar-auth": "Google Calendar",
     "export-ics": "Calendar export",
@@ -283,7 +282,7 @@ def _fast_check(payload):
     more = discussions + deadlines - shown
     if shown and more > 0:
         lines.append(f"  ... and {more} more")
-    lines.append(r"  Next: .\mmu.cmd refresh, then .\mmu.cmd deep-sync, then .\mmu.cmd dashboard")
+    lines.append(r"  Next: .\mmu.cmd refresh, then .\mmu.cmd deep-sync, then .\mmu.cmd weekly-digest")
     return lines
 
 

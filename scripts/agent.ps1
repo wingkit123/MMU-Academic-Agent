@@ -94,7 +94,7 @@ param(
   [string]$EventReminders
 )
 $ErrorActionPreference = 'Stop'
-$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','dashboard','sync-loop','pause','resume','verify-account', 'help', 'schedule', 'update')
+$knownActions = @('setup','configure','doctor','enroll','syllabus-import','syllabus-list','syllabus-remove','set-week1','set-language','start-mock','start-browser','browser-status','status','stop','relogin','rollback','verify-local','snapshot-status','sync-status','changes','content-status','coverage-status','deadlines','deadline-cache-status','courses','assignments','materials','forums','verify-projections','verify-deadline-source','probe-content','refresh-tracked','refresh-open-content','capture-rendered','capture-attachment','cached-attachment','probe-other-attachment','capture-other-text','cached-other-text','cached-notebook','cached-description','assignment-bundle','refresh','deep-sync','fast-check','clic-sync','capture-offered-classes','plan-timetable','outlook-sync','teams-sync','calendar-auth','calendar-sync','export-ics','weekly-digest','sync-loop','pause','resume','verify-account', 'help', 'schedule', 'update')
 function Show-MmuHelp([switch]$ListAll) {
   $lines = @(
     'MMU Academic Agent - run from this folder in a normal PowerShell window:',
@@ -106,7 +106,6 @@ function Show-MmuHelp([switch]$ListAll) {
     '  .\mmu.cmd refresh                  Pull the latest eBwise courses and deadlines',
     '  .\mmu.cmd deep-sync                Pull active course announcements and assignments',
     '  .\mmu.cmd fast-check               Lightweight HTTP-only check for new announcements/deadlines',
-    '  .\mmu.cmd dashboard                Private read-only page: today''s classes, deadlines, notices, attendance',
     '  .\mmu.cmd clic-sync                Pull CLIC timetable, attendance, and exam schedule',
     '  .\mmu.cmd teams-sync               Pull read-only Teams Web channel posts, assignments & meetings',
     '  .\mmu.cmd plan-timetable -FromPlanner Read My Planner and compare classes (Alpha)',
@@ -465,7 +464,6 @@ switch ($Action) {
   'set-language' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.syllabus_calendar', 'set-language', '--language', $Language) }
   'export-ics' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.ics_export', '--scope', $Scope); if ($OutputPath) { $command += '--output', $OutputPath }; if ($Preview) { $command += '--dry-run' } }
   'weekly-digest' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.calendar_sync', 'digest'); if ($Json) { $command += '--json' } }
-  'dashboard' { $backend = 'snapshot'; $command = @('-m', 'mmu_agent.dashboard') }
   'sync-loop' { $backend = 'ego'; $command = @('-m', 'mmu_agent.snapshot_sync', 'loop', '--interval-minutes', $IntervalMinutes, '--append-status-log'); if ($TrackContent) { $command += '--track-content' }; if ($TrackOpenContent) { $command += '--track-open-content' } }
   'refresh-tracked' { $backend = 'ego'; $command = @('-m', 'mmu_agent.tracked_content') }
   'refresh-open-content' { $backend = 'ego'; $command = @('-m', 'mmu_agent.refresh_open_content') }

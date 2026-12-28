@@ -525,6 +525,9 @@ def _enable_windows_vt():
         return False
 
 
+from .feedback import feedback_links
+
+
 def render_text(report, *, color=None):
     if color is None:
         use_color = bool(sys.stdout.isatty() and not os.getenv("NO_COLOR") and _enable_windows_vt())
@@ -551,6 +554,13 @@ def render_text(report, *, color=None):
             lines.append(f"         -> {c['hint']}")
     lines.append("")
     lines.append(f"Next: {report['next_step']}")
+    if report["status"] in {"action_needed", "blocked"}:
+        links = feedback_links()
+        if links:
+            primary_url = links[0][1]
+            lines.append(
+                f"Need help? Share only sanitized error codes (never passwords or IDs): {primary_url}"
+            )
     return "\n".join(lines)
 
 

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Student Feedback Form (No GitHub account needed)
+    url: https://forms.gle/JXTtbiwBb6zJVbfc9
+    about: Quick 1-minute bilingual feedback form for MMU students (bugs, faculty date formats, macOS votes).
+  - name: Student Wiki & Troubleshooting
+    url: https://github.com/wingkit123/MMU-Academic-Agent/blob/main/docs/wiki/Troubleshooting.md
+    about: Check common Windows setup, login, and sync fixes before opening a report.
+  - name: Security & Privacy Policy
+    url: https://github.com/wingkit123/MMU-Academic-Agent/blob/main/SECURITY.md
+    about: Read what stays on your PC and how to report security issues safely.

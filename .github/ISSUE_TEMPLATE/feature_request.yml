@@ -1,0 +1,30 @@
+name: Feature Idea / Faculty Format Request
+description: Suggest a new feature, macOS support vote, or an announcement format from your faculty.
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy reminder:** Do not paste real lecturer names, student IDs, or private course materials. Use an anonymized example if requesting an announcement date format.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Announcement / exam date parsing format
+        - Onboarding / easier setup (non-IT friendly)
+        - macOS / cross-platform support
+        - Local Dashboard / Mini Dashboard extension
+        - Google Calendar / reminders
+        - MCP / AI assistant tool
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help you most?
+      description: Explain the student workflow problem and how you would like it solved.
+    validations:
+      required: true

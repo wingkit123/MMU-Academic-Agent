@@ -357,9 +357,33 @@ function renderAttendance() {
   if (att.term) section.append(el("p", "muted", t("term", { term: att.term })));
 }
 
+const FEEDBACK_LINKS = Object.freeze({
+  form: "https://forms.gle/JXTtbiwBb6zJVbfc9",
+  github: "https://github.com/wingkit123/MMU-Academic-Agent/issues/new/choose",
+});
+
 function renderFooter() {
   const footer = document.getElementById("footer");
   footer.replaceChildren(el("p", null, t("footer_privacy")));
+  const linkNodes = [];
+  for (const [key, url] of [
+    ["feedback_form", FEEDBACK_LINKS.form],
+    ["feedback_github", FEEDBACK_LINKS.github],
+  ]) {
+    if (typeof url === "string" && url.startsWith("https://")) {
+      if (linkNodes.length) linkNodes.push(document.createTextNode(" · "));
+      const a = el("a", null, t(key));
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      linkNodes.push(a);
+    }
+  }
+  if (linkNodes.length) {
+    const p = el("p", "muted");
+    p.append(...linkNodes);
+    footer.append(p);
+  }
   footer.append(
     button(state.clearArmed ? t("clear_confirm") : t("clear"), async () => {
       if (!state.clearArmed) {

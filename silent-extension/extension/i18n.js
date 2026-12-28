@@ -72,6 +72,8 @@ globalThis.MMU_I18N = Object.freeze({
     term: "Term: {term}",
     footer_privacy:
       "Data is read from eBwise and CLiC with your own browser session and kept only in this extension's local Chrome storage. Nothing is sent anywhere else and nothing is written to Google Calendar.",
+    feedback_form: "Send feedback (Google Form)",
+    feedback_github: "Report an issue (GitHub)",
     clear: "Clear saved data",
     clear_confirm: "Click again to clear",
     cleared: "Saved data cleared.",
@@ -149,6 +151,8 @@ globalThis.MMU_I18N = Object.freeze({
     term: "学期：{term}",
     footer_privacy:
       "数据通过你自己的浏览器会话从 eBwise 和 CLiC 读取，只保存在此扩展的 Chrome 本地存储中。不会发送到其他地方，也不会写入 Google 日历。",
+    feedback_form: "提交反馈（Google 表单）",
+    feedback_github: "反馈问题（GitHub）",
     clear: "清除已保存数据",
     clear_confirm: "再点一次以清除",
     cleared: "已清除保存的数据。",

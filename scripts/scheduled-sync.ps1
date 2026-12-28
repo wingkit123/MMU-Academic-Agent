@@ -497,7 +497,7 @@ function Get-FastCheckResultKind($Parsed) {
 function Get-AcademicChangeNotice($Parsed) {
   # Toast text for a verified fast-check change. Titles were sanitized and bounded by fast_check.py and
   # are XML-escaped by Build-ToastXml; they never go into scheduled-sync.log. Without usable titles the
-  # notice gives a truthful count and points to the dashboard.
+  # notice gives a truthful count and points to weekly-digest.
   if (-not $Parsed -or $Parsed -isnot [psobject]) { return $null }
   $discussions = 0; $deadlines = 0
   try { $discussions = [int]$Parsed.new_discussions; $deadlines = [int]$Parsed.deadline_changes } catch { return $null }
@@ -522,14 +522,14 @@ function Get-AcademicChangeNotice($Parsed) {
     $body = if ($notifyLang -eq 'en') {
       $text = "$total eBwise change(s): " + ($titles -join '; ')
       if ($more -gt 0) { $text += " and $more more" }
-      $text + '. Details: .\mmu.cmd dashboard'
+      $text + '. Details: .\mmu.cmd weekly-digest'
     } else {
       $text = "eBwise 有 $total 项更新：" + ($titles -join '；')
       if ($more -gt 0) { $text += "，另有 $more 项" }
-      $text + '。详情：.\mmu.cmd dashboard'
+      $text + '。详情：.\mmu.cmd weekly-digest'
     }
   } else {
-    $body = L "发现 $total 项 eBwise 更新（公告 $discussions 项，截止日期 $deadlines 项）。运行 .\mmu.cmd dashboard 查看详情。" "$total eBwise change(s) found ($discussions announcement, $deadlines deadline). Run .\mmu.cmd dashboard for details."
+    $body = L "发现 $total 项 eBwise 更新（公告 $discussions 项，截止日期 $deadlines 项）。运行 .\mmu.cmd weekly-digest 查看详情。" "$total eBwise change(s) found ($discussions announcement, $deadlines deadline). Run .\mmu.cmd weekly-digest for details."
   }
   return @{ title = (L 'MMU eBwise 有更新' 'MMU eBwise updated'); body = $body }
 }
