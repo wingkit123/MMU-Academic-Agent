@@ -8,6 +8,7 @@
 
   [![Website](https://img.shields.io/badge/Website-EN%20%2F%20%E4%B8%AD%E6%96%87-1d4ed8?style=flat-square)](https://wingkit123.github.io/MMU-Academic-Agent/)
   [![Offline tests](https://img.shields.io/badge/tests-pytest-176947?style=flat-square)](#quick-start-on-windows)
+  [![M8ven Score](https://m8ven.ai/badge/mcp/wingkit123-mmu-academic-agent-esws3e?v=94e0498b666799a32ff3b93b16d6f908)](https://m8ven.ai/mcp/wingkit123-mmu-academic-agent-esws3e?s=readme)
   ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f172a?style=flat-square)
   ![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)
 

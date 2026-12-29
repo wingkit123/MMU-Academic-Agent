@@ -1,5 +1,5 @@
 {
-  "$schema": "https://glama.ai/schemas/server.json",
+  "$schema": "https://glama.ai/mcp/schemas/server.json",
   "maintainers": [
     "wingkit123"
   ]
