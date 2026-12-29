@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="site.css?v=0334">
+  <link rel="stylesheet" href="site.css?v=0420">
 </head>
 <body>
   <a href="#main-heading" class="skip-link visually-hidden" data-i18n="skipLink">Skip to main content</a>
@@ -64,8 +64,34 @@
               <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.2/MMU-Academic-Agent-v0.4.2-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
               <a href="#start" class="btn btn-outline" data-i18n="ctaStart">Setup guide</a>
               <a href="#film" id="hero-watch-btn" class="btn btn-text" data-i18n="ctaFilm">Watch 2:46 Film</a>
-
             </div>
+            <aside class="cta-notice" aria-labelledby="cta-notice-title">
+              <h2 id="cta-notice-title" class="cta-notice-title" data-i18n="noticeTitle">Before you download</h2>
+              <p class="cta-notice-lead" data-i18n="noticeIndependent">Independent student project. Not affiliated with or endorsed by Multimedia University (MMU).</p>
+              <p data-i18n-html="noticeReq"><strong>Requires:</strong> Windows 10 / 11 (x64) and Google Chrome or Microsoft Edge.</p>
+              <p data-i18n-html="noticeAccess"><strong>Read vs. write:</strong> eBwise, CLiC and all 16 MCP tools only read. Google Calendar is optional: you preview the first changes and confirm before anything is written. Automatic updates need separate permission.</p>
+              <details>
+                <summary data-i18n="noticeMore">First run, how to stop, troubleshooting</summary>
+                <dl class="cta-notice-list">
+                  <div>
+                    <dt data-i18n="noticeFirstTitle">First run</dt>
+                    <dd data-i18n-html="noticeFirst">Run <code>bootstrap.cmd</code>, choose services and sign in yourself in the dedicated window. To check the package without changing anything, run <code>.\bootstrap.cmd -CheckOnly</code>. To preview calendar changes, run <code>.\mmu.cmd calendar-sync -Preview</code>.</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="noticeStopTitle">Stop or exit</dt>
+                    <dd data-i18n-html="noticeStop">Run <code>.\mmu.cmd pause</code> to pause syncing (<code>resume</code> restarts it), and <code>.\mmu.cmd schedule -Uninstall</code> to remove background tasks. Then close the dedicated window. To disconnect Google, run <code>.\mmu.cmd calendar-auth -Logout</code>.</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="noticeHelpTitle">Troubleshooting</dt>
+                    <dd data-i18n-html="noticeHelp">Start with <code>.\mmu.cmd doctor</code>. Browser closed: <code>.\mmu.cmd start-browser</code>. Session expired: sign in again, then <code>.\mmu.cmd refresh</code>. WinError 17: use a normal PowerShell window.</dd>
+                  </div>
+                </dl>
+              </details>
+              <p class="cta-notice-links">
+                <a href="https://github.com/wingkit123/MMU-Academic-Agent" target="_blank" rel="noopener noreferrer" data-i18n="noticeRepo">GitHub repository ↗</a>
+                <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.2" target="_blank" rel="noopener noreferrer" data-i18n="noticeRelease">v0.4.2 release notes and checksums ↗</a>
+              </p>
+            </aside>
           </div>
         </div>
 
@@ -118,7 +144,10 @@
             id="promo-video"
             class="film-player"
             controls
+            muted
             playsinline
+            aria-labelledby="film-heading"
+            aria-describedby="film-audio-note"
             preload="metadata"
             poster="assets/film-poster.jpg"
             width="1920"
@@ -151,6 +180,8 @@
             </li>
           </ol>
         </div>
+
+        <p id="film-audio-note" class="film-note" data-i18n="filmAudioNote">The film starts muted; use the player controls to turn sound on. English captions are part of the picture, and a text summary is below.</p>
 
         <div class="cinema-foot">
           <details class="cinema-summary">
@@ -224,6 +255,56 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Fictional calendar sync safety demo -->
+    <section id="sync-demo" class="section" aria-labelledby="sync-demo-heading">
+      <div class="container">
+        <div class="section-head-split">
+          <div>
+            <span class="mono-kicker" data-i18n="demoKicker">SYNC SAFETY DEMO · FICTIONAL DATA</span>
+            <h2 id="sync-demo-heading" data-i18n="demoHeading">A new time moves the event. A missing time does not erase it.</h2>
+          </div>
+          <p class="section-lead" data-i18n="demoLead">Two made-up courses show what calendar sync does with a changed notice.</p>
+        </div>
+        <div class="demo-grid">
+          <article class="demo-case" aria-labelledby="demo1-title">
+            <h3 id="demo1-title" data-i18n="demo1Title">Case 1 · Reschedule</h3>
+            <dl>
+              <div>
+                <dt data-i18n="demoBefore">In your calendar</dt>
+                <dd data-i18n="demo1Before">CS101 Lecture Quiz 1 · 12 Jan, 10:00–12:00</dd>
+              </div>
+              <div>
+                <dt data-i18n="demoNotice">New notice</dt>
+                <dd data-i18n="demo1Notice">“CS101 Quiz 1 moved to 14 Jan, 2–4pm.”</dd>
+              </div>
+              <div>
+                <dt data-i18n="demoAfter">Result</dt>
+                <dd data-i18n="demo1After">Updated: the same event moves to 14 Jan, 14:00–16:00. No duplicate is created.</dd>
+              </div>
+            </dl>
+          </article>
+          <article class="demo-case" aria-labelledby="demo2-title">
+            <h3 id="demo2-title" data-i18n="demo2Title">Case 2 · TBA keeps the original</h3>
+            <dl>
+              <div>
+                <dt data-i18n="demoBefore">In your calendar</dt>
+                <dd data-i18n="demo2Before">CS202 Midterm · 20 Jan, 14:00–16:00</dd>
+              </div>
+              <div>
+                <dt data-i18n="demoNotice">New notice</dt>
+                <dd data-i18n="demo2Notice">“CS202 Midterm on 20 Jan, time TBA.”</dd>
+              </div>
+              <div>
+                <dt data-i18n="demoAfter">Result</dt>
+                <dd data-i18n="demo2After">Kept: the 14:00–16:00 event stays. It is not overwritten or deleted.</dd>
+              </div>
+            </dl>
+          </article>
+        </div>
+        <p class="demo-note" data-i18n="demoNote">Illustration only. Nothing here connects to an account. Writes need your confirmation or your earlier permission for automatic updates. The TBA rule applies when the date is unchanged. Changes to weekly recurring class series are held for your review.</p>
       </div>
     </section>
 
@@ -313,7 +394,7 @@
               <span data-i18n="s1Title">Zero passwords stored</span>
             </dt>
             <dd data-i18n="s1Body">You sign in normally inside your dedicated Chrome/Edge window (including MFA). Credentials are never written to config files or transmitted anywhere.</dd>
-            <span class="spec-status">0 CREDENTIALS</span>
+            <dd class="spec-status">0 CREDENTIALS</dd>
           </div>
           <div class="spec-row">
             <dt>
@@ -321,7 +402,7 @@
               <span data-i18n="s2Title">Strictly read-only surface</span>
             </dt>
             <dd data-i18n="s2Body">There is no code to submit assignments, post to forums, drop/add subjects, or open Campus Finances / Personal Information.</dd>
-            <span class="spec-status">READ-ONLY</span>
+            <dd class="spec-status">READ-ONLY</dd>
           </div>
           <div class="spec-row">
             <dt>
@@ -329,7 +410,7 @@
               <span data-i18n="s3Title">Windows DPAPI local vault</span>
             </dt>
             <dd data-i18n="s3Body">Saved snapshots and optional Google Calendar OAuth tokens are encrypted with Windows DPAPI, tied to your Windows account and bound numeric Moodle ID.</dd>
-            <span class="spec-status">DPAPI ENCRYPTED</span>
+            <dd class="spec-status">DPAPI ENCRYPTED</dd>
           </div>
           <div class="spec-row">
             <dt>
@@ -337,7 +418,7 @@
               <span data-i18n="s4Title">Open-source &amp; verifiable</span>
             </dt>
             <dd data-i18n="s4Body">100% MIT-licensed source code with 480+ automated tests. Every sync script and MCP tool can be audited directly on GitHub.</dd>
-            <span class="spec-status">MIT · 480+ TESTS</span>
+            <dd class="spec-status">MIT · 480+ TESTS</dd>
           </div>
         </dl>
       </div>
@@ -635,6 +716,6 @@
     </div>
   </footer>
 
-  <script defer src="site.js?v=0320"></script>
+  <script defer src="site.js?v=0420"></script>
 </body>
 </html>
