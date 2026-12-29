@@ -19,7 +19,16 @@ function Test-MmuAppData {
   [IO.Directory]::CreateDirectory($dir) | Out-Null
   $probe = Join-Path $dir ([IO.Path]::GetRandomFileName())
   $target = "$probe.new"
-  try {
+  function Show-MmuNextSteps {
+  Write-Host ''
+  Write-Host '=== Setup complete! Quick tips (no PowerShell needed) ===' -ForegroundColor Cyan
+  Write-Host '  - Double-click Check-Status.cmd  : check sync health any time'
+  Write-Host '  - Double-click Update-Agent.cmd  : install the latest release'
+  Write-Host '  - Optional Chrome side panel     : load unpacked extension from silent-extension\extension (see silent-extension\README.md)'
+  Write-Host '  - Feedback / bugs (no passwords) : https://forms.gle/JXTtbiwBb6zJVbfc9'
+}
+
+try {
     [IO.File]::WriteAllText($probe, 'probe')
     [IO.File]::Move($probe, $target)
     if ([IO.File]::ReadAllText($target) -ne 'probe') { throw $redirectHint }
@@ -38,7 +47,16 @@ function Find-MmuPython {
       if ($cmd.Source -match '\\Microsoft\\WindowsApps\\python.exe$') { continue }
       $prefix = @()
       if ($candidate -eq 'py.exe') { $prefix = @('-3') }
-      try {
+      function Show-MmuNextSteps {
+  Write-Host ''
+  Write-Host '=== Setup complete! Quick tips (no PowerShell needed) ===' -ForegroundColor Cyan
+  Write-Host '  - Double-click Check-Status.cmd  : check sync health any time'
+  Write-Host '  - Double-click Update-Agent.cmd  : install the latest release'
+  Write-Host '  - Optional Chrome side panel     : load unpacked extension from silent-extension\extension (see silent-extension\README.md)'
+  Write-Host '  - Feedback / bugs (no passwords) : https://forms.gle/JXTtbiwBb6zJVbfc9'
+}
+
+try {
         $path = & $cmd.Source @prefix -I -c 'import sys; print(sys.executable if sys.version_info >= (3,11) else 0)' 2>$null
         if ($LASTEXITCODE -eq 0 -and $path -and [IO.File]::Exists([string]$path)) { return [string]$path }
       } catch { continue }
@@ -73,6 +91,15 @@ function Invoke-MmuInstaller([string]$File, [string[]]$Arguments, [int]$Retries 
   throw "Installer failed ($LASTEXITCODE). Fix the error and rerun .\bootstrap.cmd."
 }
 
+function Show-MmuNextSteps {
+  Write-Host ''
+  Write-Host '=== Setup complete! Quick tips (no PowerShell needed) ===' -ForegroundColor Cyan
+  Write-Host '  - Double-click Check-Status.cmd  : check sync health any time'
+  Write-Host '  - Double-click Update-Agent.cmd  : install the latest release'
+  Write-Host '  - Optional Chrome side panel     : load unpacked extension from silent-extension\extension (see silent-extension\README.md)'
+  Write-Host '  - Feedback / bugs (no passwords) : https://forms.gle/JXTtbiwBb6zJVbfc9'
+}
+
 try {
   Test-MmuAppData
   $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = 'false'
@@ -86,7 +113,9 @@ try {
     Write-Host 'Portable Windows x64 runtime ready. No Python, Node or Git installation needed.'
     if ($CheckOnly -or $SkipSetup) { exit 0 }
     & .\mmu.cmd setup
-    exit $LASTEXITCODE
+    $setupCode = $LASTEXITCODE
+    if ($setupCode -eq 0) { Show-MmuNextSteps }
+    exit $setupCode
   }
   $tools = Get-MmuTools
   $needNode = $ForceReinstall -or -not (Test-Path -LiteralPath $driver -PathType Leaf)
@@ -124,9 +153,15 @@ try {
   Write-Host 'Step 4/4 - Diagnostics and setup'
   & .\mmu.cmd doctor
   if ($LASTEXITCODE) { Write-Warning 'Review the doctor report. First-time setup may resolve these checks.' }
-  if (-not $SkipSetup) { & .\mmu.cmd setup; exit $LASTEXITCODE }
+  if (-not $SkipSetup) {
+    & .\mmu.cmd setup
+    $setupCode = $LASTEXITCODE
+    if ($setupCode -eq 0) { Show-MmuNextSteps }
+    exit $setupCode
+  }
   exit 0
 } catch {
   [Console]::Error.WriteLine($_.Exception.Message)
+  [Console]::Error.WriteLine('Need help? Share only sanitized error codes (never passwords or IDs): https://forms.gle/JXTtbiwBb6zJVbfc9')
   exit 1
 }
