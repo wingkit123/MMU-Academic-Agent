@@ -3,6 +3,21 @@
 All notable student-facing changes to **MMU Academic Agent** are documented here.  
 This file is the single source of truth for the [website changelog](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html) (generated via `scripts/build_changelog.py`).
 
+## [v0.4.3] - 2026-12-30
+
+Surfaces deadline and schedule time changes in Windows notifications and Google Calendar notes, and fixes scheduled-sync ACL and announcement-date blockers.
+
+### Added
+- **Deadline & schedule change alerts**: When Google Calendar sync moves an existing deadline, quiz, or class time, Windows Toast now highlights the shift (`old -> new`, earlier/later, with earlier deadlines listed first) and appends a one-line `old -> new` audit note to the updated calendar event description.
+- **Beginner shortcuts & feedback**: Added double-click `Check-Status.cmd` and `Update-Agent.cmd` shortcuts, clearer first-run next steps in `bootstrap.cmd`, and student feedback links.
+
+### Fixed
+- **Scheduled-sync snapshot ACL recovery**: Accepts strict single-user snapshot ACLs owned by `BUILTIN\Administrators` (from elevated runs) during non-elevated Task Scheduler runs, and normalizes newly written snapshot owners to the current user.
+- **Replacement test date parsing**: Ignores historical dates preceded by past-completion phrases (such as `was held on ...`) so replacement-test notices no longer trigger false `ambiguous_correction` calendar write blocks.
+- **Deep-sync CDP reliability**: Runs grouped CDP fetches sequentially and retries transient `request_failed` errors once.
+
+---
+
 ## [v0.4.2] - 2026-12-27
 
 Dedicated browser startup now keeps eBwise, Outlook, and Microsoft Teams open by default, with tighter sync and OAuth safety guards.

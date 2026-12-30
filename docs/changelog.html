@@ -47,12 +47,12 @@
   <main id="top">
     <section class="cl-hero">
       <div class="container">
-        <p class="spec-line">v0.4.2 · <span class="i18n-en" lang="en">18 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 18 个版本 · 由 CHANGELOG.MD 生成</span></p>
+        <p class="spec-line">v0.4.3 · <span class="i18n-en" lang="en">19 RELEASES · GENERATED FROM CHANGELOG.MD</span><span class="i18n-zh" lang="zh-Hans">共 19 个版本 · 由 CHANGELOG.MD 生成</span></p>
         <h1 id="main-heading" tabindex="-1" data-i18n-html="clTitleHtml">Release <em class="ink-blue">Changelog.</em></h1>
         <div class="cl-hero-sub">
           <p class="hero-lead" data-i18n="clLead">Every student-facing improvement, performance gain, and Windows reliability fix — synced directly from CHANGELOG.md.</p>
           <div class="hero-actions">
-            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.2/MMU-Academic-Agent-v0.4.2-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/download/v0.4.3/MMU-Academic-Agent-v0.4.3-windows.zip" class="btn btn-solid" data-i18n="downloadZip">Download Windows ZIP</a>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/blob/main/CHANGELOG.md" class="btn btn-outline" target="_blank" rel="noopener noreferrer" data-i18n="clSourceMd">View CHANGELOG.md ↗</a>
           </div>
         </div>
@@ -62,11 +62,39 @@
     <section class="cl-timeline-section" aria-label="Release timeline">
       <div class="container">
         <div class="cl-timeline">
-        <article id="v0.4.2" class="cl-entry is-latest">
+        <article id="v0.4.3" class="cl-entry is-latest">
+          <div class="cl-meta">
+            <div class="cl-ver-row">
+              <a href="#v0.4.3" class="cl-version">v0.4.3</a>
+              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
+            </div>
+            <time class="cl-date" datetime="2026-12-30">2026-12-30</time>
+            <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.3" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>
+          </div>
+          <div class="cl-body">
+            <p class="cl-summary"><span class="i18n-en" lang="en">Surfaces deadline and schedule time changes in Windows notifications and Google Calendar notes, and fixes scheduled-sync ACL and announcement-date blockers.</span><span class="i18n-zh" lang="zh-Hans">在 Windows 通知与 Google 日历备注中直接标出截止/日程时间变动，并修复定时同步快照权限与补考公告误拦截问题。</span></p>
+            <div class="cl-group cl-sec-added">
+              <h3 class="cl-group-title" data-i18n="clSecAdded">Added</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Deadline &amp; schedule change alerts</strong>: When Google Calendar sync moves an existing deadline, quiz, or class time, Windows Toast now highlights the shift (<code>old -&gt; new</code>, earlier/later, with earlier deadlines listed first) and appends a one-line <code>old -&gt; new</code> audit note to the updated calendar event description.</span><span class="i18n-zh" lang="zh-Hans"><strong>截止/日程改期醒目提醒</strong>：当 Google 日历同步检测到已有作业、测验或课程时间变动时，Windows 通知会直接列出改期明细（<code>旧时间 -&gt; 新时间</code>，标注提前/延期，提前项优先显示），并在对应的 Google 日历事件备注中追加一行改期留痕。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Beginner shortcuts &amp; feedback</strong>: Added double-click <code>Check-Status.cmd</code> and <code>Update-Agent.cmd</code> shortcuts, clearer first-run next steps in <code>bootstrap.cmd</code>, and student feedback links.</span><span class="i18n-zh" lang="zh-Hans"><strong>新手快捷方式与反馈入口</strong>：新增双击即用的 <code>Check-Status.cmd</code> 与 <code>Update-Agent.cmd</code>，优化 <code>bootstrap.cmd</code> 首次安装后的引导提示，并补充反馈入口。</span></li>
+              </ul>
+            </div>
+            <div class="cl-group cl-sec-fixed">
+              <h3 class="cl-group-title" data-i18n="clSecFixed">Fixed</h3>
+              <ul class="cl-list">
+                <li><span class="i18n-en" lang="en"><strong>Scheduled-sync snapshot ACL recovery</strong>: Accepts strict single-user snapshot ACLs owned by <code>BUILTIN\Administrators</code> (from elevated runs) during non-elevated Task Scheduler runs, and normalizes newly written snapshot owners to the current user.</span><span class="i18n-zh" lang="zh-Hans"><strong>定时同步快照 ACL 兼容</strong>：允许非提权计划任务读取由管理员提权写入但仍为单用户严格权限的加密快照，并在后续写入时将快照所有者归正为当前用户。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Replacement test date parsing</strong>: Ignores historical dates preceded by past-completion phrases (such as <code>was held on ...</code>) so replacement-test notices no longer trigger false <code>ambiguous_correction</code> calendar write blocks.</span><span class="i18n-zh" lang="zh-Hans"><strong>补考公告历史日期误拦截</strong>：忽略 <code>was held on ...</code> 等过去完成语境中的历史考试日期，避免补考通知触发 <code>ambiguous_correction</code> 误拦截日历写入。</span></li>
+                <li><span class="i18n-en" lang="en"><strong>Deep-sync CDP reliability</strong>: Runs grouped CDP fetches sequentially and retries transient <code>request_failed</code> errors once.</span><span class="i18n-zh" lang="zh-Hans"><strong>Deep-sync CDP 稳定性</strong>：将分组 CDP 抓取改为顺序执行，并对偶发 <code>request_failed</code> 自动重试一次。</span></li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article id="v0.4.2" class="cl-entry">
           <div class="cl-meta">
             <div class="cl-ver-row">
               <a href="#v0.4.2" class="cl-version">v0.4.2</a>
-              <span class="cl-badge" data-i18n="clLatest">LATEST</span>
             </div>
             <time class="cl-date" datetime="2026-12-27">2026-12-27</time>
             <a href="https://github.com/wingkit123/MMU-Academic-Agent/releases/tag/v0.4.2" class="cl-tag-link" target="_blank" rel="noopener noreferrer"><span data-i18n="clViewRelease">GitHub Release</span> ↗</a>

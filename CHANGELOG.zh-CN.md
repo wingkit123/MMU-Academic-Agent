@@ -3,6 +3,21 @@
 `CHANGELOG.md` 的中文对照版，供[网站更新日志](https://wingkit123.github.io/MMU-Academic-Agent/changelog.html)中文模式使用（由 `scripts/build_changelog.py` 生成）。  
 版本、小节和条目的顺序必须与 `CHANGELOG.md` 一致；缺少的条目在中文模式下显示英文原文。
 
+## [v0.4.3] - 2026-12-30
+
+在 Windows 通知与 Google 日历备注中直接标出截止/日程时间变动，并修复定时同步快照权限与补考公告误拦截问题。
+
+### Added
+- **截止/日程改期醒目提醒**：当 Google 日历同步检测到已有作业、测验或课程时间变动时，Windows 通知会直接列出改期明细（`旧时间 -> 新时间`，标注提前/延期，提前项优先显示），并在对应的 Google 日历事件备注中追加一行改期留痕。
+- **新手快捷方式与反馈入口**：新增双击即用的 `Check-Status.cmd` 与 `Update-Agent.cmd`，优化 `bootstrap.cmd` 首次安装后的引导提示，并补充反馈入口。
+
+### Fixed
+- **定时同步快照 ACL 兼容**：允许非提权计划任务读取由管理员提权写入但仍为单用户严格权限的加密快照，并在后续写入时将快照所有者归正为当前用户。
+- **补考公告历史日期误拦截**：忽略 `was held on ...` 等过去完成语境中的历史考试日期，避免补考通知触发 `ambiguous_correction` 误拦截日历写入。
+- **Deep-sync CDP 稳定性**：将分组 CDP 抓取改为顺序执行，并对偶发 `request_failed` 自动重试一次。
+
+---
+
 ## [v0.4.2] - 2026-12-27
 
 PowerShell 启动专用浏览器时默认常驻 eBwise、Outlook 与 Microsoft Teams，并加强同步与登出保护。
