@@ -938,13 +938,32 @@ if ($cal.exit_code -ne 0) {
 $created = if ($cal.parsed) { [int]$cal.parsed.created_count } else { 0 }
 $updated = if ($cal.parsed) { [int]$cal.parsed.updated_count } else { 0 }
 $skipped = if ($cal.parsed) { [int]$cal.parsed.skipped_count } else { 0 }
-Write-SyncLog @{ step = 'calendar-write'; status = 'ok'; created_count = $created; updated_count = $updated; skipped_count = $skipped }
+$timeChanges = if ($cal.parsed -and $cal.parsed.time_changes) { @($cal.parsed.time_changes) } else { @() }
+Write-SyncLog @{ step = 'calendar-write'; status = 'ok'; created_count = $created; updated_count = $updated; skipped_count = $skipped; time_changes_count = $timeChanges.Count }
 Write-SyncLog @{ step = 'state-save'; status = 'ok' }
 Write-SyncLog @{ step = 'complete'; status = 'ok' }
 
 # Only notify on new/updated calendar events (unchanged runs stay silent)
 if ($created -gt 0 -or $updated -gt 0) {
-  Send-WindowsToast -Title (L 'MMU 日历已更新' 'MMU calendar updated') -Body (L "本次新增 $created 条、更新 $updated 条提醒，已同步到 Google Calendar。" "$created new and $updated updated reminders synced to Google Calendar.")
+  $changeLines = @()
+  foreach ($tc in ($timeChanges | Select-Object -First 3)) {
+    if (-not $tc -or -not $tc.summary -or -not $tc.old_label -or -not $tc.new_label) { continue }
+    $name = ([string]$tc.summary -replace '\s+', ' ').Trim()
+    if ($name.Length -gt 60) { $name = $name.Substring(0, 57) + '...' }
+    $dirTag = if ($tc.direction -eq 'earlier') { L '提前' 'earlier' } else { L '延期' 'later' }
+    $changeLines += "$name ($($tc.old_label) -> $($tc.new_label), $dirTag)"
+  }
+  if ($changeLines.Count -gt 0) {
+    $more = $timeChanges.Count - $changeLines.Count
+    $detail = $changeLines -join (L '；' '; ')
+    if ($more -gt 0) { $detail += (L "，另有 $more 项时间变动" "; and $more more time change(s)") }
+    $toastTitle = L 'MMU 截止/日程时间有变动' 'MMU deadline/schedule changed'
+    $toastBody = L "已同步改期：$detail。本次共新增 $created 条、更新 $updated 条提醒。" "Rescheduled: $detail. Total: $created new, $updated updated."
+  } else {
+    $toastTitle = L 'MMU 日历已更新' 'MMU calendar updated'
+    $toastBody = L "本次新增 $created 条、更新 $updated 条提醒，已同步到 Google Calendar。" "$created new and $updated updated reminders synced to Google Calendar."
+  }
+  Send-WindowsToast -Title $toastTitle -Body $toastBody
 }
 exit 0
 } finally {

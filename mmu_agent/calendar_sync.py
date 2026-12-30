@@ -414,6 +414,69 @@ def sync_timetable_to_google_calendar(
     }
 
 
+def _iso_to_dt(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _detect_time_change(ev, local, remote):
+    """Return a structured time-change record when a primary event's date/time moved."""
+    key = ev.get("sync_key", "")
+    if key.startswith(("remind-", "notice-remind-")):
+        return None
+    field = "end" if ev.get("kind") == "due" else "start"
+    old_val = (local or {}).get(field)
+    if not old_val and isinstance(remote, dict):
+        old_val = (remote.get(field) or {}).get("dateTime")
+    new_val = ev.get(field)
+    if not old_val or not new_val or old_val == new_val:
+        return None
+    old_dt = _iso_to_dt(old_val)
+    new_dt = _iso_to_dt(new_val)
+    if old_dt is None or new_dt is None or old_dt == new_dt:
+        return None
+    delta_minutes = int(round((new_dt - old_dt).total_seconds() / 60))
+    if delta_minutes == 0:
+        return None
+    old_local = old_dt.astimezone(MYT)
+    new_local = new_dt.astimezone(MYT)
+    clean_summary = ev.get("summary", "")
+    for prefix in ("[MMU DUE] ", "[MMU 已交] ", "[MMU SUBMITTED] ", "[MMU 考试/测验] ", "[MMU EXAM/TEST] ", "[MMU 课程变动] ", "[MMU CLASS CHANGE] "):
+        if clean_summary.startswith(prefix):
+            clean_summary = clean_summary[len(prefix):]
+            break
+    return {
+        "sync_key": key,
+        "kind": ev.get("kind"),
+        "summary": clean_summary,
+        "old_time": old_val,
+        "new_time": new_val,
+        "old_label": old_local.strftime("%m/%d %H:%M"),
+        "new_label": new_local.strftime("%m/%d %H:%M"),
+        "direction": "earlier" if delta_minutes < 0 else "later",
+        "delta_minutes": abs(delta_minutes),
+        "delta_days": round(abs(delta_minutes) / 1440, 1),
+    }
+
+
+def _with_time_change_note(ev, change, *, now_ts):
+    if not change:
+        return ev
+    today = datetime.fromtimestamp(now_ts, tz=MYT).strftime("%Y-%m-%d")
+    note = (
+        f"Rescheduled: {change['old_label']} -> {change['new_label']} (synced {today})"
+        if calendar_language() == "en"
+        else f"时间已更新：{change['old_label']} → {change['new_label']}（同步于 {today}）"
+    )
+    desc = ev.get("description") or ""
+    updated_desc = f"{desc}\n{note}" if desc else note
+    return {**ev, "description": updated_desc}
+
+
 def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expected_preview_hash=None):
     """calendar_id: None uses the saved target (calendar.calendar_id, "primary" by default)."""
     _require_local_opt_in()
@@ -523,7 +586,8 @@ def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expect
                 "writes_performed": 0,
                 "hint": "The calendar plan changed after preview. Re-run .\\mmu.cmd calendar-sync to review the latest changes.",
             })
-    created, updated, skipped = [], [], []
+    created, updated, skipped, time_changes = [], [], [], []
+    sync_now = int(time.time()) if now is None else int(now)
     with _guarded_writes(state, (created, updated, skipped), calendar_id):
         for ev in plan:
             key = ev["sync_key"]
@@ -534,7 +598,9 @@ def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expect
                 if local and local.get("event_id") == remote_id and local.get("fingerprint") == ev["fingerprint"]:
                     skipped.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"]})
                     continue
-                existing.provider.update_event(calendar_id, remote_id, ev)
+                change = _detect_time_change(ev, local, remote)
+                ev_to_write = _with_time_change_note(ev, change, now_ts=sync_now)
+                existing.provider.update_event(calendar_id, remote_id, ev_to_write)
                 state[key] = {
                     "event_id": remote_id,
                     "fingerprint": ev["fingerprint"],
@@ -542,9 +608,15 @@ def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expect
                     "start": ev["start"],
                     "end": ev["end"],
                     "link": remote.get("htmlLink"),
-                    "synced_at": int(time.time()),
+                    "synced_at": sync_now,
                 }
-                updated.append({"sync_key": key, "event_id": remote_id, "summary": ev["summary"], "link": remote.get("htmlLink")})
+                row = {"sync_key": key, "event_id": remote_id, "summary": ev["summary"], "link": remote.get("htmlLink")}
+                if change:
+                    row["old_time"] = change["old_time"]
+                    row["new_time"] = change["new_time"]
+                    row["direction"] = change["direction"]
+                    time_changes.append(change)
+                updated.append(row)
             else:
                 row = existing.provider.create_event(calendar_id, ev)
                 event_id, link = row["id"], row.get("htmlLink")
@@ -555,9 +627,10 @@ def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expect
                     "start": ev["start"],
                     "end": ev["end"],
                     "link": link,
-                    "synced_at": int(time.time()),
+                    "synced_at": sync_now,
                 }
                 created.append({"sync_key": key, "event_id": event_id, "summary": ev["summary"], "link": link})
+    time_changes.sort(key=lambda c: (0 if c["direction"] == "earlier" else 1, c["new_time"]))
     return {
         "status": "ok",
         "calendar_id": calendar_id,
@@ -568,10 +641,12 @@ def sync_to_google_calendar(*, calendar_id=None, dry_run=False, now=None, expect
         "created_count": len(created),
         "updated_count": len(updated),
         "skipped_count": len(skipped),
+        "time_changes_count": len(time_changes),
         "remote_search_truncated": search_truncated,
         "created": created,
         "updated": updated,
         "skipped": skipped,
+        "time_changes": time_changes,
     }
 
 

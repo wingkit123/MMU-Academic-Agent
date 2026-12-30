@@ -400,3 +400,46 @@ def test_build_timetable_plan_recurring_events():
     next_week = calendar_sync.build_timetable_plan(clic, courses_map={"CDS6214": "Data Science Fundamentals"},
         start_date=date(2026, 12, 15), term_end_date=date(2027, 2, 14), duration_minutes=120)
     assert {e["sync_key"]: e["fingerprint"] for e in plan} == {e["sync_key"]: e["fingerprint"] for e in next_week}
+
+
+def test_detect_time_change_reports_deadline_shift_and_ignores_reminders_and_status_only():
+    ev_due = {
+        "sync_key": "due:moodle:assign:cm:187189",
+        "kind": "due",
+        "summary": "[MMU DUE] Data Mining - Assignment (Submission)",
+        "start": "2027-01-02T23:29:00+08:00",
+        "end": "2027-01-02T23:59:00+08:00",
+        "description": "Course: CDS6314-DATA MINING",
+    }
+    local_old = {
+        "start": "2026-12-31T23:29:00+08:00",
+        "end": "2026-12-31T23:59:00+08:00",
+    }
+    change = calendar_sync._detect_time_change(ev_due, local_old, None)
+    assert change is not None
+    assert change["summary"] == "Data Mining - Assignment (Submission)"
+    assert change["old_label"] == "12/31 23:59"
+    assert change["new_label"] == "01/02 23:59"
+    assert change["direction"] == "later"
+    assert change["delta_days"] == 2.0
+
+    # Pulled-forward deadline is marked earlier
+    ev_earlier = {**ev_due, "start": "2026-12-29T23:29:00+08:00", "end": "2026-12-29T23:59:00+08:00"}
+    earlier = calendar_sync._detect_time_change(ev_earlier, local_old, None)
+    assert earlier is not None and earlier["direction"] == "earlier"
+
+    # Reminder duplicates are ignored
+    ev_remind = {**ev_due, "sync_key": "remind-1d:moodle:assign:cm:187189", "kind": "reminder"}
+    assert calendar_sync._detect_time_change(ev_remind, local_old, None) is None
+
+    # Status-only update (same start/end, e.g. [MMU DUE] -> [MMU 已交]) produces no time_change
+    ev_same_time = {**ev_due, "summary": "[MMU 已交] Data Mining - Assignment (Submission)",
+                    "start": local_old["start"], "end": local_old["end"]}
+    assert calendar_sync._detect_time_change(ev_same_time, local_old, None) is None
+
+    # Description note appends cleanly without mutating original event dict
+    noted = calendar_sync._with_time_change_note(
+        ev_due, change, now_ts=int(datetime(2026, 12, 30, 15, 0, tzinfo=MYT).timestamp())
+    )
+    assert "12/31 23:59" in noted["description"] and "01/02 23:59" in noted["description"]
+    assert "12/31 23:59" not in ev_due["description"]
