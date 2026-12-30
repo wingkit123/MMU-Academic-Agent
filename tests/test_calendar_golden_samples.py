@@ -203,3 +203,43 @@ def test_cob6223_midterm_ignores_timetable_clash_email_deadline():
     assert notice["timing"] == "timed"
     assert not notice.get("review_required")
     assert "8:00 PM" in notice["excerpt"]
+
+
+def test_replacement_test_ignores_past_original_test_date():
+    disc = _disc(
+        -187123,
+        16522,
+        "CDS6314-DATA MINING",
+        "Replacement Test Schedule",
+        (
+            "This announcement is for those who could not attend the Mid Term Test which was held on 22nd December 2026. "
+            "The replacement test is scheduled as follows:\n"
+            "Date: 5th January 2027 (Tuesday)\n"
+            "Time: 6:00 PM - 7:30 PM\n"
+            "Venue: will confirm later"
+        ),
+    )
+    parsed = ap.extract_announcement_notices([disc], week1_monday=date(2026, 11, 9))
+    assert len(parsed["notices"]) == 1
+    notice = parsed["notices"][0]
+    assert notice["event_date"] == "2027-01-05"
+    assert notice["timing"] == "timed"
+    assert not notice.get("review_required")
+    assert "6:00 PM" in notice["excerpt"]
+
+
+def test_replacement_test_same_line_keeps_future_date_after_past_reference():
+    disc = _disc(
+        -187124,
+        16522,
+        "CDS6314-DATA MINING",
+        "Replacement Test Schedule",
+        (
+            "For those who missed the Mid Term Test which was held on 22nd December 2026, "
+            "the replacement test will be conducted on 5th January 2027."
+        ),
+    )
+    parsed = ap.extract_announcement_notices([disc], week1_monday=date(2026, 11, 9))
+    assert len(parsed["notices"]) == 1
+    assert parsed["notices"][0]["event_date"] == "2027-01-05"
+    assert not parsed["notices"][0].get("review_required")

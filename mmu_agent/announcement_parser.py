@@ -106,6 +106,10 @@ _ADMIN_REQUEST_LINE_RE = re.compile(
     r"|\b(?:kindly|please)\s+(?:email|contact|notify|inform|reach\s+out\s+to)\b[^.\n]*\b(?:by(?:\s+or\s+before)?|before|no\s+later\s+than)\b",
     re.IGNORECASE,
 )
+_PAST_EVENT_DATE_PREFIX_RE = re.compile(
+    r"(?:\b(?:was|were)\s+(?:held|conducted|administered|completed)\s+on|\btook\s+place\s+on)\s+(?:the\s+)?$",
+    re.IGNORECASE,
+)
 _DETAIL_FIELD_RE = re.compile(
     r"^\s*[-*•]?\s*(?:time|mode|venue|location|room)\s*[:\-]\s*.+",
     re.IGNORECASE,
@@ -866,6 +870,13 @@ def _extract_explicit_assessments(ctx, sections_map, add_fn):
             # "tomorrow, 2.10pm" must not read the time "2.10" as 2 October.
             times = [(m.start(), m.end()) for rx in (_TIME_RANGE_RE, _TIME_SINGLE_RE) for m in rx.finditer(s)]
             dates_on_line = [d for d in dates_on_line if not any(d[0] < end and d[1] > start for start, end in times)]
+        if dates_on_line:
+            # Ignore historical dates that only reference an already-completed assessment
+            # (e.g. "Mid Term Test which was held on 22nd December 2026" in a replacement notice).
+            dates_on_line = [
+                d for d in dates_on_line
+                if not _PAST_EVENT_DATE_PREFIX_RE.search(s[max(0, d[0] - 40):d[0]])
+            ]
         if dates_on_line:
             relative = None
         elif not relative:

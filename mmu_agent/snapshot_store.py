@@ -26,6 +26,10 @@ def _token_owner_sid():
     return win32security.GetTokenInformation(token, win32security.TokenOwner)
 
 
+def _admins_sid():
+    return win32security.CreateWellKnownSid(win32security.WinBuiltinAdministratorsSid, None)
+
+
 def _check_path(path):
     path = Path(os.path.abspath(path))
     for component in (path, *path.parents):
@@ -49,8 +53,10 @@ def _check_acl(path, sid, *, directory=False):
     acl = security.GetSecurityDescriptorDacl()
     control, _ = security.GetSecurityDescriptorControl()
     # Elevated Windows processes assign TokenOwner (BUILTIN\Administrators) to new files/dirs
-    # while TokenUser remains the signed-in user; DACL below still restricts access strictly to sid.
-    if security.GetSecurityDescriptorOwner() not in (sid, _token_owner_sid()) or acl is None or acl.GetAceCount() != 1:
+    # while TokenUser remains the signed-in user. A later non-elevated process (e.g. Task Scheduler)
+    # has TokenOwner == sid and still needs to read those files; DACL below strictly restricts
+    # access to sid.
+    if security.GetSecurityDescriptorOwner() not in (sid, _token_owner_sid(), _admins_sid()) or acl is None or acl.GetAceCount() != 1:
         raise ValueError("snapshot_permissions_unsafe")
     ace = acl.GetAce(0)
     flags = ace[0][1]
@@ -156,7 +162,21 @@ def _replace_encrypted(directory, encrypted, *, filename="snapshot.bin"):
     try:
         with tempfile.NamedTemporaryFile(dir=directory, prefix="snapshot-", suffix=".tmp", delete=False) as stream:
             temporary = Path(stream.name)
-            _check_acl(temporary, _user_sid())
+            sid = _user_sid()
+            if _token_owner_sid() != sid:
+                try:
+                    win32security.SetNamedSecurityInfo(
+                        str(temporary),
+                        win32security.SE_FILE_OBJECT,
+                        win32security.OWNER_SECURITY_INFORMATION,
+                        sid,
+                        None,
+                        None,
+                        None,
+                    )
+                except win32security.error:
+                    pass
+            _check_acl(temporary, sid)
             stream.write(encrypted)
             stream.flush()
             os.fsync(stream.fileno())

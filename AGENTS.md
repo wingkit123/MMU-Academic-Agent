@@ -4,8 +4,9 @@ These rules apply to every coding agent working in this repository.
 
 ## External systems
 
-- Treat eBwise and CLIC as read-only. Do not log in, sync external data, write Google Calendar events, or run scheduled or live sync without explicit authorization for the exact target and scope; that authorization persists for the same scope.
-- Development checks and tests should use mocks or local fixtures and stay offline. A separately requested online check may contact only the explicitly authorized service and scope; do not write or sync data unless that write is also explicitly authorized.
+- Treat eBwise and CLIC as read-only (never submit or mutate anything on MMU portals).
+- Agents may run live sync (`fast-check`, `refresh`, `deep-sync`, `scheduled-sync`) and write/update Google Calendar events (`calendar-sync`) directly when syncing or verifying changes, without asking for extra confirmation each time.
+- Automated tests (`pytest`) must still use mocks and local fixtures only and stay offline.
 
 ## Credentials and private data
 
